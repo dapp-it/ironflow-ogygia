@@ -1,0 +1,463 @@
+Ideas:
+Restricted WebAssembly, the default for untrusted code.
+Full Java, executed in a stronger isolated environment when compatibility requires it.
+
+We'll use Linux, Wasmtime, GraalVM Native Image, gVisor, and eventually Firecracker.
+
+The central rule is:
+
+No untrusted program should receive access to a resource merely because that resource exists on the host.
+
+1. The architecture we're building
+Layer	Technology	Security responsibility
+API and controller	GraalVM Native Image	Authentication, authorization, scheduling
+Policy engine	Java	Decide which capabilities are permitted
+Restricted execution	Wasmtime	Execute WebAssembly with explicit imports
+Secondary execution	JVM	Execute Java source and bytecode
+Sandbox	gVisor	Intercept and isolate Linux system calls
+Stronger sandbox	Firecracker	Provide hardware-assisted isolation
+Host enforcement	Linux	cgroups, seccomp, namespaces, LSM
+Supervisor	Trusted host process	Timeouts, termination, cleanup
+
+For the default Wasm path, the execution flow will be:
+
+Controller accepts a module.
+Controller validates the request and selects a policy.
+A restricted worker process is created.
+Wasmtime validates and instantiates the module.
+Only authorized host interfaces are linked.
+Resource limits are enforced.
+Results are returned through a bounded channel.
+The worker is destroyed.
+
+For high-risk workloads, the worker will also run inside a microVM.
+
+2. Our implementation roadmap
+
+We'll build this in ten stages.
+
+Stage	Deliverable	Security verification
+1	Minimal Wasm execution	No imports or external capabilities
+2	Wasm capability policy	Unauthorized imports rejected
+3	Resource restrictions	Memory and execution limits
+4	Linux worker isolation	Restricted filesystem and network
+5	gVisor integration	Additional syscall isolation
+6	GraalVM native controller	Trusted orchestration
+7	Secure Java worker	Java source execution in isolation
+8	Firecracker integration	VM isolation for hostile workloads
+9	Security test suite	Automated adversarial tests
+10	Production hardening	Auditing, updates, quotas, monitoring
+
+We'll implement each stage and test it before moving to the next.
+
+Stage 1: Build our first restricted WebAssembly program
+
+Objective: Execute a WebAssembly module that can perform calculations but has no filesystem, network, process, or host-function capabilities.
+
+This first exercise demonstrates Wasm's capability model. It is not yet a production-hardened worker.
+
+Step 1.1: Prepare Linux
+
+For Ubuntu or Debian:
+
+sudo apt update
+sudo apt install -y wabt
+
+
+The wabt package provides tools for converting WebAssembly text into binary modules.
+
+If you're using another distribution, we'll adapt the package installation.
+
+Create our project:
+
+mkdir -p ~/secure-execution-lab
+cd ~/secure-execution-lab
+
+Step 1.2: Install Wasmtime
+
+Use the official installation instructions:
+
+Wasmtime documentation
+
+Install a current supported release from the official distribution, and verify its checksum or release signature where provided.
+
+Then check:
+
+wasmtime --version
+
+
+We will pin the selected Wasmtime release before creating our production build.
+
+Wasmtime is developed by the Bytecode Alliance and supports WebAssembly, WASI, and the Component Model.
+
+Step 1.3: Create a restricted Wasm module
+
+Create:
+
+nano calculator.wat
+
+
+Insert:
+
+(module
+
+  (func (export "add")
+    (param $a i32)
+    (param $b i32)
+    (result i32)
+
+    local.get $a
+    local.get $b
+    i32.add
+  )
+
+  (func (export "multiply")
+    (param $a i32)
+    (param $b i32)
+    (result i32)
+
+    local.get $a
+    local.get $b
+    i32.mul
+  )
+
+)
+
+
+This module exports two functions.
+
+Notice what it does not contain:
+
+No filesystem imports.
+No networking imports.
+No process-execution imports.
+No host-function imports.
+No linear memory declaration.
+
+That is intentional.
+
+Step 1.4: Compile the module
+
+Run:
+
+wat2wasm calculator.wat -o calculator.wasm
+
+
+Validate it:
+
+wasm-validate calculator.wasm
+
+
+A successful validation normally produces no output.
+
+Step 1.5: Execute it
+
+Run:
+
+wasmtime run --invoke add calculator.wasm 10 32
+
+
+Expected result:
+
+42
+
+
+Now:
+
+wasmtime run --invoke multiply calculator.wasm 6 7
+
+
+Expected result:
+
+42
+
+
+Wasmtime supports invoking exported Wasm functions directly from its CLI.
+
+What have we achieved?
+
+We have executed code in a WebAssembly runtime without granting it operating-system capabilities through imports.
+
+This is our first capability boundary.
+
+Stage 2: Verify that unauthorized capabilities are rejected
+
+Now let's deliberately create a module that requires a capability we have not provided.
+
+Create:
+
+nano unauthorized.wat
+
+
+Insert:
+
+(module
+
+  (import "host" "read_secret"
+    (func $read_secret (result i32))
+  )
+
+  (func (export "run") (result i32)
+    call $read_secret
+  )
+
+)
+
+
+Compile:
+
+wat2wasm unauthorized.wat -o unauthorized.wasm
+
+
+Execute:
+
+wasmtime run --invoke run unauthorized.wasm
+
+Expected behavior
+
+Execution should fail during linking or instantiation because the required host.read_secret function has not been provided.
+
+The precise error message depends on your Wasmtime version.
+
+Why is this important?
+
+The module cannot simply invent a working host capability.
+
+It must receive a compatible implementation from the host environment.
+
+This is a fundamental part of WebAssembly's security model.
+
+However, this test proves only that the import is unavailable. It does not prove that the Wasmtime process itself cannot access host resources if compromised.
+
+That is why we need additional layers.
+
+Stage 3: Introduce resource limits
+
+Our next concern is denial of service.
+
+An attacker might submit code that:
+
+Loops forever.
+Consumes excessive memory.
+Creates enormous data structures.
+Produces excessive output.
+Attempts to exhaust the host.
+
+We need independent restrictions.
+
+Proposed initial limits
+Resource	Initial limit
+Wasm linear memory	64 MiB
+Worker process memory	256 MiB
+CPU quota	1 CPU equivalent
+Wall-clock execution	2 seconds
+Processes and threads	32
+Writable storage	16 MiB
+Captured output	64 KiB
+Module upload	1 MiB
+
+These are demonstration defaults. We'll benchmark and adjust them before production.
+
+Execution limits
+
+Wasmtime supports mechanisms such as fuel consumption and epoch-based interruption.
+
+For example, a fuel budget limits the amount of instrumented Wasm execution permitted.
+
+But we must also enforce an external timeout because runtime-level interruption alone does not protect against every possible hang.
+
+For the Linux worker, we'll eventually use:
+
+cgroup v2 memory.max
+cgroup v2 cpu.max
+cgroup v2 pids.max
+A trusted supervisor's deadline
+A quota-limited writable filesystem
+
+Important: Memory, CPU, output, and storage limits are separate controls. We must test each independently.
+
+Stage 4: Introduce Linux isolation
+
+At this stage, we move from Wasm language isolation to operating-system isolation.
+
+Our worker must:
+
+Run as an unprivileged identity.
+Have no access to the host's home directories.
+Have no host network connectivity.
+Have no host PID namespace access.
+Have no unnecessary Linux capabilities.
+Have a read-only root filesystem.
+Receive only explicitly authorized input.
+Be destroyed after execution.
+
+We will also set:
+
+no_new_privs = 1
+
+
+And enforce a tested seccomp policy.
+
+We should not assume that a generic seccomp profile is sufficient. We'll verify the actual system calls and permitted operations of the selected runtime.
+
+Stage 5: Add gVisor
+
+This gives us an additional isolation layer.
+
+Instead of allowing the Wasmtime worker to interact directly with the host kernel's normal syscall interface, we run it through gVisor's runsc runtime.
+
+gVisor provides a userspace application kernel and integrates with OCI container tooling.
+
+For a Docker-based development environment, the official setup uses:
+
+sudo runsc install
+sudo systemctl restart docker
+
+
+Once installed, we can test the runtime with:
+
+docker run --runtime=runsc --rm hello-world
+
+
+This is documented in the official gVisor Docker guide.
+
+Later, our worker container will use restrictions such as:
+
+--runtime=runsc
+--network=none
+--read-only
+--cap-drop=ALL
+--security-opt=no-new-privileges
+--memory=256m
+--cpus=1
+--pids-limit=32
+
+
+We will additionally enforce bounded writable storage, output limits, and a supervisor-controlled deadline.
+
+We will not use privileged containers, host networking, or unrestricted host-directory mounts.
+
+Stage 6: Build the GraalVM Native Image controller
+
+Now we introduce Java.
+
+The controller will be a trusted application responsible for:
+
+Accepting execution requests.
+Authenticating callers.
+Authorizing capabilities.
+Selecting execution environments.
+Enforcing per-user quotas.
+Recording execution results.
+Terminating and cleaning up workers.
+
+It will not execute untrusted modules inside its own process.
+
+We can compile the Java controller into a native executable using GraalVM Native Image.
+
+For example, after packaging our controller as an executable JAR:
+
+native-image -jar controller.jar secure-controller
+
+
+The result will be a native Linux executable.
+
+The controller will communicate with the execution workers through a deliberately narrow interface.
+
+Stage 7: Add full Java execution
+
+This is our compatibility path.
+
+It supports:
+
+Java 25 compact source files.
+Multi-file Java applications.
+JShell-based execution.
+Existing Java libraries.
+GraalVM native executables.
+
+But arbitrary Java code will not run inside the Wasm sandbox.
+
+Instead, it will run inside an isolated JVM or native worker.
+
+For high-risk code, we'll use Firecracker.
+
+This keeps the security guarantees of the restricted Wasm environment separate from those of full Java execution.
+
+Stage 8: Add Firecracker
+
+Firecracker introduces a separate guest Linux kernel and a hardware-assisted virtualization boundary.
+
+Its security architecture includes a jailer and seccomp restrictions around the virtual machine monitor.
+
+For production, I recommend:
+
+One disposable microVM per hostile execution.
+No external networking by default.
+No shared host filesystem.
+A minimal guest image.
+Bounded input and output.
+Explicit CPU and memory allocation.
+Destruction after execution.
+
+We should avoid placing multiple mutually untrusted tenants in the same long-lived microVM.
+
+Stage 9: Security acceptance testing
+
+Before production, we'll build automated tests for:
+
+Test	Required outcome
+Missing Wasm import	Rejected
+Invalid Wasm binary	Rejected
+Infinite loop	Terminated
+Memory exhaustion	Contained
+Excessive output	Truncated or terminated
+Host filesystem access	Denied
+Host network access	Denied
+Host process inspection	Denied
+Process exhaustion	Contained
+Unauthorized capability	Rejected
+Worker crash	Controller survives
+Worker termination	Resources cleaned up
+Concurrent hostile workloads	No cross-tenant access
+
+We'll also test the boundaries independently rather than assuming that successful execution means the sandbox is secure.
+
+Stage 10: Production hardening
+
+Finally, we'll add:
+
+Immutable, version-pinned runtime images.
+Signed and verified build artifacts.
+Dependency and vulnerability scanning.
+Authentication and per-tenant authorization.
+Execution quotas and admission control.
+Structured security audit logs.
+Bounded queues and backpressure.
+Runtime patch management.
+Automated sandbox destruction.
+Regular adversarial testing.
+
+We will treat compiler inputs, Wasm modules, Java source, dependencies, and worker output as untrusted.
+
+Where we start
+
+Let's complete Stages 1 and 2 before configuring gVisor or Firecracker.
+
+Run these commands on Linux:
+
+wasmtime --version
+wat2wasm --version
+wasm-validate --version
+
+
+Then create and execute calculator.wat and unauthorized.wat as shown above.
+
+The two results we want are:
+
+calculator.wasm successfully returns 42.
+unauthorized.wasm fails because its required host import is unavailable.
+
+That establishes our first working capability boundary.
+
+Once those two tests pass, the next step is to build a resource-limited Wasmtime worker and verify its limits under deliberately hostile workloads.
