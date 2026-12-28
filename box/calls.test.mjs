@@ -424,7 +424,7 @@ test("a boxed step runs under the filter, and what our steps are made of still w
   // five steps at once: each declares 20 MB, so with the steps of the box's other tests they fit in half of the least floor, 1 GiB
   const run = (argv) => runEntry(evidence, ["PATH", "HOME"], [], { runtime: RUNTIME })({ run: argv, outputs: ["{evidence}/out/"], reads: [], limits: { ...ROOM, diskMb: 20 } }, { timeoutMs: 30000 });
   const results = await Promise.all([
-    run(["bash", "-c", 'grep ^Seccomp: /proc/self/status > "$LAB_OUT/out/status"; unshare -U true 2> "$LAB_OUT/out/unshare"; ls /proc/self/fd > "$LAB_OUT/out/open"']),
+    run(["bash", "-c", 'grep ^Seccomp: /proc/self/status > "$OGYGIA_OUT/out/status"; unshare -U true 2> "$OGYGIA_OUT/out/unshare"; ls /proc/self/fd > "$OGYGIA_OUT/out/open"']),
     run(["node", "-e", 'const { Worker } = require("node:worker_threads"); const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { s.close(); require("node:child_process").execFileSync("true"); new Worker("", { eval: true }).on("exit", (c) => process.exit(c)); })']),
     run(["python3", "-c", "import threading, subprocess, socket, tempfile; t = threading.Thread(target=print); t.start(); t.join(); subprocess.run(['true'], check=True); socket.create_server(('127.0.0.1', 0)).close(); tempfile.TemporaryFile()"]),
     ...(existsSync("/usr/bin/git") ? [run(["git", "--version"])] : []), ...(existsSync(java) ? [run([java, "-version"])] : [])]);
@@ -436,7 +436,7 @@ test("a boxed step runs under the filter, and what our steps are made of still w
 
 test("every step has a filter file of its own, which it cannot see, and nothing of it stays", { skip: LISTED || BOX }, async () => {
   const steps = scratch("steps-"), evidence = scratch("ev-"), run = runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps });
-  const step = (out) => run({ run: ["bash", "-c", `ls -d "$TMPDIR"/../../* > "$LAB_OUT/out/${out}"; sleep 1`], outputs: ["{evidence}/out/"], reads: [], limits: ROOM }, { timeoutMs: 20000 });
+  const step = (out) => run({ run: ["bash", "-c", `ls -d "$TMPDIR"/../../* > "$OGYGIA_OUT/out/${out}"; sleep 1`], outputs: ["{evidence}/out/"], reads: [], limits: ROOM }, { timeoutMs: 20000 });
   const both = Promise.all([step("a"), step("b")]); let seen = 0, ended = false; both.finally(() => { ended = true; });
   while (!ended) { seen = Math.max(seen, readdirSync(steps).filter((name) => name.endsWith(".calls")).length); await new Promise((next) => setTimeout(next, 20)); }
   assert.deepEqual((await both).map((one) => one.code), [0, 0]); assert.equal(seen, 2);
@@ -448,6 +448,6 @@ test("a closed step is asked for no more than before: what the room gvisor lets 
   const evidence = scratch("closed-"), { ptrace } = refusedOn(HERE), { clone } = judgedOn(HERE), asked = []; mkdirSync(join(evidence, "out"));
   const run = started(evidence, ["PATH"], [], { runtime: RUNTIME, calls: (more) => { asked.push(more); return filter(more); } });
   // ptrace(PTRACE_TRACEME) harms nobody and works wherever it may be asked; a new user namespace without --disable-userns too
-  const result = await run({ run: ["bash", "-c", 'python3 -c "$1" "$2" > "$LAB_OUT/out/said"', "-", ASK, JSON.stringify([[ptrace, 0, 0, 0, 0], [clone, 0x10000000 | 17, 0, 0, 0, 0]])], outputs: ["{evidence}/out/"], reads: [], limits: ROOM, wall: { room: "closed", lighterBecause: "a test of this wall" } }, { timeoutMs: 20000 });
+  const result = await run({ run: ["bash", "-c", 'python3 -c "$1" "$2" > "$OGYGIA_OUT/out/said"', "-", ASK, JSON.stringify([[ptrace, 0, 0, 0, 0], [clone, 0x10000000 | 17, 0, 0, 0, 0]])], outputs: ["{evidence}/out/"], reads: [], limits: ROOM, wall: { room: "closed", lighterBecause: "a test of this wall" } }, { timeoutMs: 20000 });
   assert.equal(result.code, 0, result.refused); assert.deepEqual(JSON.parse(readFileSync(join(evidence, "out/said"), "utf8")), [EPERM, EPERM]); assert.deepEqual(asked, [undefined]);
 });

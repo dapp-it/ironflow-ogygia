@@ -7,7 +7,7 @@ import { program } from "./walls.mjs";
 
 // The cgroup v2 group the box makes its steps' groups in: the whole tree where this process may write it (a container of its own), or
 // the group systemd delegated to an ordinary user, which delegated.mjs names in OGYGIA_CGROUP (a Raspberry Pi, for example, without root).
-export const CGROUPS = process.env.OGYGIA_CGROUP || "/sys/fs/cgroup", GROUP = "world-step-";
+export const CGROUPS = process.env.OGYGIA_CGROUP || "/sys/fs/cgroup", GROUP = "ogygia-step-";
 // The PID namespace this process lives in, as the kernel numbers it, or null where /proc does not say. A worker's number means something
 // only inside its namespace: seen from another container that shares the tree of control groups, the number of a worker that lives
 // names nothing, or names another program. So a group's name carries both, and only a group of this namespace is ever cleared from here.
@@ -98,7 +98,7 @@ export function closedNow() {
  *  names another PID namespace than this one is never touched: its worker's number says nothing here, and it may be a group that a
  *  worker in another container has just made and not filled yet. Such a group, once its container is gone, is removed by hand. kill
  *  false: only groups that name this namespace and hold no process are removed, and nothing is ended; so the box does it by itself, for
- *  every runner's tree. A group that names no namespace (a box before 2.2.3 made it, or /proc says none) is cleared only when asked
+ *  every runner's tree. A group that names no namespace (a box made it where /proc says none) is cleared only when asked
  *  (kill). Answers the names removed. */
 export async function cleared(cgroups = CGROUPS, { kill = true } = {}) {
   const left = readdirSync(cgroups).filter((name) => {

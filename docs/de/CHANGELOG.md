@@ -9,6 +9,30 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 3.0.0 (not yet on main)
+
+Diese Version benennt nur Dinge um. Die Box tut, was sie in 2.2.3 tat. Sie liegt auf dem Zweig `dev`; `main` enthält 2.2.3.
+
+Dieses Repository benutzt jetzt nur noch seine eigenen Namen. Die Namen, die ein früheres Projekt hinterlassen hat, sind weg.
+
+**Breaking (nicht abwärtskompatibel):**
+
+- Die Variable, in der ein Schritt seinen Beleg-Ordner findet, heißt jetzt `OGYGIA_OUT`. Bis 2.2.3 hieß sie `LAB_OUT`. Ein
+  Programm in einem Schritt, das die alte Variable liest, muss geändert werden: Die Box setzt sie nicht mehr. Ein Aufrufer, der
+  die neue Variable weitergibt oder angibt, wird mit demselben Satz abgelehnt wie bei `TMPDIR`, denn die Box setzt beide allein.
+  Der alte Name ist jetzt ein gewöhnlicher Name: Die Box setzt ihn nicht und lehnt ihn nicht ab.
+- Der Name der Kontrollgruppe eines Schritts beginnt jetzt mit `ogygia-step-` (`GROUP` in `box/limits.mjs`). Ein Programm von
+  dir, das diese Gruppen an ihrem Namen findet, muss geändert werden. Eine Gruppe, die eine Box vor 3.0.0 zurückgelassen hat,
+  trägt den früheren Namen; weder der erste Runner noch `cleared` entfernt sie also: Tu das selbst (`rmdir`), solange keine
+  ältere Box läuft.
+
+Was sich sonst geändert hat:
+
+- Die Tests benutzen Namen dieses Repositorys (`ogygia-test-`, `ogygia-worker`) und erfundene Namen für die Variablen eines
+  Aufrufers.
+- Ein Test schlägt fehl, wenn einer der alten Namen in einer Datei dieses Repositorys wieder auftaucht. Die Zeile oben, die
+  sagt, wie die Variable hieß, ist seine einzige Ausnahme.
+
 ## 2.2.3 (2026-12-28)
 
 Zuerst eine Reparatur für die Sicherheit. Dann Reparaturen an der Box, eine für jedes genannte Issue.
@@ -95,7 +119,7 @@ Die Reparaturen an der Box:
   seinen Ordner, den du selbst entfernst (docs/walls.md, Abschnitt 1) (#6).
 - Eine falsche Eingabe wird mit einem Satz abgelehnt (`refused` im Ergebnis), und nichts vom Schritt läuft. Bisher ließen ein
   Schritt ohne Befehl (`run`), ein Aufruf ohne sein zweites Argument, ein Beleg-Ordner, Baum oder Checkout, den es nicht gibt,
-  und `TMPDIR` oder `LAB_OUT` in der Umgebung des Schritts `runEntry` einen Fehler werfen; ein `run`, das ein Text ist, lief
+  und `TMPDIR` oder die Variable für den Beleg-Ordner in der Umgebung des Schritts `runEntry` einen Fehler werfen; ein `run`, das ein Text ist, lief
   Buchstabe für Buchstabe; und eine fehlende Zeitgrenze (`timeoutMs`) startete den Schritt und beendete ihn sofort. Jetzt muss
   `run`, und `then`, wenn es eines gibt, eine Liste aus mindestens einem Text sein, und `timeoutMs` eine ganze Zahl von
   Millisekunden von 1 bis 2147483647: Aus einer längeren machte der Timer von node eine Millisekunde. Was du übergeben hast,

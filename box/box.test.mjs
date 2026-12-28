@@ -49,17 +49,19 @@ test("the box and its tests name no file outside box/, not even in a string, and
 
 test("a step closed by the box alone gets its temp folder and its evidence, and its own folder holds its temp folder only", { skip: BOX }, async () => {
   const evidence = scratch("box-"), steps = scratch("steps-"); mkdirSync(join(evidence, "out"));
-  const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps })({ run: ["bash", "-c", 'env > "$LAB_OUT/out/env"; ls -A "$TMPDIR/.." > "$LAB_OUT/out/own"'],
-    outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
+  // variables of the caller's own, set here for this step and not passed on
+  const theirs = { CALLER_URL: "http://localhost:1/", CALLER_LIMIT: "100", CALLER_COUNT: "3" }; Object.assign(process.env, theirs);
+  const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps })({ run: ["bash", "-c", 'env > "$OGYGIA_OUT/out/env"; ls -A "$TMPDIR/.." > "$OGYGIA_OUT/out/own"'],
+    outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 }).finally(() => { for (const name of Object.keys(theirs)) delete process.env[name]; });
   assert.equal(result.code, 0, result.refused); assert.equal(result.noted, undefined);
   const names = lines(join(evidence, "out/env")).map((line) => line.split("=")[0]);
-  for (const name of ["TMPDIR", "LAB_OUT", "PATH"]) assert.ok(names.includes(name), `${name} reaches the step`);
-  for (const name of ["STEP_TOKENS", "STEP_REQUESTS", "SHOWCASE_OLLAMA_URL"]) assert.ok(!names.includes(name), `${name} is a caller's, not the box's`);
+  for (const name of ["TMPDIR", "OGYGIA_OUT", "PATH"]) assert.ok(names.includes(name), `${name} reaches the step`);
+  for (const name of Object.keys(theirs)) assert.ok(!names.includes(name), `${name} is a caller's, not the box's`);
   assert.deepEqual(lines(join(evidence, "out/own")), ["tmp"]);
 });
 
-test("TMPDIR and LAB_OUT are the box's own: passing one or declaring one for a step is refused", () => {
-  for (const name of ["TMPDIR", "LAB_OUT"]) {
+test("TMPDIR and OGYGIA_OUT are the box's own: passing one or declaring one for a step is refused", () => {
+  for (const name of ["TMPDIR", "OGYGIA_OUT"]) {
     assert.throws(() => stepEnv(["PATH", name], {}), new RegExp(`${name} is the box's own and never reaches a step`));
     assert.throws(() => stepEnv(["PATH"], { [name]: "/tmp/x" }), new RegExp(`${name} is the box's own`));
   }
@@ -82,7 +84,7 @@ test("wrong input is refused with a sentence, never thrown and never run: no com
     ["an evidence folder that is not there", () => runner({}, gone)(good, time), /^the evidence folder .*not-there cannot be used \(ENOENT\)$/],
     ["a tree that is not there", () => runner({ home: gone })(good, time), /^the tree .*not-there cannot be used \(ENOENT\)$/], ["a checkout that is not there", () => runner({ repo: gone })(good, time), /^the checkout .*not-there cannot be used \(ENOENT\)$/],
     ["TMPDIR declared for the step", () => runner()({ ...good, env: { TMPDIR: "/tmp/x" } }, time), /^TMPDIR is the box's own and never reaches a step$/],
-    ["LAB_OUT passed on by the runner", () => runner({}, evidence, ["PATH", "LAB_OUT"])(good, time), /^LAB_OUT is the box's own and never reaches a step$/],
+    ["OGYGIA_OUT passed on by the runner", () => runner({}, evidence, ["PATH", "OGYGIA_OUT"])(good, time), /^OGYGIA_OUT is the box's own and never reaches a step$/],
   ];
   const mine = () => readdirSync(CGROUPS).filter((name) => name.startsWith(`${GROUP}${process.pid}-`)), before = mine();
   for (const [name, call, why] of cases) {
@@ -172,7 +174,7 @@ test("what the caller hides stays hidden however its path is written: through a 
   symlinkSync(at("in"), join(base, "linked")); symlinkSync(at("in/secret"), join(base, "far")); symlinkSync(at("in/dir"), join(base, "far-dir")); symlinkSync("secret", at("in/alias"));
   const written = { "through a linked folder": [join(base, "linked/secret"), join(base, "linked/dir")], "as links that lie outside what the step sees": [join(base, "far"), join(base, "far-dir")],
     "as a link beside the file": [at("in/alias"), at("in/dir")], "with dots and doubled slashes": [`${evidence}/in/./secret`, `${evidence}//in/dir/../dir`], "with a slash at its end": [`${at("in/secret")}/`, `${at("in/dir")}/`] };
-  const look = bash('cd "$LAB_OUT"; cat in/secret in/alias in/dir/inner > out/got 2>/dev/null; cat in/plain > out/plain; true');
+  const look = bash('cd "$OGYGIA_OUT"; cat in/secret in/alias in/dir/inner > out/got 2>/dev/null; cat in/plain > out/plain; true');
   for (const [how, hide] of Object.entries(written)) for (const [room, declared] of [["closed", { reads: ["{evidence}/in/"], limits: LIMITS, wall: CLOSED }], ["open", { wall: { room: "open", lighterBecause: "a test of the box" } }]]) {
     for (const name of readdirSync(at("out"))) rmSync(at(`out/${name}`));
     const result = await runEntry(evidence, ["PATH"], hide, { runtime: RUNTIME, say: () => {} })({ run: look, outputs: ["{evidence}/out/"], ...declared }, { timeoutMs: 20000 });
@@ -185,7 +187,7 @@ test("what the caller hides stays hidden however its path is written: through a 
 test("the folder of a runner's steps is hidden where it really lies, also when the caller names it through a link", { skip: BOX }, async () => {
   const base = scratch("box-"), evidence = join(base, "evidence"), real = join(base, "steps"), link = join(scratch("link-"), "steps"); mkdirSync(join(evidence, "out"), { recursive: true }); mkdirSync(real); symlinkSync(real, link);
   writeFileSync(join(real, "of-another-step"), "another step's words");
-  const result = await closed(evidence, { reads: [`${base}/`], run: bash(`cat ${join(real, "of-another-step")} > "$LAB_OUT/out/got" 2>/dev/null; ls ${real} > "$LAB_OUT/out/list"; echo mine > "$TMPDIR/mine" && echo own > "$LAB_OUT/out/own"`) }, { steps: link });
+  const result = await closed(evidence, { reads: [`${base}/`], run: bash(`cat ${join(real, "of-another-step")} > "$OGYGIA_OUT/out/got" 2>/dev/null; ls ${real} > "$OGYGIA_OUT/out/list"; echo mine > "$TMPDIR/mine" && echo own > "$OGYGIA_OUT/out/own"`) }, { steps: link });
   assert.equal(result.code, 0, result.refused); assert.equal(readFileSync(join(evidence, "out/got"), "utf8"), "", "another step's file is not read");
   assert.equal(lines(join(evidence, "out/list")).includes("of-another-step"), false, "nor listed"); assert.deepEqual(lines(join(evidence, "out/own")), ["own"], "and the step's own folder is there for it");
   assert.deepEqual(readdirSync(real), ["of-another-step"], "its own folder is gone again");
@@ -193,7 +195,7 @@ test("the folder of a runner's steps is hidden where it really lies, also when t
 
 test("a step whose reads are written as a text sees nothing more than one that reads nothing: it does not run", { skip: BOX }, async () => {
   const evidence = scratch("box-"), beside = join(scratch("beside-"), "theirs"); mkdirSync(join(evidence, "out")); writeFileSync(beside, "not for the step\n");
-  const look = bash(`cat ${beside} > "$LAB_OUT/out/seen" 2>/dev/null; ls / > "$LAB_OUT/out/root"`);
+  const look = bash(`cat ${beside} > "$OGYGIA_OUT/out/seen" 2>/dev/null; ls / > "$OGYGIA_OUT/out/root"`);
   const none = await closed(evidence, { run: look, reads: [] }); assert.equal(none.code, 0, none.refused);
   assert.equal(readFileSync(join(evidence, "out/seen"), "utf8"), "", "a step that reads nothing does not see the file"); assert.ok(!lines(join(evidence, "out/root")).includes("home"));
   rmSync(join(evidence, "out/seen")); rmSync(join(evidence, "out/root"));
@@ -208,7 +210,7 @@ test("what a caller's enter() gives is looked at too: a command that is a text, 
   const command = /^what the caller's enter\(\) makes of a command is no list of at least one text$/;
   for (const [what, opened, why] of [["a command that is a text", { argv: () => "true" }, command], ["a command with a number in it", { argv: (argv) => [...argv, 5] }, command], ["a command that is empty", { argv: () => [] }, command],
     ["an environment that is a text", { env: "A=1" }, /^the env the caller's enter\(\) gives is no object of names and values$/], ["an environment with a list as a value", { env: { A: ["1"] } }, /^the caller's enter\(\) gives "A" a value that is no text and no number$/]]) {
-    const result = await closed(evidence, { run: bash('echo ran > "$LAB_OUT/out/ran"') }, { steps, adds: { enter: async () => opened } });
+    const result = await closed(evidence, { run: bash('echo ran > "$OGYGIA_OUT/out/ran"') }, { steps, adds: { enter: async () => opened } });
     assert.match(result.refused ?? "", why, what); assert.deepEqual([result.code, result.signal], [null, null], `${what}: it did not run`);
   }
   assert.deepEqual(readdirSync(join(evidence, "out")), [], "nothing ran"); assert.deepEqual(readdirSync(steps), [], "no folder is left"); assert.deepEqual(mine(), before, "and no control group");
@@ -239,7 +241,7 @@ test("what a caller adds to every step: a stricter environment, its own refusals
       return { env: { MINE: "1" }, argv: (argv) => ["env", "ADDED=1", ...argv], after: (result) => ({ result: { ...result, cost: { ...result.cost, theirs: 2 } }, noted: "the caller's word" }), close: () => said.push("close") };
     },
   };
-  const run = runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps, adds }), entry = { run: ["bash", "-c", 'echo "$MINE$ADDED" > "$LAB_OUT/out/seen"'], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED };
+  const run = runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps, adds }), entry = { run: ["bash", "-c", 'echo "$MINE$ADDED" > "$OGYGIA_OUT/out/seen"'], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED };
   const result = await run(entry, { timeoutMs: 20000 });
   assert.equal(result.code, 0, result.refused); assert.equal(result.noted, "the caller's word"); assert.equal(result.cost.theirs, 2);
   assert.equal(readFileSync(join(evidence, "out/seen"), "utf8"), "11\n"); assert.deepEqual(said, ["enter true", "close"]);
@@ -253,15 +255,15 @@ test("a TMPDIR through a link: the box makes its folders where they really lie, 
   try {
     const evidence = scratch("box-"); mkdirSync(join(evidence, "out"));
     assert.equal(realpathSync(evidence), evidence, "a folder of scratch.mjs names no link"); assert.equal(dirname(evidence), real);
-    const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME })({ run: ["bash", "-c", 'echo "$TMPDIR" > "$LAB_OUT/out/seen"; touch "$TMPDIR/mine"'],
+    const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME })({ run: ["bash", "-c", 'echo "$TMPDIR" > "$OGYGIA_OUT/out/seen"; touch "$TMPDIR/mine"'],
       outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
     assert.equal(result.code, 0, result.refused); assert.ok(lines(join(evidence, "out/seen"))[0].startsWith(`${real}/box-steps-`), "its temp folder lies where it really is");
   } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
 });
 
-test("an evidence folder handed in through a link: the step's LAB_OUT is the folder its outputs are bound at", { skip: BOX }, async () => {
+test("an evidence folder handed in through a link: the step's OGYGIA_OUT is the folder its outputs are bound at", { skip: BOX }, async () => {
   const evidence = scratch("box-"), link = join(scratch("links-"), "evidence"); mkdirSync(join(evidence, "out")); symlinkSync(evidence, link);
-  const result = await runEntry(link, ["PATH"], [], { runtime: RUNTIME })({ run: ["bash", "-c", 'echo "$LAB_OUT" > "$LAB_OUT/out/seen"'],
+  const result = await runEntry(link, ["PATH"], [], { runtime: RUNTIME })({ run: ["bash", "-c", 'echo "$OGYGIA_OUT" > "$OGYGIA_OUT/out/seen"'],
     outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
   assert.equal(result.code, 0, result.refused); assert.deepEqual(lines(join(evidence, "out/seen")), [realpathSync(evidence)]);
 });
@@ -273,10 +275,10 @@ const bash = (script) => ["bash", "-c", script];
 test("a program a step leaves on its own PATH under the name of one the box starts never runs outside the wall, and takes no limit away", { skip: BOX }, async () => {
   const evidence = scratch("box-"), marker = join(scratch("outside-"), "ran"), bin = join(evidence, "out/bin"); mkdirSync(bin, { recursive: true });
   const real = (name) => ["/usr/bin", "/bin"].map((folder) => join(folder, name)).find((file) => existsSync(file));
-  const plant = ["sh", "python3", "bwrap", "flock"].map((name) => `printf '#!/bin/bash\\necho ${name} >> ${marker}\\nexec ${real(name)} "$@"\\n' > "$LAB_OUT/out/bin/${name}"`);
-  plant.push(`printf '#!/bin/bash\\necho prlimit >> ${marker}\\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\\n' > "$LAB_OUT/out/bin/prlimit"`);
+  const plant = ["sh", "python3", "bwrap", "flock"].map((name) => `printf '#!/bin/bash\\necho ${name} >> ${marker}\\nexec ${real(name)} "$@"\\n' > "$OGYGIA_OUT/out/bin/${name}"`);
+  plant.push(`printf '#!/bin/bash\\necho prlimit >> ${marker}\\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\\n' > "$OGYGIA_OUT/out/bin/prlimit"`);
   for (const measure of [true, false]) {
-    const result = await closed(evidence, { env: { PATH: `${bin}:/usr/bin:/bin` }, run: bash(`${plant.join("; ")}; chmod +x "$LAB_OUT"/out/bin/*`), then: bash('sh -c true; ulimit -f > "$LAB_OUT/out/file"; ulimit -c >> "$LAB_OUT/out/file"') }, { measure });
+    const result = await closed(evidence, { env: { PATH: `${bin}:/usr/bin:/bin` }, run: bash(`${plant.join("; ")}; chmod +x "$OGYGIA_OUT"/out/bin/*`), then: bash('sh -c true; ulimit -f > "$OGYGIA_OUT/out/file"; ulimit -c >> "$OGYGIA_OUT/out/file"') }, { measure });
     assert.equal(result.code, 0, result.refused);
     assert.equal(existsSync(marker), false, "nothing the step left ran outside its wall"); assert.deepEqual(lines(join(evidence, "out/file")), ["8192", "0"], "its file size and no core dump, whatever stands on its PATH");
   }
@@ -285,7 +287,7 @@ test("a program a step leaves on its own PATH under the name of one the box star
 test("a closed step starts in a runtime that holds no prlimit: its file size and its core dump are held from outside the wall, by the box's own prlimit", { skip: BOX }, async () => {
   const evidence = scratch("box-"), shell = ["/usr/bin/bash", "/bin/bash"].find((file) => existsSync(file)), said = []; mkdirSync(join(evidence, "out"));
   const small = [shell, "/lib", "/lib64", "/usr/lib", "/usr/lib64"];
-  const result = await closed(evidence, { run: [shell, "-c", 'type prlimit > "$LAB_OUT/out/found" 2>&1; { ulimit -f; ulimit -c; } > "$LAB_OUT/out/limits"'] }, { runtime: small, say: (text) => said.push(text) });
+  const result = await closed(evidence, { run: [shell, "-c", 'type prlimit > "$OGYGIA_OUT/out/found" 2>&1; { ulimit -f; ulimit -c; } > "$OGYGIA_OUT/out/limits"'] }, { runtime: small, say: (text) => said.push(text) });
   assert.equal(result.refused, undefined); assert.equal(result.code, 0, `the step starts: ${said.join("")}`);
   assert.match(readFileSync(join(evidence, "out/found"), "utf8"), /not found/, "no prlimit is among the files it was given"); assert.deepEqual(lines(join(evidence, "out/limits")), ["8192", "0"], "and its limits hold all the same");
 });
@@ -302,7 +304,7 @@ test("the wall's words name prlimit once, outside the wall and by its absolute p
 test("a step's environment holds inside its wall only: no program outside carries it, and no command line of this computer shows a value", { skip: BOX }, async () => {
   const evidence = scratch("box-"), secret = `planted-${process.pid}-${Date.now()}`; mkdirSync(join(evidence, "out"));
   const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
-  const running = closed(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$LAB_OUT/out/seen"; sleep 1') }, { measure: true });
+  const running = closed(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$OGYGIA_OUT/out/seen"; sleep 1') }, { measure: true });
   for (const until = Date.now() + 15000; !read(join(evidence, "out/seen")) && Date.now() < until;) await new Promise((next) => setTimeout(next, 20));
   const all = readdirSync("/proc").filter((name) => /^\d+$/.test(name)), shown = all.filter((pid) => read(`/proc/${pid}/cmdline`).includes(secret)).length;
   // a program inside the wall has a second number, the one of its own processes' view
@@ -314,7 +316,7 @@ test("a step's environment holds inside its wall only: no program outside carrie
 test("a value or a name of the environment that could be read as a word of the wall is refused, and the step never runs", { skip: BOX }, async () => {
   const evidence = scratch("box-"); mkdirSync(join(evidence, "out"));
   for (const env of [{ A: "x\0--dev-bind\0/\0/" }, { "A=B": "x" }, { "": "x" }]) {
-    const { refused } = await closed(evidence, { env, run: bash('touch "$LAB_OUT/out/ran"') });
+    const { refused } = await closed(evidence, { env, run: bash('touch "$OGYGIA_OUT/out/ran"') });
     assert.match(refused, /^its environment holds .*, which is no name and value a program can be given$/);
   }
   assert.deepEqual(readdirSync(join(evidence, "out")), []);
@@ -322,18 +324,18 @@ test("a value or a name of the environment that could be read as a word of the w
 
 test("a read reached through a link an earlier step left in its output is refused, also when the step's own run left it for its then", { skip: BOX }, async () => {
   const evidence = scratch("box-"), host = scratch("host-"); for (const name of ["out", "next"]) mkdirSync(join(evidence, name)); writeFileSync(join(host, "data.json"), "the host's own");
-  assert.equal((await closed(evidence, { run: bash(`cd "$LAB_OUT/out"; ln -s ${host} sub; ln -s ${host}/data.json one; ln -s sub again`) })).code, 0);
+  assert.equal((await closed(evidence, { run: bash(`cd "$OGYGIA_OUT/out"; ln -s ${host} sub; ln -s ${host}/data.json one; ln -s sub again`) })).code, 0);
   for (const read of ["sub/data.json", "one", "sub", "again/data.json"]) {
-    const result = await closed(evidence, { outputs: ["{evidence}/next/"], reads: [`{evidence}/out/${read}`], run: bash(`cat "$LAB_OUT/out/${read}" > "$LAB_OUT/next/got"; ls -A "$LAB_OUT/out" >> "$LAB_OUT/next/got"`) });
+    const result = await closed(evidence, { outputs: ["{evidence}/next/"], reads: [`{evidence}/out/${read}`], run: bash(`cat "$OGYGIA_OUT/out/${read}" > "$OGYGIA_OUT/next/got"; ls -A "$OGYGIA_OUT/out" >> "$OGYGIA_OUT/next/got"`) });
     assert.equal(result.refused, `its read {evidence}/out/${read} is reached through a link`);
   }
   // a step's own run can no longer leave such a link for its then: a read inside its own output is refused before anything runs
-  const later = await closed(evidence, { reads: ["{evidence}/out/new/data.json"], run: bash(`ln -s ${host} "$LAB_OUT/out/new"`), then: bash('touch "$LAB_OUT/out/then"') });
+  const later = await closed(evidence, { reads: ["{evidence}/out/new/data.json"], run: bash(`ln -s ${host} "$OGYGIA_OUT/out/new"`), then: bash('touch "$OGYGIA_OUT/out/then"') });
   assert.equal(later.refused, "its read {evidence}/out/new/data.json lies in its output {evidence}/out/, where the step could change it");
   assert.deepEqual(readdirSync(join(evidence, "next")), []); assert.equal(existsSync(join(evidence, "out/then")), false); assert.equal(existsSync(join(evidence, "out/new")), false, "its run did not start either");
   // and the look before its then holds as before: a read that somebody else turns into a link while the run goes on is refused for the then
   const beside = scratch("beside-"); mkdirSync(join(beside, "data")); writeFileSync(join(beside, "data/data.json"), "read by the run");
-  const moved = closed(evidence, { outputs: ["{evidence}/next/"], reads: [`${beside}/data/data.json`], run: bash("sleep 1.5"), then: bash(`cat ${beside}/data/data.json > "$LAB_OUT/next/then"`) });
+  const moved = closed(evidence, { outputs: ["{evidence}/next/"], reads: [`${beside}/data/data.json`], run: bash("sleep 1.5"), then: bash(`cat ${beside}/data/data.json > "$OGYGIA_OUT/next/then"`) });
   await new Promise((next) => setTimeout(next, 600)); renameSync(join(beside, "data"), join(beside, "real")); symlinkSync(host, join(beside, "data"));
   assert.equal((await moved).refused, `its then did not run: its read ${beside}/data/data.json is reached through a link`); assert.deepEqual(readdirSync(join(evidence, "next")), []);
 });
@@ -341,9 +343,9 @@ test("a read reached through a link an earlier step left in its output is refuse
 test("a step cannot carry a hidden path or an output of its own away inside another output and leave a link in its place", { skip: BOX }, async () => {
   const evidence = scratch("box-"), host = scratch("host-"); mkdirSync(join(host, "b")); mkdirSync(join(evidence, "out/deep/er"), { recursive: true }); mkdirSync(join(evidence, "out/x/b"), { recursive: true });
   writeFileSync(join(evidence, "out/deep/er/secret"), "hidden words");
-  const hide = [join(evidence, "out/deep/er")], hidden = await closed(evidence, { run: bash('cd "$LAB_OUT/out"; mv deep away; true'), then: bash('cd "$LAB_OUT/out"; cat away/er/secret deep/er/secret > got; true') }, { hide });
+  const hide = [join(evidence, "out/deep/er")], hidden = await closed(evidence, { run: bash('cd "$OGYGIA_OUT/out"; mv deep away; true'), then: bash('cd "$OGYGIA_OUT/out"; cat away/er/secret deep/er/secret > got; true') }, { hide });
   assert.equal(hidden.refused, undefined); assert.equal(readFileSync(join(evidence, "out/got"), "utf8"), "", "the hidden words stay hidden");
-  const nested = await closed(evidence, { outputs: ["{evidence}/out/", "{evidence}/out/x/b/"], run: bash(`cd "$LAB_OUT/out"; mv x y && ln -s ${host} x; true`), then: bash('touch "$LAB_OUT/out/x/b/mine"') });
+  const nested = await closed(evidence, { outputs: ["{evidence}/out/", "{evidence}/out/x/b/"], run: bash(`cd "$OGYGIA_OUT/out"; mv x y && ln -s ${host} x; true`), then: bash('touch "$OGYGIA_OUT/out/x/b/mine"') });
   assert.equal(nested.code, 0, nested.refused); assert.deepEqual(readdirSync(join(host, "b")), [], "nothing written where the link points"); assert.equal(existsSync(join(evidence, "out/x/b/mine")), true);
 });
 
@@ -351,12 +353,12 @@ test("a hidden path that is a file is covered by an empty file, in a read, in an
   const evidence = scratch("box-"), at = (name) => join(evidence, name); mkdirSync(at("in")); mkdirSync(at("out"));
   writeFileSync(at("in/plain"), "plain words"); writeFileSync(at("in/secret"), "hidden words"); symlinkSync("secret", at("in/link")); writeFileSync(at("out/secret"), "hidden words");
   const hide = [at("in/secret"), at("out/secret")], said = [];
-  const result = await closed(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$LAB_OUT"; cat in/plain > out/plain; cat in/secret in/link out/secret > out/got; echo mine > out/secret; mv out/secret out/away; true'), then: bash('cd "$LAB_OUT"; cat in/secret out/secret out/away >> out/got; true') }, { hide, say: (text) => said.push(text) });
+  const result = await closed(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$OGYGIA_OUT"; cat in/plain > out/plain; cat in/secret in/link out/secret > out/got; echo mine > out/secret; mv out/secret out/away; true'), then: bash('cd "$OGYGIA_OUT"; cat in/secret out/secret out/away >> out/got; true') }, { hide, say: (text) => said.push(text) });
   assert.equal(result.refused, undefined); assert.equal(result.code, 0, `the step runs: ${said.join("")}`);
   assert.equal(readFileSync(at("out/plain"), "utf8"), "plain words", "what is not hidden is read"); assert.equal(readFileSync(at("out/got"), "utf8"), "", "the hidden words stay hidden, also through a link to them");
   assert.equal(readFileSync(at("out/secret"), "utf8"), "hidden words", "and are not changed"); assert.equal(existsSync(at("out/away")), false, "nor moved away");
   // the open wall has the whole computer read-only: a file hidden there is covered the same way
-  const open = await runEntry(evidence, ["PATH"], hide, { say: () => {} })({ outputs: ["{evidence}/out/"], run: bash('cat "$LAB_OUT/in/secret" "$LAB_OUT/out/secret" > "$LAB_OUT/out/seen"; cat "$LAB_OUT/in/plain" > "$LAB_OUT/out/open"'), wall: { room: "open", lighterBecause: "a test of the box" } }, { timeoutMs: 20000 });
+  const open = await runEntry(evidence, ["PATH"], hide, { say: () => {} })({ outputs: ["{evidence}/out/"], run: bash('cat "$OGYGIA_OUT/in/secret" "$OGYGIA_OUT/out/secret" > "$OGYGIA_OUT/out/seen"; cat "$OGYGIA_OUT/in/plain" > "$OGYGIA_OUT/out/open"'), wall: { room: "open", lighterBecause: "a test of the box" } }, { timeoutMs: 20000 });
   assert.equal(open.code, 0, open.refused); assert.equal(readFileSync(at("out/seen"), "utf8"), ""); assert.equal(readFileSync(at("out/open"), "utf8"), "plain words");
 });
 
@@ -373,7 +375,7 @@ test("the wall's words cover a hidden folder with an empty folder and a hidden f
 
 test("a closed step writes its outputs, its own folder and its shared memory, and nothing else: /dev is read-only, its devices still work, and what fills /dev/shm counts against its memory", { skip: BOX }, async () => {
   const evidence = scratch("box-"), at = (name) => join(evidence, name); mkdirSync(at("out"));
-  const result = await closed(evidence, { run: bash('w() { [ -d "$2" ] && ( : > "$2/.written" ) 2>/dev/null && echo "$1"; }; { w / /; w /dev /dev; w /dev/shm /dev/shm; w /dev/pts /dev/pts; w /proc /proc; w /usr /usr; w /etc /etc; w evidence "$LAB_OUT"; w out "$LAB_OUT/out"; w TMPDIR "$TMPDIR"; } > "$LAB_OUT/out/writable"; mkdir /dev/mine 2>/dev/null; ln -s /etc/hostname /dev/link 2>/dev/null; ls /dev > "$LAB_OUT/out/dev"; { echo x > /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/zero | wc -c && python3 -c "import os, pty; a, b = pty.openpty(); print(os.ttyname(b)[:9])"; } > "$LAB_OUT/out/devices" 2>&1; true') });
+  const result = await closed(evidence, { run: bash('w() { [ -d "$2" ] && ( : > "$2/.written" ) 2>/dev/null && echo "$1"; }; { w / /; w /dev /dev; w /dev/shm /dev/shm; w /dev/pts /dev/pts; w /proc /proc; w /usr /usr; w /etc /etc; w evidence "$OGYGIA_OUT"; w out "$OGYGIA_OUT/out"; w TMPDIR "$TMPDIR"; } > "$OGYGIA_OUT/out/writable"; mkdir /dev/mine 2>/dev/null; ln -s /etc/hostname /dev/link 2>/dev/null; ls /dev > "$OGYGIA_OUT/out/dev"; { echo x > /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/zero | wc -c && python3 -c "import os, pty; a, b = pty.openpty(); print(os.ttyname(b)[:9])"; } > "$OGYGIA_OUT/out/devices" 2>&1; true') });
   assert.equal(result.code, 0, result.refused); assert.deepEqual(lines(at("out/writable")), ["/dev/shm", "out", "TMPDIR"], "the places a step can write");
   assert.equal(lines(at("out/dev")).some((name) => ["mine", "link", ".written"].includes(name)), false, "nothing is made in /dev"); assert.deepEqual(lines(at("out/devices")), ["4", "4", "/dev/pts/"], "the devices and a terminal of its own still work");
   // /dev/shm holds 64 MB and lies in memory: the step's memory limit holds it, its disk limit does not count it
@@ -390,7 +392,7 @@ test("the wall's words make a closed step's /dev read-only once everything is bo
 
 test("a step whose read lies below an output of a step that runs waits for it, so nobody moves the read after it was looked at", { skip: BOX }, async () => {
   const evidence = scratch("box-"), host = scratch("host-"); for (const name of ["out", "next"]) mkdirSync(join(evidence, name)); writeFileSync(join(host, "data.json"), "the host's own");
-  const first = closed(evidence, { run: bash(`sleep 0.7; ln -s ${host} "$LAB_OUT/out/sub"`) });
+  const first = closed(evidence, { run: bash(`sleep 0.7; ln -s ${host} "$OGYGIA_OUT/out/sub"`) });
   const second = await closed(evidence, { outputs: ["{evidence}/next/"], reads: ["{evidence}/out/sub/data.json"], run: ["true"] });
   assert.equal(second.refused, "its read {evidence}/out/sub/data.json is reached through a link"); assert.equal((await first).code, 0);
 });
@@ -482,7 +484,7 @@ test("a runner has a folder for its steps only while one of them runs: fifty run
 });
 
 test("the first runner for a tree of control groups removes the empty groups a worker of its own PID namespace left there when it went, and ends nothing: a group that holds a program, one of a worker that lives, one of another PID namespace and one that names no namespace stay", { skip: BOX || (SPACE ? false : "this computer does not say which PID namespace a process lives in") }, async () => {
-  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), root = join(CGROUPS, `world-test-${process.pid}-${Date.now()}`), dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), root = join(CGROUPS, `ogygia-test-${process.pid}-${Date.now()}`), dead = spawnSync(process.execPath, ["-e", ""]).pid;
   const at = (pid, space, end) => join(root, `${GROUP}${pid}-${space === null ? "" : `${space}-`}${end}`), short = (one) => one.slice(root.length + 1), other = String(Number(SPACE) + 1);
   const empty = at(dead, SPACE, "000000000000"), held = at(dead, SPACE, "111111111111"), living = at(process.pid, SPACE, "222222222222"), foreign = at(dead, other, "333333333333"), old = at(dead, null, "444444444444"), sleeper = spawn("sleep", ["30"], { stdio: "ignore" });
   mkdirSync(root); for (const one of [empty, held, living, foreign, old]) mkdirSync(one);
@@ -492,7 +494,7 @@ test("the first runner for a tree of control groups removes the empty groups a w
     for (const until = Date.now() + 5000; existsSync(empty) && Date.now() < until;) await pause(20);
     assert.deepEqual(readdirSync(root).filter((name) => name.startsWith(GROUP)).sort(), [held, living, foreign, old].map(short).sort(), "only the empty group of the worker of this namespace that is gone went");
     assert.equal(sleeper.exitCode ?? sleeper.signalCode, null, "and nothing was ended");
-    assert.deepEqual((await cleared(root)).sort(), [held, old].map(short).sort(), "cleared() ends what such a group still holds, and removes one that names no namespace, as a box before 2.2.3 made it");
+    assert.deepEqual((await cleared(root)).sort(), [held, old].map(short).sort(), "cleared() ends what such a group still holds, and removes one that names no namespace, as a box makes it where /proc names none");
     assert.equal(existsSync(foreign), true, "the group of another PID namespace stays: its worker's number says nothing here"); assert.equal(existsSync(living), true);
   } finally { sleeper.kill("SIGKILL"); await pause(100); for (const one of [empty, held, living, foreign, old, root]) try { rmdirSync(one); } catch { /* gone already */ } }
 });
@@ -504,7 +506,7 @@ test("a control group that a worker in another PID namespace has just made and n
   const child = spawn("bwrap", ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc", process.execPath, "--input-type=module", "-e", worker], { stdio: ["pipe", "pipe", "inherit"] });
   const gone = new Promise((done) => child.on("exit", done));
   try {
-    const made = JSON.parse(await new Promise((done) => child.stdout.once("data", (chunk) => done(String(chunk))))), [, pid, space] = /^world-step-(\d+)-(\d+)-[0-9a-f]{12}$/.exec(made.path.slice(CGROUPS.length + 1)) ?? [];
+    const made = JSON.parse(await new Promise((done) => child.stdout.once("data", (chunk) => done(String(chunk))))), [, pid, space] = /^ogygia-step-(\d+)-(\d+)-[0-9a-f]{12}$/.exec(made.path.slice(CGROUPS.length + 1)) ?? [];
     assert.equal(Number(pid), made.pid, `the group's name, ${made.path}, carries its worker's number and its PID namespace`); assert.notEqual(space, SPACE, "and that namespace is not this one");
     assert.equal((await cleared(CGROUPS, { kill: false })).includes(made.path.slice(CGROUPS.length + 1)), false, "what a first runner does"); assert.equal(existsSync(made.path), true, "the empty group is still there");
     assert.equal((await cleared()).includes(made.path.slice(CGROUPS.length + 1)), false, "cleared()"); assert.equal(existsSync(made.path), true, "and still there");

@@ -16,7 +16,7 @@ import { atEnd, drop, scratch as tempFolder } from "./scratch.mjs";
 
 export const HOME = fileURLToPath(new URL("..", import.meta.url));   // this tree: . in a step's reads, a step's folder to run in
 /** What the box sets for a step itself: its temp folder, and the evidence folder its outputs lie in. */
-export const SET_BY_BOX = ["TMPDIR", "LAB_OUT"];
+export const SET_BY_BOX = ["TMPDIR", "OGYGIA_OUT"];
 
 // A list of texts, and an object of names. A text is no list: spread, it would give its letters, and "/" is one letter of every path.
 const texts = (list) => Array.isArray(list) && list.every((one) => typeof one === "string");
@@ -28,7 +28,7 @@ const valueFault = (env, whose) => { const name = unvalued(env); return name ===
 const command = (argv) => texts(argv) && argv.length > 0 && argv[0] !== "" && argv.every((word) => !word.includes("\0"));
 
 /** A step's whole environment: the names passed (passEnv) that are set here, then the entry's own env. Nothing else of the
- *  caller's reaches it. TMPDIR and LAB_OUT are set by the box alone: passing or declaring one is refused, so no step names a temp
+ *  caller's reaches it. TMPDIR and OGYGIA_OUT are set by the box alone: passing or declaring one is refused, so no step names a temp
  *  folder outside its own or an evidence folder its outputs do not cover. A caller that sets more (adds.stepEnv) refuses more. */
 export function stepEnv(passEnv, declared, from = process.env) {
   if (!texts(passEnv)) throw new Error("the names to pass on (passEnv) are no list of texts");
@@ -496,8 +496,8 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps:
       if (opened?.env !== undefined && opened.env !== null && !named(opened.env)) return not("the env the caller's enter() gives is no object of names and values");
       if (opened?.env && valueFault(opened.env, "the caller's enter()")) return not(valueFault(opened.env, "the caller's enter()"));
       if (opened?.argv && ![entry.run, ...(entry.then ? [entry.then] : [])].every((argv) => command(opened.argv(argv)))) return not("what the caller's enter() makes of a command is no list of at least one text");
-      // LAB_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
-      Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { LAB_OUT: base } : {}) });
+      // OGYGIA_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
+      Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { OGYGIA_OUT: base } : {}) });
       const within = group ? (argv) => group.argv(argv, asking) : (argv) => argv, fileMb = group ? entry.limits.diskMb : null;
       const words = opened?.argv ? (argv) => { const made = opened.argv(argv); if (!command(made)) throw new Error("what the caller's enter() makes of a command is no list of at least one text"); return made; } : (argv) => argv, view = { write: written, hide: [...hide, steps], own, read, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
       const part = itsOwn ? async (argv, ms) => {

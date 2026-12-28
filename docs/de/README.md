@@ -161,7 +161,7 @@ deshalb wird der Schritt dafür nicht abgelehnt.
 
 Das erste Argument von `runEntry` ist der Beleg-Ordner, und das Beispiel nennt keinen (`null`). Der Beleg-Ordner ist ein
 Ordner von dir für das, was Schritte hinterlassen: Wo du einen nennst, zeigt `{evidence}/` in `reads` und `outputs` hinein,
-und der Schritt findet seinen Pfad in der Variablen `LAB_OUT`.
+und der Schritt findet seinen Pfad in der Variablen `OGYGIA_OUT`.
 
 Das dritte Argument von `runEntry` (im Beispiel `[]`) ist eine Liste von Pfaden, die kein Schritt sehen darf, was immer er
 angibt: zum Beispiel ein Schlüssel neben dem Code, den er liest. Jeder Pfad ist absolut. Ein Ordner wird mit einem leeren Ordner

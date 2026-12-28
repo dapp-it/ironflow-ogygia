@@ -96,8 +96,8 @@ test("the swap line says which case holds: the kernel bounds swap, or no memory.
   assert.deepEqual(await swap({}), ["ok  swap             the kernel bounds a step's swap (memory.swap.max): a step gets none", true]);
   const [none, good] = await swap({ look: { swapOffered: () => false }, files: { "proc/swaps": SWAPS.none } });
   assert.match(none, /^ok {2}swap +the kernel offers no memory\.swap\.max and no swap is active \(.+\/proc\/swaps\): memory\.max alone holds a step$/); assert.equal(good, true);
-  const [unknown, still] = await swap({ look: { swapOffered: () => "/g/world-step-1-doctor cannot be made: EACCES" } });
-  assert.equal(unknown, "--  swap             not probed (/g/world-step-1-doctor cannot be made: EACCES); the box's group line says why"); assert.equal(still, true, "said only: the box's group decides");
+  const [unknown, still] = await swap({ look: { swapOffered: () => "/g/ogygia-step-1-doctor cannot be made: EACCES" } });
+  assert.equal(unknown, "--  swap             not probed (/g/ogygia-step-1-doctor cannot be made: EACCES); the box's group line says why"); assert.equal(still, true, "said only: the box's group decides");
   const plain = scratch("probe-"); assert.equal(THIS.swapOffered(plain), `${plain} hands its children no memory`); assert.deepEqual(readdirSync(plain), [], "the probe is removed again");
   writeFileSync(join(plain, "memory.max"), "max\n"); assert.equal(THIS.swapOffered(plain), false); writeFileSync(join(plain, "memory.swap.max"), "max\n"); assert.equal(THIS.swapOffered(plain), true);
   assert.equal(THIS.swapOffered(join(plain, "none")), `${join(plain, "none", `${GROUP}${process.pid}-doctor`)} cannot be made: ENOENT`);
@@ -185,9 +185,9 @@ test("under delegated.mjs, in a group of its own, the box closes a step with its
   const group = join(CGROUPS, `ogygia-delegated-${process.pid}`), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href);
   // while its step sleeps, the command looks into the group delegated.mjs named: the step's own group is there, with its memory limit
   const inner = `const { runEntry } = await import(${box}); const fs = await import("node:fs"), { join } = await import("node:path"), group = process.env.OGYGIA_CGROUP;
-    const own = fs.readFileSync("/proc/self/cgroup", "utf8").trim(), seen = new Promise((done) => setTimeout(() => done(fs.readdirSync(group).filter((one) => one.startsWith("world-step-")).map((one) => fs.readFileSync(join(group, one, "memory.max"), "utf8").trim())), 700));
+    const own = fs.readFileSync("/proc/self/cgroup", "utf8").trim(), seen = new Promise((done) => setTimeout(() => done(fs.readdirSync(group).filter((one) => one.startsWith("ogygia-step-")).map((one) => fs.readFileSync(join(group, one, "memory.max"), "utf8").trim())), 700));
     const result = await runEntry(null, ["PATH"], [], { runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"] })({ run: ["sleep", "1.5"], outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb: 1, printKb: 4 }, wall: { room: "closed", lighterBecause: "a test of delegated.mjs" } }, { timeoutMs: 15000 });
-    console.log(JSON.stringify({ own, group, code: result.code, refused: result.refused ?? null, steps: await seen, after: fs.readdirSync(group).filter((one) => one.startsWith("world-step-")).length }))`;
+    console.log(JSON.stringify({ own, group, code: result.code, refused: result.refused ?? null, steps: await seen, after: fs.readdirSync(group).filter((one) => one.startsWith("ogygia-step-")).length }))`;
   mkdirSync(group);
   try {
     const made = spawnSync("sh", ["-c", 'echo $$ > "$1/cgroup.procs" && shift && exec "$@"', "sh", group, process.execPath, join(HERE, "delegated.mjs"), process.execPath, "--input-type=module", "-e", inner], { encoding: "utf8", env: { PATH: process.env.PATH } });

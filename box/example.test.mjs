@@ -2,7 +2,7 @@
 // and the German pages in docs/de/: each is held to its English page
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -59,6 +59,32 @@ test("every text has a German page in docs/de/ with the same code, headings, lis
     assert.ok(en.links.some((target) => join(dirname(english), target) === german), `${english} names its German page`);
     assert.ok(de.links.some((target) => join(dirname(german), target) === english), `${german} names its English page`);
   }
+});
+
+/** Every file of this repository as git lists it; where this is no checkout of git, every file that lies here, but for git's own folder. */
+function tracked() {
+  const listed = spawnSync("git", ["-C", HOME, "ls-files", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (!listed.error && listed.status === 0 && listed.stdout) return listed.stdout.split("\0").filter(Boolean);
+  const below = (folder) => readdirSync(join(HOME, folder), { withFileTypes: true }).flatMap((one) => one.name === ".git" || one.name === "node_modules" ? [] : one.isDirectory() ? below(join(folder, one.name)) : [join(folder, one.name)]);
+  return below("");
+}
+
+test("no name that an earlier project left is in a file of this repository, or in a file's own name: the group's prefix, the names in tests and the variables that 3.0.0 renamed. The one line of the CHANGELOG that says what the variable for the evidence folder was called is the only exception", (t) => {
+  if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no files of it to read");
+  // each name is built from its parts, so that this file does not hold one itself
+  const variable = ["LAB", "OUT"].join("_"), kept = "OGYGIA_OUT";
+  const old = [[["world", "step", ""].join("-"), "the old prefix of a step's control group"], [["world", "test", ""].join("-"), "the old prefix of a test's control group"], [["world", "worker"].join("-"), "the old name in what a test's step prints"],
+    [variable, "the old variable for the evidence folder"], [["SHOWCASE", "OLLAMA", "URL"].join("_"), "an old name of a caller's variable"], [["STEP", "TOKENS"].join("_"), "an old name of a caller's variable"], [["STEP", "REQUESTS"].join("_"), "an old name of a caller's variable"]];
+  const files = tracked(), found = []; assert.ok(files.includes("box/example.test.mjs") && files.includes("CHANGELOG.md"), "the files of this repository are found");
+  for (const file of files) {
+    for (const [name, what] of old) if (file.includes(name)) found.push({ file, line: 0, name, what, times: 1, text: "" });
+    let text; try { text = readFileSync(join(HOME, file), "latin1"); } catch (error) { if (["ENOENT", "EISDIR"].includes(error.code)) continue; throw error; }   // removed and not committed yet, or a folder of another repository
+    text.split("\n").forEach((line, at) => { for (const [name, what] of old) { const times = line.split(name).length - 1; if (times) found.push({ file, line: at + 1, name, what, times, text: line }); } });
+  }
+  // the exception: in the CHANGELOG and in its German page, one line that names the old variable once, and the new one with it
+  const excepted = (hit) => ["CHANGELOG.md", "docs/de/CHANGELOG.md"].includes(hit.file) && hit.name === variable && hit.times === 1 && hit.text.includes(kept);
+  assert.deepEqual(found.filter((hit) => !excepted(hit)).map((hit) => `${hit.file}${hit.line ? `:${hit.line}` : ", in its own name"}: ${hit.what}${hit.times > 1 ? `, ${hit.times} times` : ""}`), [], "an old name is back");
+  for (const page of ["CHANGELOG.md", "docs/de/CHANGELOG.md"]) assert.ok(found.filter((hit) => hit.file === page).length <= 1, `${page} names the old variable in one line at most`);
 });
 
 test("the README's commands: the program reads in/, writes out/, and does not see a file of the computer it was not given", { skip: BOX }, () => {

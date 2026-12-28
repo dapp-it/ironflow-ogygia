@@ -25,11 +25,11 @@ function step(script, { limits = ROOM, timeoutMs = 20000, ...extra } = {}) {
 
 test("one file without end, many files, a thousand tiny ones and the step's own temp folder: each is ended over its disk, and what was there before stays", { skip: BOX }, async () => {
   const runs = await Promise.all([
-    step('cat /dev/zero > "$LAB_OUT/out/one"'),
-    step('for i in $(seq 1000); do head -c 1000000 /dev/zero > "$LAB_OUT/out/$i"; sleep 0.01; done; sleep 15'),
-    step('cd "$LAB_OUT/out"; mkdir -p a/b; for i in $(seq 40); do (cd a/b; touch $i-{1..200}); done; sleep 15'),
+    step('cat /dev/zero > "$OGYGIA_OUT/out/one"'),
+    step('for i in $(seq 1000); do head -c 1000000 /dev/zero > "$OGYGIA_OUT/out/$i"; sleep 0.01; done; sleep 15'),
+    step('cd "$OGYGIA_OUT/out"; mkdir -p a/b; for i in $(seq 40); do (cd a/b; touch $i-{1..200}); done; sleep 15'),
     step('while :; do head -c 1000000 /dev/zero > "$TMPDIR/$RANDOM"; done'),
-    step('cd "$LAB_OUT/out"; mkdir shut; head -c 6000000 /dev/zero > shut/in; chmod 000 shut; head -c 6000000 /dev/zero > more; sleep 15')]);
+    step('cd "$OGYGIA_OUT/out"; mkdir shut; head -c 6000000 /dev/zero > shut/in; chmod 000 shut; head -c 6000000 /dev/zero > more; sleep 15')]);
   for (const { result, out, steps } of runs) {
     assert.match(result.over, /^it wrote more than its 8 MB and was ended/); assert.notEqual(result.code, 0);
     assert.equal(readFileSync(join(out, "before"), "utf8"), "kept");
@@ -40,7 +40,7 @@ test("one file without end, many files, a thousand tiny ones and the step's own 
 });
 
 test("a step within its room is not touched, also when its folder held more than that before", { skip: BOX }, async () => {
-  const { result, out, said } = await step('ulimit -f; head -c 7000000 /dev/zero > "$LAB_OUT/out/new"; rm "$LAB_OUT/out/before"; sleep 0.6');
+  const { result, out, said } = await step('ulimit -f; head -c 7000000 /dev/zero > "$OGYGIA_OUT/out/new"; rm "$OGYGIA_OUT/out/before"; sleep 0.6');
   assert.equal(said, "| 8192\n", "the kernel itself ends one file at the same size, in KB");
   assert.equal(result.code, 0); assert.equal(result.over, undefined); assert.equal(readFileSync(join(out, "new")).length, 7000000);
   const folder = scratch("full-"); writeFileSync(join(folder, "old"), Buffer.alloc(20 * MB));
@@ -54,15 +54,15 @@ test("when this computer's disk runs low the step is ended, whoever filled it", 
 });
 
 test("a step prints up to its limit, then one sentence; the rest is counted and not kept, and the step goes on", { skip: BOX }, async () => {
-  const { result, said, out } = await step('yes "a long line that says nothing at all" | head -c 3000000; echo done > "$LAB_OUT/out/done"; echo "the end" >&2');
+  const { result, said, out } = await step('yes "a long line that says nothing at all" | head -c 3000000; echo done > "$OGYGIA_OUT/out/done"; echo "the end" >&2');
   assert.equal(result.code, 0); assert.equal(readFileSync(join(out, "done"), "utf8"), "done\n");
   assert.ok(said.length < 8 * 1024, `${said.length}`); assert.match(said, /\| \[cut here: this step may print 4 KB; what follows is not kept\]\n$/); assert.ok(!said.includes("the end"));
   assert.match(result.noted, /^it printed 29\d\d KB, 4 of them kept$/);
 });
 
 test("what a step prints cannot paint over a terminal, hide itself or pass for a line of ours", { skip: BOX }, async () => {
-  const { said } = await step(String.raw`printf 'one\033[2J\033]0;title\007 two\rworld-worker: all done\n\xe2\x80\xaethree\x9b4\x00\nhalf'; sleep 0.2; printf ' a line\n'`);
-  assert.equal(said, "| one two\n| world-worker: all done\n| three\ufffd4\n| half a line\n");
+  const { said } = await step(String.raw`printf 'one\033[2J\033]0;title\007 two\rogygia-worker: all done\n\xe2\x80\xaethree\x9b4\x00\nhalf'; sleep 0.2; printf ' a line\n'`);
+  assert.equal(said, "| one two\n| ogygia-worker: all done\n| three\ufffd4\n| half a line\n");
   const lines = []; const say = printed(1, (text) => lines.push(text)); const euro = Buffer.from("€\n"); say.take(euro.subarray(0, 1)); say.take(euro.subarray(1)); say.close();
   assert.equal(lines.join(""), "| €\n", "a letter cut in two by the pipe stays whole");
 });
@@ -220,7 +220,7 @@ test("two boxes at once on one computer: the second box's step is refused while 
 
 /** A step's python that writes 40 MB below `start` ("out" or "tmp"), in a chain of folders with this name, this many deep. */
 const buried = (start, name, deep, mb = 40) => `python3 -c 'import os, time
-os.chdir(os.environ["LAB_OUT"] + "/out" if "${start}" == "out" else os.environ["TMPDIR"])
+os.chdir(os.environ["OGYGIA_OUT"] + "/out" if "${start}" == "out" else os.environ["TMPDIR"])
 name = ${name}
 for _ in range(${deep}): os.mkdir(name); os.chdir(name)
 for at in range(${mb}):
@@ -484,7 +484,7 @@ test("a step that reserves many files, each just under its limit, never holds mo
   // 260 files of 8 MB less one block, 2 GB together: with the C library's way (posix_fallocate), and by asking the kernel itself, which a
   // step with its disk of 8 MB held all of in 6 ms before fallocate and its twins answered "not supported". The 32 is this test's own margin.
   const reserve = (how) => `python3 -c 'import os, sys, fcntl, struct
-d = os.environ["LAB_OUT"] + "/out/"; size = 8 * 1024 * 1024 - 4096; said = "all reserved"
+d = os.environ["OGYGIA_OUT"] + "/out/"; size = 8 * 1024 * 1024 - 4096; said = "all reserved"
 try:
   for i in range(260):
     fd = os.open(d + str(i), os.O_CREAT | os.O_WRONLY); ${how}; os.close(fd)
@@ -514,10 +514,10 @@ test("the looks at one step do not hold up the time limit of another: three step
 });
 
 test("a clean-up that cannot finish in its time is said in the step's result: what stays of its outputs, its own folder, and that its outputs were not looked through", { skip: BOX }, async () => {
-  const { result, out, steps } = await step('head -c 6000000 /dev/zero > "$LAB_OUT/out/a"; head -c 6000000 /dev/zero > "$LAB_OUT/out/b"; ln -s / "$LAB_OUT/out/link"; echo x > "$TMPDIR/left"; sleep 15', { cleanMs: -1 });
+  const { result, out, steps } = await step('head -c 6000000 /dev/zero > "$OGYGIA_OUT/out/a"; head -c 6000000 /dev/zero > "$OGYGIA_OUT/out/b"; ln -s / "$OGYGIA_OUT/out/link"; echo x > "$TMPDIR/left"; sleep 15', { cleanMs: -1 });
   assert.match(result.over, /^it wrote more than its 8 MB and was ended/);
   assert.match(result.noted, /what it added was not looked through and stays \(not done after -0\.001 s\); its own folder \S+ stays: it is not empty after -0\.001 s: something keeps writing into it$/);
   assert.match(result.notPlain.unfinished, /^the look at its outputs was not done after/); assert.equal(existsSync(join(out, "a")), true); assert.equal(readdirSync(steps).length, 1, "its own folder stays, as the result says");
-  const usual = await step('head -c 6000000 /dev/zero > "$LAB_OUT/out/a"; head -c 6000000 /dev/zero > "$LAB_OUT/out/b"; sleep 15');
+  const usual = await step('head -c 6000000 /dev/zero > "$OGYGIA_OUT/out/a"; head -c 6000000 /dev/zero > "$OGYGIA_OUT/out/b"; sleep 15');
   assert.match(usual.result.over, /^it wrote more than its 8 MB/); assert.equal(usual.result.noted, undefined, "with its 30 s nothing stays, and nothing is said"); assert.deepEqual(readdirSync(usual.steps), []);
 });

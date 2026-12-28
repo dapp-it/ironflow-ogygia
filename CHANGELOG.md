@@ -8,6 +8,28 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 3.0.0 (not yet on main)
+
+This version only renames things. The box does what it did in 2.2.3. It is on the branch `dev`; `main` holds 2.2.3.
+
+This repository uses only its own names now. The names that an earlier project left are gone.
+
+**Breaking:**
+
+- The variable in which a step finds its evidence folder is now `OGYGIA_OUT`. Until 2.2.3 it was `LAB_OUT`. A program in a
+  step that reads the old variable must change: the box no longer sets it. A caller who passes on or declares the new
+  variable is refused with the same sentence as for `TMPDIR`, since the box sets both alone. The old name is an ordinary name
+  now: the box neither sets it nor refuses it.
+- The name of a step's control group now starts with `ogygia-step-` (`GROUP` in `box/limits.mjs`). A program of yours that
+  finds these groups by their name must change. A group that a box before 3.0.0 left behind carries the earlier name, so
+  neither the first runner nor `cleared` removes it: do that yourself (`rmdir`) while no older box runs.
+
+What else changed:
+
+- The tests use names of this repository (`ogygia-test-`, `ogygia-worker`), and invented names for a caller's variables.
+- A test fails when one of the old names returns in a file of this repository. The line above that says what the variable
+  was called is its only exception.
+
 ## 2.2.3 (2026-12-28)
 
 A security repair first. Then repairs to the box, one for each issue named.
@@ -80,8 +102,8 @@ The repairs to the box:
   program that is killed outright (`SIGKILL`): its groups until the next runner, and its folder, which you remove yourself
   (docs/walls.md, section 1) (#6).
 - Wrong input is refused with a sentence (`refused` in the result), and nothing of the step runs. Before, a step without a command
-  (`run`), a call without its second argument, an evidence folder, tree or checkout that is not there, and `TMPDIR` or `LAB_OUT` in
-  the step's environment made `runEntry` throw; a `run` that is a text ran letter by letter; and a missing time limit
+  (`run`), a call without its second argument, an evidence folder, tree or checkout that is not there, and `TMPDIR` or the variable for the
+  evidence folder in the step's environment made `runEntry` throw; a `run` that is a text ran letter by letter; and a missing time limit
   (`timeoutMs`) started the step and ended it at once. Now `run`, and `then` when there is one, must be a list of at least one
   text, and `timeoutMs` a whole number of milliseconds from 1 to 2147483647: node's timer turned a longer one into one millisecond.
   What you gave is looked at before what the computer lacks. What your own `stepEnv` (`adds`) throws stays thrown. Taken away:

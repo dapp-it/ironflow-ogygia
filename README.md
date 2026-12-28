@@ -150,7 +150,7 @@ the look did not get through. A link can be an honest one, as in a git repositor
 
 The first argument of `runEntry` is the evidence folder, and the example names none (`null`). The evidence is a folder of yours
 for what steps leave behind: where you name one, `{evidence}/` in `reads` and `outputs` points into it, and the step finds its
-path in the variable `LAB_OUT`.
+path in the variable `OGYGIA_OUT`.
 
 The third argument of `runEntry` (`[]` in the example) is a list of paths that no step may see, whatever it declares: a key beside
 the code it reads, for example. Each path is absolute. A folder is covered by an empty folder, and a file by an empty file, where
