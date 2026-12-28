@@ -2,9 +2,9 @@
 
 **Deutsch:** [docs/de/README.md](docs/de/README.md)
 
-This runs a program you do not trust, on Linux, without giving it the rest of your computer: a tool from the internet, a
-package, code a model wrote. The program gets the files you name, one folder to write to, no network, and limits on memory,
-processors, processes, disk and printed words.
+The Ogygia sandbox runs a program you do not trust, on Linux, without giving it the rest of your computer: a tool from the
+internet, a package, code a model wrote. The program gets the files you name, one folder to write to, no network, and limits
+on memory, processors, processes, disk and printed words.
 
 ## In simple words
 

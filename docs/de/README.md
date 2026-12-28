@@ -2,10 +2,10 @@
 
 **English:** [../../README.md](../../README.md)
 
-Das hier führt unter Linux ein Programm aus, dem du nicht vertraust, ohne ihm den Rest deines Computers zu geben: ein
-Werkzeug aus dem Internet, ein Paket, Code, den ein Modell geschrieben hat. Das Programm bekommt die Dateien, die du nennst,
-einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz und die
-Wörter, die es ausgibt.
+Die Ogygia Sandbox führt unter Linux ein Programm aus, dem du nicht vertraust, ohne ihm den Rest deines Computers zu geben:
+ein Werkzeug aus dem Internet, ein Paket, Code, den ein Modell geschrieben hat. Das Programm bekommt die Dateien, die du
+nennst, einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz und
+die Wörter, die es ausgibt.
 
 ## In einfachen Worten
 
