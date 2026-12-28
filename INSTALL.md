@@ -26,8 +26,8 @@ Two guides: on a PC, and on a Raspberry Pi 2. The box is what `box/` holds; the 
 24, bubblewrap 0.9.0, 2026-12-25), in a container whose user already had a control group. So the `systemd-run` line below,
 which gets you one, has **not** been run by us, and neither has any line on a Raspberry Pi. The part about
 gVisor was run whole on 2026-12-28, in such a container too (x86_64, Ubuntu 24.04, Linux 6.8, ext4, Node.js 24.22.2): the
-download of `release-20261214.0`, its check with `sha512sum -c`, the list of its files, the doctor's gVisor line and the 14 tests
-of `box/gvisor.test.mjs`, none skipped. If a line does not do what it says, please open an issue.
+download of `release-20261214.0`, its check with `sha512sum -c`, the list of its files, the doctor's gVisor line and the tests of
+`box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. If a line does not do what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.

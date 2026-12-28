@@ -109,6 +109,11 @@ Die Reparaturen an der Box:
   Socket (Typ 3). Der Kernel macht aus einem Socket des Typs 10 einen Paket-Socket, egal welche Domäne genannt ist. Bekommen
   konnte ein Schritt ihn auch bisher nicht: Der Kernel lehnte ab, weil ein Schritt kein Sonderrecht (capability) hält, und
   gVisor kennt den Typ nicht. Das ist also ein zweites Schloss.
+- Alle Tests sind für den Commit eef3cc6 dieser Version am 2026-12-28 auf einem Computer gelaufen (x86_64, 4 Prozessoren,
+  Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): Von 171 Tests haben 170 bestanden, und einer wurde
+  ausgelassen, weil der Header von 32-Bit-ARM auf diesem Computer nicht vorhanden ist. Von den Tests hinter gVisor haben 18 von
+  18 bestanden. Die Commits danach ändern nur Texte. Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis dahin sind
+  die Tests hinter gVisor für sie nicht gelaufen.
 
 ## 2.2.2 (2026-12-28)
 

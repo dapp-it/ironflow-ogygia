@@ -92,6 +92,10 @@ The repairs to the box:
 - The filter for system calls refuses a socket of the old type 10 (`SOCK_PACKET`) in every domain, as it refuses a raw socket
   (type 3). The kernel turns a socket of type 10 into a packet socket, whatever domain is named. A step could not get one before
   either: the kernel refused it, because a step holds no capability, and gVisor does not know the type. So this is a second lock.
+- All tests ran for the commit eef3cc6 of this version on 2026-12-28, on one computer (x86_64, 4 processors, Linux 6.8, ext4,
+  Node.js 24.22.2, gVisor `release-20261214.0`): of 171 tests 170 passed and one was left out, because the header of 32-bit ARM
+  is not on that computer. Of the tests behind gVisor 18 of 18 passed. The commits after it change only texts. A change after
+  that commit needs a new run: until then the tests behind gVisor have not run for it.
 
 ## 2.2.2 (2026-12-28)
 

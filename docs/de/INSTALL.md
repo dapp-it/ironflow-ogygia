@@ -29,7 +29,8 @@ gebaut ([tiny-vm.md](tiny-vm.md) ist eine Anleitung, um eine von Hand auszuprobi
 `systemd-run` weiter unten, die dir eine verschafft, haben wir also **nicht** ausgeführt, und auch keine Zeile auf einem
 Raspberry Pi. Der Teil über gVisor wurde am 2026-12-28 ganz ausgeführt, auch in einem solchen Container (x86_64, Ubuntu 24.04,
 Linux 6.8, ext4, Node.js 24.22.2): das Herunterladen von `release-20261214.0`, die Prüfung mit `sha512sum -c`, die Liste
-seiner Dateien, die gVisor-Zeile des Doktors und die 14 Tests von `box/gvisor.test.mjs`, keiner übersprungen. Wenn
+seiner Dateien, die gVisor-Zeile des Doktors und die Tests von `box/gvisor.test.mjs`: 18 von 18 haben für den Commit eef3cc6
+bestanden, keiner übersprungen. Wenn
 eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine Meldung auf GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren

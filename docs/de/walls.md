@@ -198,7 +198,7 @@ er ausprobiert, auf dem Computer, auf dem er läuft, und nichts darüber hinaus.
 | eine Liste, die als Text geschrieben ist oder etwas enthält, das kein Text ist, wird abgelehnt, und der Schritt läuft nicht: `reads`, `outputs`, `env` und beim Runner `runtime`, `passEnv` und `hide` | `box.test.mjs`: "a list a caller gives that is written as a text", "what else a runner is given is looked at for every step", "a step whose reads are written as a text" und "what a caller's enter() gives is looked at too" | eine Liste, die richtig geschrieben ist und zu viel nennt, fällt nicht auf: `reads: ["/"]` gibt dem Schritt den ganzen Computer zu lesen |
 | nichts wird außerhalb der Ausgaben, des eigenen temporären Ordners des Schritts und seines gemeinsam genutzten Arbeitsspeichers geschrieben (`/dev/shm`, 64 MB, von der Grenze für den Arbeitsspeicher gehalten); `/dev` ist nur lesbar, und seine Geräte funktionieren weiter | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" und "a closed step writes its outputs, its own folder and its shared memory" | der Test probiert das Wurzelverzeichnis, `/dev`, `/proc`, `/usr`, `/etc` und den Beleg-Ordner, nicht jeden Ordner |
 | ein Link oder eine Pipe, die ein Schritt in seinen Ausgaben hinterlässt, wird genannt, und der Leser der Ergebnisse liest keines von beiden | `box.test.mjs`: "a link and a pipe a step leaves in its outputs"; `room.test.mjs`: "what lies in a step's outputs and is neither a plain file nor a folder"; `result.test.mjs` | nur die ersten 32 werden genannt; ein Programm von dir, das die Ausgaben auf andere Weise liest, wird nicht gehalten |
-| ein Lesepfad, der in einer Ausgabe desselben Schritts liegt, wird abgelehnt | `box.test.mjs`: "a read that lies in an output of the same step" und "the output / is the computer's root" | hinter gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; er ist für den Commit 2aed57a auf einem Computer gelaufen (unter dieser Tabelle) |
+| ein Lesepfad, der in einer Ausgabe desselben Schritts liegt, wird abgelehnt | `box.test.mjs`: "a read that lies in an output of the same step" und "the output / is the computer's root" | hinter gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; er ist für den Commit eef3cc6 auf einem Computer gelaufen (unter dieser Tabelle) |
 | von `/proc` liest ein geschlossener Schritt seine eigenen Prozesse und die kurze Liste; jeder andere Eintrag gibt nichts her, auch einer, den keine Liste kennt, und der Schritt kann keine Abdeckung wegnehmen | `example.test.mjs`: "of /proc a closed step reads its own processes and a short list" und "node, python3 and sh run in the closed box"; `box.test.mjs`: "what a closed step is not to read of /proc is covered by what is found there" | was die kurze Liste selbst verrät (Abschnitt 1); die Abdeckungen werden einmal gemacht, aus dem, was `/proc` enthält, wenn der Schritt vorbereitet wird |
 | ein Programm, das der Schritt hinterlässt, wird nie von der Box gestartet | `box.test.mjs`: "a program a step leaves on its own PATH" | was du selbst startest |
 | eigenes Netzwerk, eigene Prozesse, eigenes IPC, eigener Computername und eigene Sicht auf die Kontrollgruppe, und kein Sonderrecht | `example.test.mjs`: "a closed step has its own processes, network, IPC" | er zeigt, dass jede Sicht die eigene des Schritts ist; hier ruft kein Test einen Dienst des Computers auf, beendet eines seiner Programme oder startet eines, das mit der Macht des Administrators (root) läuft |
@@ -222,9 +222,10 @@ er ausprobiert, auf dem Computer, auf dem er läuft, und nichts darüber hinaus.
 Am 2026-12-25 waren diese Tests auf einem Computer grün: x86_64 mit Linux 6.8 und Node.js 24.22.2. Auf ARM sind sie nicht
 gelaufen. Am 2026-12-28 waren die Tests, wie sie in 2.2.2 stehen, auf einem Computer grün, x86_64 mit 2 Prozessoren, Linux 6.8
 und Node.js 24.22.2; dort war kein gVisor angegeben, also liefen die Tests hinter gVisor dort nicht. Sie sind für den Commit
-2aed57a von 2.2.2 am 2026-12-28 zusammen mit allen anderen Tests der Box auf einem anderen Computer gelaufen (x86_64 mit
-4 Prozessoren, Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 14 von 14 haben bestanden. Eine Änderung nach
-diesem Commit braucht einen neuen Lauf: Bis dahin sind sie für sie nicht gelaufen.
+eef3cc6 von 2.2.3 am 2026-12-28 zusammen mit allen anderen Tests der Box auf einem anderen Computer gelaufen (x86_64 mit
+4 Prozessoren, Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 18 von 18 haben bestanden. Von allen 171 Tests
+haben dort 170 bestanden, und einer wurde ausgelassen, weil der Header von 32-Bit-ARM auf diesem Computer nicht vorhanden ist.
+Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis dahin sind sie für sie nicht gelaufen.
 
 Hier zeigt kein Test, was diese halten: `open` und die kleine VM (Abschnitt 5).
 
@@ -254,7 +255,7 @@ liest, antwortet ihm nicht.
   und 64 mehr erlaubt, weil gVisor so viele Programme und Threads braucht, um sie laufen zu lassen.
 - Seit 2.2.2 antworten `fallocate` und seine Zwillinge auch gVisors eigenen Programmen mit "not supported", außer bei einem
   gestanzten Loch: Was ein Schritt hinter gVisor von gVisors Kernel reservieren lässt, würden diese Programme von deinem
-  Kernel verlangen. Die Tests hinter gVisor sind damit für den Commit 2aed57a am 2026-12-28 auf einem x86_64-Computer
+  Kernel verlangen. Die Tests hinter gVisor sind damit für den Commit eef3cc6 am 2026-12-28 auf einem x86_64-Computer
   gelaufen und haben bestanden (Abschnitt 3). Eine spätere Änderung braucht einen neuen Lauf: Lass `box/gvisor.test.mjs` dort
   laufen, wo gVisor angegeben ist, bevor du dich auf diese Wand verlässt.
 - Das `/proc` des Schritts ist gVisors eigenes. Die Abdeckungen aus Abschnitt 1 sind nur für die geschlossene Wand; hinter
