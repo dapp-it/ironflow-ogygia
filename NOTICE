@@ -1,0 +1,8 @@
+ogygia
+Copyright (c) 2026 Dapp-IT Solutions GmbH in der Gründung
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+No third-party program is part of this repository. The box starts programs
+that the user installs, such as bubblewrap and, if wanted, gVisor. They
+remain under their own licences.

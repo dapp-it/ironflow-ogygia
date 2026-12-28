@@ -1,163 +1,248 @@
-# A tiny VM on Debian, started without root: a guide to test the sandbox yourself
+# ironflow-ogygia
 
-For the owner, to test on a machine of their own with Debian 12 or 13 (x86_64) installed. It is the tiny VM of row 8640
-(the Firecracker runbook `docs/runbooks/tiny-vm-firecracker.md`, on the work branches until they merge) without the jailer: since 2026-12-21 no sandbox of ours uses root
-or sudo, and every right it needs is one ACL entry for one user on one path (owner: "instead 100% leverage of acl").
+**Deutsch:** [docs/de/README.md](docs/de/README.md)
 
-**What you get:** a Firecracker microVM with its own kernel, no network device, a read-only root disk, started by your own
-user inside its own user, mount, network and process namespaces. It prints one line and stops.
+This runs a program you do not trust, on Linux, without giving it the rest of your computer: a tool from the internet, a
+package, code a model wrote. The program gets the files you name, one folder to write to, no network, and limits on memory,
+processors, processes, disk and printed words.
 
-**The one root step** is part A: the machine's preparation, done once by the machine's admin. Everything from part B on runs
-as your own user. No command after part A may ask for root; if one does, stop and tell me.
+## In simple words
 
-## A. Prepare the machine (once, as root: `su -`)
+### What is it?
 
-```bash
-apt-get install -y acl e2fsprogs curl busybox-static iproute2 util-linux procps
-U=<your user name>
-setfacl -m u:$U:rw /dev/kvm                 # one entry, one user, one path: not the kvm group
-getfacl -p /dev/kvm                         # shows user:<your user>:rw-
+ogygia is a closed box for programs. You put a program into the box and say three things:
+
+- which files it may read,
+- which one folder it may write to,
+- how much of the computer it may use: memory, processors, disk and time.
+
+The program runs inside the box. When it ends, you take its results out of that folder. It has no internet, it does not see
+your other files, and it is ended when it takes more than you allowed.
+
+Think of a guest who works in one room of your house. He gets the papers you lay on the table and one notebook to write in.
+The door to the other rooms is locked, the room has no telephone, and when the agreed time is over he has to leave. ogygia is
+that room, for a program.
+
+### When do you need it?
+
+When you want to run a program that you did not write and cannot check line by line:
+
+- a tool you found on the internet,
+- a package that somebody published,
+- code that an AI model wrote for you,
+- a program that a stranger sent you.
+
+Most such programs are harmless. Some have mistakes, and a few are made to do harm. You cannot tell which by the name.
+
+You do not need ogygia for a program you trust. It is also the wrong tool for a program that needs the internet or a window
+on the screen: the box has neither.
+
+### Why is it built this way?
+
+- **A program does what its code says, not what its name promises.** Started the usual way, it may do everything you may do:
+  read your photos, your passwords and your keys, and send them away. So the box gives it only the files you named, and no
+  network.
+- **A program can use up a computer.** It can fill the memory or the disk until nothing else works. So the box sets limits and
+  ends a program that goes over them.
+- **A guess can be wrong.** Where the box cannot be sure that it holds, it does not start the program, and it says why. A
+  program that did not run has done no harm.
+- **You should not have to believe us.** What the box is meant to hold is listed beside the test that shows it, and you can run
+  those tests on your own computer. The texts also say what no test shows.
+- **No box is perfect.** The section [What it does not protect against](#what-it-does-not-protect-against) lists where this
+  one ends, so that you can decide whether it is enough for what you want to do.
+
+Words such as kernel, system call and control group are explained in [docs/words.md](docs/words.md).
+
+## The two walls
+
+A wall is what stands between the program and your computer.
+
+Two walls are built. `closed` is a box made with bubblewrap, control groups and a system call filter of its own. `gvisor` is
+the same box with [gVisor](https://gvisor.dev) running inside it, so the program talks to gVisor's kernel instead of yours. gVisor
+is other people's work and not part of this repository: you fetch it yourself ([INSTALL.md](INSTALL.md#gvisor-the-stronger-wall)).
+[docs/walls.md](docs/walls.md) says what it is meant to hold, where it ends, which test in this repository shows it, and what no
+test here shows. You can run those tests yourself. No independent expert has tested the box yet. Nothing here has run on ARM,
+so not on a Raspberry Pi either.
+
+A green test run on GitHub does not always mean that a wall was tested: where GitHub's computer cannot build the box, the tests
+that need it are left out. The run's summary says which it was. Your own computer is the place to test it (below).
+
+## What it does not protect against
+
+Why this list is here: a box that claimed to stop everything would not be telling the truth. Each point names one thing this
+box does not stop, and what follows from it for you.
+
+- **A hole in the Linux kernel.** Behind `closed` the program runs on your kernel; the filter refuses calls it does not need, and
+  the rest stay open. Behind `gvisor` it would take a hole in gVisor and then one in your kernel. A tiny virtual machine is not
+  built.
+- **A weakness of the processor.** Neither wall closes that.
+- **What you hand it yourself.** It can read every file in the folders you let it read. If a service listens on a socket in one
+  of them, Docker's for example, the program can talk to that service, network or not.
+- **What it writes.** The files it leaves are a stranger's files: look before you run or open one. One of them can be a link to
+  any file of your computer, or a pipe that never answers: `cat` on it would print that file, or wait for ever. The box names
+  these in the step's result and does not remove them; `box/result.mjs` reads a result without them.
+- **A look at the computer.** It sees the path of its own folder and what kind of processor it runs on. Behind `closed` it also
+  reads the computer's name, the kernel's version, the computer's memory and load, how long it has run, and a number that stays
+  the same until the computer starts again. So two steps can be recognised as running on the same computer, and a step can watch
+  how busy the computer is. `/proc/stat` also tells when the computer started and how many processes it has started since, and
+  the kernel's settings under `/proc/sys` stay readable as a whole, read-only. What else `/proc` tells of the whole computer is
+  covered.
+- **More than its disk, for a moment.** No limit of the kernel counts a folder here, so the box adds up what a step wrote from
+  outside. Until it has noticed and looked, the step can hold more than its `diskMb`. The disk limit is not a hard bound: if you
+  need one, give the step's outputs a disk or a quota of their own.
+- **A file it removed and still holds open, or one that never had a name.** Neither is counted against its disk limit
+  (`O_TMPFILE` makes a file without a name).
+- **Two copies of the box at work on the same folders.** One does not see what the other changes.
+
+[docs/walls.md](docs/walls.md), section 1, says more about each.
+
+## Run a program in the box
+
+What follows is the smallest complete example: one program, one folder to read, one folder to write. It is a real file of this
+repository, and a test runs it, so this page cannot show something the code does not do.
+
+This is `box/example.mjs`, whole:
+
+```js
+// node box/example.mjs FOLDER COMMAND... - one command in the closed box: of your files it reads FOLDER/in/ and writes FOLDER/out/ only.
+import { existsSync } from "node:fs";
+import { runEntry } from "./box.mjs";
+
+const [folder, ...command] = process.argv.slice(2);
+const wrong = !command.length ? "usage: node box/example.mjs FOLDER COMMAND..." : existsSync(folder) ? null : `${folder}: no such folder`;
+if (wrong) { console.error(wrong); process.exit(1); }
+const run = runEntry(null, ["PATH"], [], { home: folder, runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib64"] });
+const result = await run({
+  run: command,
+  reads: ["in/"],
+  outputs: ["out/"],
+  limits: { memoryMb: 256, cpus: 1, processes: 32, diskMb: 50, printKb: 64 },
+  wall: { room: "closed", lighterBecause: "gVisor, the stronger wall, is not installed here" },
+}, { timeoutMs: 10_000 });
+console.dir(result, { depth: 3 });   // code, or why it did not run (refused) or was ended (over, timedOut); notPlain: links and pipes it left
+process.exitCode = result.refused || result.over ? 1 : result.code ?? 1;
 ```
 
-The entry is gone after a reboot (udev makes `/dev/kvm` anew). To keep it, as root:
+On a computer set up as [INSTALL.md](INSTALL.md) says, in the folder of this repository, as an ordinary user:
 
 ```bash
-echo "KERNEL==\"kvm\", RUN+=\"/usr/bin/setfacl -m u:$U:rw /dev/kvm\"" > /etc/udev/rules.d/70-tinyvm-kvm.rules
-udevadm control --reload && udevadm trigger --name-match=kvm
+# systemd hands your user a control group of its own, and the box makes each step's limits in it
+run() { systemd-run --user --scope -p Delegate=yes --quiet -- node box/delegated.mjs "$@"; }
 ```
-
-Then `exit` back to your own user.
-
-## B. Check the machine (your user)
 
 ```bash
-uname -m                                         # x86_64 (the downloads below are for it)
-grep -c -wE 'vmx|svm' /proc/cpuinfo              # > 0; inside a VM, nested virtualisation must be on
-ls -l /dev/kvm; getfacl -p /dev/kvm              # your user has rw- through the ACL
-test -r /dev/kvm -a -w /dev/kvm && echo kvm-ok   # kvm-ok
-unshare --user --map-root-user true && echo userns-ok   # userns-ok: Debian allows user namespaces by default
-ldd /bin/busybox 2>&1 | grep -q 'not a dynamic' && echo busybox-static-ok
+mkdir -p try/in && echo "one two three" > try/in/words
+run node box/example.mjs try sh -c 'wc -w < in/words > out/count'
+node box/result.mjs try/out count                # 3
+run node box/example.mjs try cat /etc/passwd     # No such file or directory: the program does not see it
 ```
 
-Every line must print what its comment says. If one does not, stop there.
+`reads`, `outputs` and `limits` are the declaration: what is not in it, the program does not get. It also reads the system's
+own programs and libraries (`runtime`); `/etc` is not among them, so add it if your program needs it. A test types these commands
+and holds this page to the file (`box/example.test.mjs`).
 
-## C. Get Firecracker and the kernel (your download, your yes)
+Read what a step left with `node box/result.mjs FOLDER NAME`, or with `readResult` from that file, and not with `cat`. It takes
+a plain file only, follows no link in any part of the name, never waits, and reads at most 1 MB unless you name another size. The
+step's result says what it left in its outputs that is neither a plain file nor a folder, under `notPlain`: how many there are
+(`count`), and up to 32 of them by name, each with its kind and, for a link, where it points. The ones this step added come first;
+the ones that were there before it are marked `old`. `more` says how many names are left out, and `unfinished` is there when
+the look did not get through. A link can be an honest one, as in a git repository, so the step is not refused for it.
 
-These are the exact files we used on 2026-12-21; their digests are in the table. Use a new, empty folder.
+The first argument of `runEntry` is the evidence folder, and the example names none (`null`). The evidence is a folder of yours
+for what steps leave behind: where you name one, `{evidence}/` in `reads` and `outputs` points into it, and the step finds its
+path in the variable `LAB_OUT`.
+
+A step names its wall. One that names none asks for the strongest, `gvisor`. Where gVisor is not declared, or one of its files is
+not the one you declared, that step does not run and says why; no lighter wall takes its place. That is why the example names
+`closed` and gives a reason. With gVisor declared, take the `wall` line out and the same step runs behind gVisor.
+
+## What the box does
+
+The box does four things, and each has its reason.
+
+- **It closes.** Why: what a program cannot reach, it cannot read, change or send away. No network but an empty loopback of its own; its own view of processes, IPC, host name and control groups;
+  no capability, no new user namespace; a read-only root that holds only the runtime and the declared reads; writable only the
+  declared outputs and a temp folder of its own, removed afterwards. Of `/proc` it has its own processes and a short list that
+  programs need; every other entry is covered and gives nothing. When the step ends, its programs are gone.
+- **It limits.** Why: so that one program cannot use up the computer for everybody else. A control group for memory, processors and processes; the size of each file, held by the kernel; the words it
+  prints; and the sum of what it writes. That sum is taken from outside, by a watcher in a thread of the step's own: it reads the
+  free disk every 25 ms and adds up the step's files four times a second, and at once when the free disk fell. A step that is
+  over its disk is ended. So the disk limit is not a hard bound: a step holds its `diskMb` plus what the computer takes until one
+  look is done, and a faster disk takes more ([docs/walls.md](docs/walls.md), section 1). When a
+  step is ended for its disk, or because the computer's disk ran low, the box removes of what that step added until less than
+  half its limit is left: the largest files first, then folders. A file that was there before the step is never removed and
+  never shortened, whatever name it has now: the box knows it by the file itself, not by its path. A new file at an old name is
+  the step's own and counts in full. What the step added to a file that was there before stays, and the result says how much;
+  it also says what could not be removed.
+- **It filters system calls.** Why: a program gets everything from the kernel by asking for it, and a question that is refused
+  cannot be misused. Calls to steer another program, change the view of the files, reach the kernel's keys, modules
+  and clock, and large doors such as `bpf` and `io_uring` are refused with "not permitted", and the step goes on. Disk cannot be
+  taken without being written: `fallocate` answers "not supported", as on a file system that cannot do it. A call newer than
+  the newest one reviewed (`REVIEWED` in `box/calls.mjs`) answers "not known".
+- **It refuses rather than guesses.** Why: a program that did not run has done no harm. Without limits, with a path that leads elsewhere, with a read that lies in one of its own
+  outputs, or on a computer that lacks a part, the step does not run, and the box says why.
+
+**With gVisor inside it** the box does the same, and the program's calls go to gVisor's kernel. gVisor gets a little more of your
+kernel than a closed step does: six more calls and user namespaces of its own, each with its reason in `box/calls.mjs`
+(`GVISOR_ASKS`). It needs no root and no `/dev/kvm`. It costs time and memory: [docs/walls.md](docs/walls.md), section 4, has what
+we measured on one computer.
+
+There is a third wall in the code, `open`: the whole computer, read-only, with its network. It keeps a program from writing files
+itself and from little else.
+
+**The tiny VM is not built.** It would give a step a kernel of its own. There is no code for it here, only a guide to try one by
+hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from start to end.
+
+## Test it yourself
+
+Why you should test it yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
+your computer offers the box. Then the tests try the box on it.
+
+You need Linux with cgroup v2, Node.js 18.15.0 or newer (the tests ran on 24 only), bubblewrap 0.8.0 or newer, `prlimit` and
+`flock` (util-linux) and `python3`. The box knows x86_64 (tested), arm64 and 32-bit arm (never run there). It uses no
+package. [INSTALL.md](INSTALL.md) goes step by step, on a PC and on a Raspberry Pi 2.
+
+No command, script or test of this repository calls `sudo`. The guides have a few commands for the computer's administrator, to
+install packages and to give one user one right; they are marked.
 
 ```bash
-T=~/tinyvm; mkdir -p $T/dl $T/bin $T/work; cd $T/dl
-R=https://github.com/firecracker-microvm/firecracker/releases/download/v1.19.0
-K=https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/20261216-389b9d58e0cc-0/x86_64
-curl -fsSL -o firecracker-v1.19.0-x86_64.tgz $R/firecracker-v1.19.0-x86_64.tgz
-curl -fsSL -o vmlinux-6.18.65                $K/vmlinux-6.18.65
-curl -fsSL -o vmlinux-6.18.65.config         $K/vmlinux-6.18.65.config
-sha256sum firecracker-v1.19.0-x86_64.tgz vmlinux-6.18.65 vmlinux-6.18.65.config
+node box/doctor.mjs         # what this computer offers the box, one line per part; it asks for no right
+run node box/doctor.mjs     # the same with the control group handed over; exit 0: the box can close a step here
+run env OGYGIA_TIER=2 node --test box/*.test.mjs     # every test of the box; a part that is missing makes them red
 ```
 
-| File | sha256 |
-|---|---|
-| firecracker-v1.19.0-x86_64.tgz | `400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a` |
-| vmlinux-6.18.65 | `7f8ba4d0787cdd4167530c686a041943b999afc1157eaf558240541a679f1030` |
-| vmlinux-6.18.65.config | `014085af24ebb9b284e54acc76ce1750c46b72c3987b67765487bb9c940acc07` |
+The tests of the wall `gvisor` run where gVisor is declared and are skipped with that reason elsewhere.
 
-A digest that differs: delete `$T/dl` and stop; nothing from it runs. (The kernel's folder is Firecracker's CI bucket; if
-it is gone, tell me: a newer kernel is a new choice with new digests.)
+Without gVisor, the tests took about ten seconds here and up to 350 MB of memory, as far as we saw. They work on files and programs they make
+themselves. While less than 5 GB of disk is free, the box ends every step; [INSTALL.md](INSTALL.md) says how to change that.
 
-```bash
-tar -xzf firecracker-v1.19.0-x86_64.tgz
-(cd release-v1.19.0-x86_64 && sha256sum -c --ignore-missing SHA256SUMS)       # every line OK
-cp release-v1.19.0-x86_64/firecracker-v1.19.0-x86_64 $T/bin/firecracker
-$T/bin/firecracker --version                                                 # Firecracker v1.19.0
-grep -E '^CONFIG_(VIRTIO_BLK|EXT4_FS|DEVTMPFS_MOUNT|SERIAL_8250_CONSOLE)=' vmlinux-6.18.65.config   # four lines, all =y
-```
+The programs the box starts itself (`bwrap`, `prlimit`, `sh`, `python3`, `flock`) come from `/usr/bin`, `/bin`, `/usr/sbin`
+and `/sbin`. Where your system keeps them elsewhere, name the folders in `OGYGIA_PROGRAMS` (absolute, a colon between them);
+no step may be able to write there.
 
-The jailer in the same folder is not used: it needs root, and it is a bring-your-own option only.
+## What GitHub runs
 
-## D. Build the root disk (your user, no image, no root)
+GitHub is the website that keeps this code. It can run the tests each time the code changes, so that a mistake is seen before
+it reaches you.
 
-The disk holds a static busybox and a three-line init. `mkfs.ext4 -d` writes a folder into an image file without root.
+On every pull request to `main` and every push to `main` only the tests run (`ci.yml`). The tests begin with `box/doctor.mjs`:
+where it finds that the box cannot close a step, only the tests that need no box run. A run with fewer passed tests than the
+floor in `ci.yml` is red, and so is a skipped test that does not say why. No workflow fetches gVisor, so the tests of that
+wall do not run on GitHub. `release.yml` drafts a release from a signed tag `v*`, and a person publishes it. Every action is
+pinned to one commit, and only the release job may write.
 
-```bash
-W=$T/work; R=$W/rootfs; rm -rf $R; mkdir -p $R/bin $R/sbin $R/proc $R/dev
-cp /bin/busybox $R/bin/busybox
-for a in sh mount cut echo reboot; do ln -s busybox $R/bin/$a; done
-cat > $R/sbin/tinyinit <<'EOF'
-#!/bin/sh
-mount -t proc proc /proc
-echo "TINYVM-READY uptime=$(cut -d' ' -f1 /proc/uptime)"
-reboot -f
-EOF
-chmod 0755 $R/sbin/tinyinit
-rm -f $W/rootfs.ext4; truncate -s 16M $W/rootfs.ext4
-mkfs.ext4 -q -E root_owner=0:0 -d $R -F $W/rootfs.ext4
+## Where it comes from
 
-cat > $W/vm.json <<EOF
-{"boot-source": {"kernel_image_path": "$T/dl/vmlinux-6.18.65",
-                 "boot_args": "console=ttyS0 reboot=k panic=1 pci=off init=/sbin/tinyinit"},
- "drives": [{"drive_id": "rootfs", "path_on_host": "$W/rootfs.ext4", "is_root_device": true, "is_read_only": true}],
- "machine-config": {"vcpu_count": 1, "mem_size_mib": 128}}
-EOF
-```
+The box was part of a larger project, Iron-Flow; you need nothing of that project to use it.
 
-No `network-interfaces`: the VM has no network device and so no route anywhere. The disk is read-only.
+## Licence
 
-## E. Start it (your user)
+Apache License 2.0. The full text is in [LICENSE](LICENSE) and the notices are in [NOTICE](NOTICE).
 
-```bash
-cd $W
-prlimit --nofile=256:256 --core=0:0 -- \
-  unshare --user --map-root-user --mount --net --pid --fork --mount-proc -- \
-  $T/bin/firecracker --no-api --config-file $W/vm.json
-```
+## Reporting a vulnerability
 
-**When it works:** the kernel's lines, then `TINYVM-READY uptime=0.8` (or so), then `reboot: Restarting system` and
-`Firecracker exiting successfully. exit_code=0`. It takes about a second.
+Please do not open a public issue for a security problem. Report it privately, as [SECURITY.md](SECURITY.md) describes.
 
-**When it does not,** read the last lines first:
-- `Permission denied` on `/dev/kvm`: the ACL of part A is missing (`getfacl -p /dev/kvm`).
-- `unshare: ... Operation not permitted`: user namespaces are off on this machine; part B's `userns-ok` did not print.
-- `Kernel panic ... VFS: Unable to mount root fs`: the disk is not ext4; part D again.
-- no `TINYVM-READY`: busybox is not the static one (`busybox-static-ok` in part B), or the init is not executable.
+## Contributing
 
-## F. Test the walls
-
-Each line is a claim of the sandbox; each should hold.
-
-1. **It is your user, not root.** In a second terminal, while part E runs (add `sleep 5;` to the init before `reboot -f` and build
-   the disk again to give yourself time): `ps -o user=,pid=,args= -C firecracker` prints your user name.
-2. **Root inside the namespace is your user outside.**
-   `unshare --user --map-root-user -- cat /proc/self/uid_map` prints `0 <your uid> 1`: uid 0 inside maps to you and nothing else.
-3. **No network.** `unshare --user --map-root-user --net -- ip -brief link` shows only `lo`, and it is DOWN.
-4. **Its own process list.** `unshare --user --map-root-user --mount --pid --fork --mount-proc -- ps -e` lists about two
-   processes, not the machine's.
-5. **The ACL is the only door.** As root: `setfacl -x u:<your user> /dev/kvm`; part E now ends with `Permission denied` on
-   `/dev/kvm`. As root again: `setfacl -m u:<your user>:rw /dev/kvm`; part E works again.
-6. **The disk cannot be written.** Replace the init's `echo` line with these two and build the disk again (part D):
-   `touch /written 2>/dev/null && echo WROTE || echo READ-ONLY` and
-   `mount -o remount,rw / 2>/dev/null && echo REMOUNTED || echo STAYS-READ-ONLY`.
-   Part E prints `READ-ONLY` and `STAYS-READ-ONLY`: the drive is read-only to the guest.
-
-## G. Optional: limits by cgroup (only if your systemd delegates them)
-
-```bash
-cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers   # lists memory and cpu?
-```
-
-If it does, put `systemd-run --user --scope -p MemoryMax=256M -p CPUQuota=100% --` in front of the `prlimit` of part E.
-If it does not, skip this: the VM's own `vcpu_count` and `mem_size_mib` are its limits, and nothing here asks root for more.
-
-## H. Clean up
-
-```bash
-rm -rf ~/tinyvm/work           # the disk and the configuration; part D makes them again
-rm -rf ~/tinyvm                # everything, downloads included (they need your download again)
-```
-
-As root, if you want the machine back as it was: `setfacl -x u:<your user> /dev/kvm` and
-`rm -f /etc/udev/rules.d/70-tinyvm-kvm.rules`.
-
-## What to tell me
-
-The part and the line where it stopped, with the last ten lines of output; or, if all of F held, "F 1-6 held" and the
-`uptime=` value of three runs. That result goes into row 8640's open points.
+Open a pull request against `main`. `.github/CODEOWNERS` names who is asked to review it.

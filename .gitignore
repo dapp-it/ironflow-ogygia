@@ -1,0 +1,37 @@
+# What is never committed here. The repository holds the box, its tests and its texts.
+
+# patches
+*.patch
+
+# secrets
+.env
+.env.*
+*.pem
+*.key
+
+# logs, coverage and the output of tests (ci.yml writes tap.txt and doctor.txt)
+*.log
+*.tap
+tap.txt
+doctor.txt
+coverage/
+.nyc_output/
+*.lcov
+test-results/
+
+# packages: the box needs none
+node_modules/
+
+# folders and files of editors and of agents
+.vscode/
+.idea/
+*.swp
+.DS_Store
+.claude/
+.cursor/
+.codex/
+.aider*
+*.local.md
+
+# reports of security problems that are not fixed yet: they are not public (SECURITY.md says how to report one)
+/security/

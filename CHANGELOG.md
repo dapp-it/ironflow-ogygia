@@ -1,0 +1,89 @@
+# Changelog
+
+**Deutsch:** [docs/de/CHANGELOG.md](docs/de/CHANGELOG.md)
+
+What this page is: the list of what changed from one version to the next, so that you can see what a newer version gives you
+and what it takes away, before you take it.
+
+Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
+published yet. The versions before the first tag were made before this repository was public and have no tag here.
+
+## 2.2.2 (2026-12-28)
+
+Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and what it reads of the computer.
+
+- A step can no longer take disk without writing it. `fallocate` and its three twins through `ioctl` answer "not supported", as
+  on a file system that cannot do it; a punched hole, which gives disk back, still passes. Until now a step with a disk of
+  8 MB held 2,079 MB before it was ended. A program that asks the kernel directly to reserve disk and knows no other way now fails.
+- A step's watcher runs in a thread of its own and ends the step itself. A look at one step no longer holds up the time limit
+  of another. Between two looks it reads the free disk every 25 ms and looks at once when it fell.
+- The disk limit is not a hard bound: a step holds its `diskMb` plus what the computer takes until one look is done, and a faster
+  disk takes more. README.md and docs/walls.md say so, also for the free disk the box keeps, and what you can do where you need
+  a hard bound.
+- The clean-up after a step holds every folder by a descriptor and follows no link. A folder that is swapped for a link while it
+  is emptied no longer leads it out of that folder.
+- When a step is ended because the computer's disk ran low, what the step added is removed, as it is when the step wrote more
+  than its own disk. Folders the step made are removed too, and a folder the step shut against writing is opened first. What
+  was there before the step stays.
+- The clean-up knows a file that was there before the step by the file itself, not by its path: its device, its number there
+  and the time it was made. Such a file is never removed and never shortened, whatever its name is now, and further names of it
+  are that file. A new file at an old name is the step's own and counts in full. What a step added to a file that was there
+  before stays, and the result says under `noted` about how many MB.
+- A clean-up ends after 30 s also when something keeps writing into the folder. The step's result says under `noted` what could
+  not be removed.
+- A read that lies in an output of the same step, or is that output, is refused by name. Until now the step could change what it
+  was only to read. The output `/` is the computer's root and is refused; until now it was taken as the caller's own tree.
+- A step's result says what the step left in its outputs that is neither a plain file nor a folder (`notPlain`): links, named
+  pipes, sockets, devices. It carries how many there are, names up to 32, the ones this step added first, marks the ones that
+  were there before as `old`, and says when the look did not get through. The step is not refused for them.
+- New: `box/result.mjs` reads one result of a step through no link, takes a plain file only, never waits, and reads at most 1 MB
+  unless you name another size. The README example reads its result this way.
+- A closed step's `/proc` is covered but for its own processes and a short list that programs need (`PROC_KEPT` in
+  `box/box.mjs`): the kernel's command line, its modules, the disks and every other entry give nothing. The program `vmstat`
+  does not work in the box any more. The kernel's settings under `/proc/sys` stay readable as a whole, read-only, and
+  `/proc/stat` also tells when the computer started and how many processes it has started. Two steps can still be recognised
+  as running on the same computer. Behind gVisor nothing changed. The covers cost a closed step about 12 ms at its start on
+  our computer.
+- `box/doctor.mjs` and `box/delegated.mjs` do their work when `box/` is reached through a link. Until now they ended at once, with
+  nothing said and the exit code 0.
+- The texts say that a file which never had a name is not counted against a step's disk either, like one it removed and still
+  holds open.
+- The tests behind gVisor ran for the commit 1e2987b of this version on another computer (x86_64, Linux 6.8, ext4): 14 of 14
+  passed. gVisor's own programs get "not supported" for `fallocate` too. For what was changed after that commit, the tests
+  behind gVisor have not run.
+- The texts explain in simple words what each thing is, when you need it and why it is built this way, and `docs/words.md`
+  explains the words they use. Every text is there in German as well, in `docs/de/`; a test holds each German page to its
+  English one in its code, headings, list points, table rows and links. That the words mean the same, no test shows.
+- Not shown: nothing here has run on ARM, and no independent expert has tested it.
+
+## 2.2.1 (2026-12-28)
+
+The box itself is unchanged.
+
+- The list of files and its check are gone from this repository.
+- The guide to the tiny VM says on which computers it could run.
+- LICENSE and NOTICE name Dapp-IT Solutions GmbH in der Gründung as the copyright holder.
+
+## 2.2.0 (2026-12-27)
+
+The wall `gvisor`: gVisor, a kernel of its own for the program, inside the closed box.
+
+- A step that names no wall, or names `gvisor`, now runs behind gVisor where gVisor is declared. Until now it never ran. Where it is
+  not declared it still does not run, and no lighter wall takes its place.
+- gVisor is not part of this repository. You fetch it, check it and declare each of its files by path and checksum
+  (`OGYGIA_GVISOR`, INSTALL.md). The box checks them before every part of a step, and a file that is missing or another one stops it.
+- gVisor's programs may ask your kernel for six calls more than a closed step, and for user namespaces of their own
+  (`GVISOR_ASKS` in `box/calls.mjs`). What a closed step may ask did not change.
+- A step's `cost` behind gVisor is what its whole control group used, gVisor's part with it (docs/walls.md, section 4).
+- The doctor has a line for gVisor. It says whether a step runs behind it here and does not change the doctor's verdict.
+- Not shown: the wall has not run on ARM, and no independent expert has tested it.
+
+## 2.1.0 (2026-12-27)
+
+The first version: a program you do not trust runs on Linux in a box of its own.
+
+- The wall `closed`: bubblewrap, control groups and a system call filter. The program gets the files you name, one folder to
+  write to, no network, and limits on memory, processors, processes, disk and printed words.
+- The doctor says whether this computer can build the box, and what is missing where it cannot.
+- docs/walls.md says what the wall is meant to hold, where it ends and which test here shows it.
+- Not shown: the box has not run on ARM, and no independent expert has tested it. Nothing in it is certified.

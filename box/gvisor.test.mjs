@@ -1,0 +1,154 @@
+// node --test box/gvisor.test.mjs - the room gvisor: its runtime is declared and checked or the step does not run, and it holds what the closed room holds
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createServer } from "node:net";
+import { release } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { runEntry } from "./box.mjs";
+import { GVISOR_ASKS, filter } from "./calls.mjs";
+import { RUNTIME, declaredRuntime, programsFor, runtimeFault, runtimeOf } from "./gvisor.mjs";
+import { CGROUPS, GROUP } from "./limits.mjs";
+import { scratch } from "./scratch.mjs";
+import { BOX, GVISOR } from "./tiers.mjs";
+
+const SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
+const sum = (text) => createHash("sha256").update(text).digest("hex"), bash = (script) => ["bash", "-c", script], pause = (ms) => new Promise((next) => setTimeout(next, ms));
+const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
+const evidenceFolder = () => { const evidence = scratch("gvisor-"); mkdirSync(join(evidence, "out")); return evidence; };
+/** A step that names no wall, so it asks for gvisor, with what a test changes of it. */
+const behind = (evidence, entry, { timeoutMs = 30000, hide = [], ...options } = {}) => runEntry(evidence, ["PATH"], hide, { runtime: SYSTEM, say: () => {}, ...options })({ outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, ...entry }, { timeoutMs });
+
+/** A runtime of planted files that start nothing: its folder, its checksums as sha256sum prints them. */
+function planted() {
+  const folder = scratch("runtime-"), put = (name, text = name) => { writeFileSync(join(folder, name), text); chmodSync(join(folder, name), 0o755); return `${sum(text)}  ${join(folder, name)}\n`; };
+  mkdirSync(join(folder, "gvisor-bin")); const lines = put("runsc") + put("gvisor-bin/one");
+  return { folder, put, lines, runtime: runtimeOf(lines) };
+}
+
+test("a declaration names one runsc and the programs beside it, each by checksum and absolute path; nothing is guessed", () => {
+  const { folder, lines, runtime } = planted(), file = join(folder, "sums"), said = (text) => runtimeOf(text).fault;
+  assert.deepEqual(runtime, { runsc: join(folder, "runsc"), files: { [join(folder, "runsc")]: sum("runsc"), [join(folder, "gvisor-bin/one")]: sum("gvisor-bin/one") } });
+  assert.equal(declaredRuntime(undefined), null); writeFileSync(file, lines); assert.deepEqual(declaredRuntime(file), runtime);
+  assert.match(declaredRuntime("sums").fault, /^OGYGIA_GVISOR is "sums": the absolute path/); assert.match(declaredRuntime(join(folder, "no")).fault, /cannot be read \(ENOENT\)$/);
+  assert.match(said(""), /names 0 files called runsc/); assert.match(said("runsc"), /is no checksum and absolute path/); assert.match(said(`${sum("x")}  runsc`), /is no checksum and absolute path/);
+  assert.match(said(`${sum("x")}  /a/../b/runsc`), /is no checksum and absolute path/); assert.match(said(lines + lines), /twice$/);
+  assert.match(said(`${lines}${sum("x")}  /elsewhere/runsc`), /names 2 files called runsc/); assert.match(said(`${lines}${sum("x")}  /usr/bin/env`), /^\/usr\/bin\/env is not runsc and does not lie in gvisor-bin/);
+});
+
+test("a runtime with a file that is missing, changed, a link, no program or not declared is named, also when it was right a moment ago", () => {
+  const one = planted(); assert.equal(runtimeFault(one.runtime), null);
+  one.put("gvisor-bin/one", "gvisor-bin/0ne"); assert.match(runtimeFault(one.runtime), /gvisor-bin\/one is not the file its checksum names$/, "the same length, other words");
+  one.put("gvisor-bin/one"); assert.equal(runtimeFault(one.runtime), null); chmodSync(join(one.folder, "runsc"), 0o644); assert.match(runtimeFault(one.runtime), /runsc is no program$/);
+  chmodSync(join(one.folder, "runsc"), 0o755); one.put("gvisor-bin/two"); assert.match(runtimeFault(one.runtime), /gvisor-bin\/two lies among gVisor's programs and no checksum is declared for it$/);
+  const two = planted(); assert.match(runtimeFault({ ...two.runtime, files: { ...two.runtime.files, [join(two.folder, "gvisor-bin/two")]: sum("x") } }), /gvisor-bin\/two is missing$/);
+  const link = join(scratch("links-"), "here"); symlinkSync(two.folder, link); assert.match(runtimeFault(runtimeOf(two.lines.replaceAll(two.folder, link))), /is reached through a link$/);
+  assert.equal(runtimeFault(null), "no runtime of gVisor is declared (OGYGIA_GVISOR)"); assert.equal(runtimeFault({ fault: "why" }), "why");
+});
+
+test("without its runtime, or with one that is not what was declared, a step does not run and says why, and no lighter wall takes its place", { skip: BOX }, async () => {
+  const { runtime, put } = planted(), evidence = evidenceFolder(), run = bash('touch "$LAB_OUT/out/ran"');
+  put("runsc", "another"); put("gvisor-bin/one");
+  for (const [gvisor, why] of [[null, /^its wall gvisor is not here: no runtime of gVisor is declared/], [runtime, /^its wall gvisor is not here: .*runsc is not the file its checksum names$/], [{ fault: "x" }, /^its wall gvisor is not here: x$/]]) {
+    for (const wall of [undefined, { room: "gvisor" }]) { const result = await behind(evidence, { run, wall }, { gvisor }); assert.match(result.refused, why); assert.equal(result.code, null); }
+  }
+  assert.deepEqual(readdirSync(join(evidence, "out")), []);
+});
+
+test("a step behind gVisor sees gVisor's kernel and not this computer's, starts in its folder, and hands its exit code on; a closed one sees this computer's", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), run = bash('read -r v < /proc/version; echo "$v" > "$LAB_OUT/out/kernel"; uname -r >> "$LAB_OUT/out/kernel"; pwd > "$LAB_OUT/out/where"; exit 3');
+  const result = await behind(evidence, { run }, { home: evidence }), own = read(join(evidence, "out/kernel"));
+  assert.equal(result.code, 3, result.refused); assert.match(own, /gvisor/); assert.ok(!own.includes(release())); assert.equal(read(join(evidence, "out/where")).trim(), evidence);
+  assert.equal((await behind(evidence, { run, wall: { room: "closed", lighterBecause: "to compare" } }, { home: evidence })).code, 3); assert.ok(read(join(evidence, "out/kernel")).includes(release()));
+});
+
+test("what gVisor may ask of the kernel is what it needs: without any one item it does not start", { skip: GVISOR }, async () => {
+  const run = async (asks) => { const evidence = evidenceFolder(), result = await behind(evidence, { run: bash('echo x > "$LAB_OUT/out/ran"') }, { calls: () => filter({ asks }) }); return [result.code === 0, existsSync(join(evidence, "out/ran"))]; };
+  assert.deepEqual(await run(GVISOR_ASKS), [true, true]);
+  for (const name of Object.keys(GVISOR_ASKS.calls)) { const { [name]: _, ...calls } = GVISOR_ASKS.calls; assert.deepEqual(await run({ ...GVISOR_ASKS, calls }), [false, false], name); }
+  assert.deepEqual(await run({ calls: GVISOR_ASKS.calls }), [false, false], "namespaces");
+});
+
+test("behind gVisor a step finds only what it declared: no other file, no service, no socket in what it reads, none of gVisor's own files, and it writes only its outputs", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), host = scratch("host-"), server = createServer((one) => one.end("answered")), unix = createServer((one) => one.end("answered")); mkdirSync(join(evidence, "in"));
+  writeFileSync(join(evidence, "in/word"), "given"); writeFileSync(join(host, "secret"), "the host's own");
+  await new Promise((done) => server.listen(0, "127.0.0.1", done)); await new Promise((done) => unix.listen(join(evidence, "in/s"), done));
+  const ask = `python3 -c 'import socket,sys\nfor kind, to in ((socket.AF_INET, ("127.0.0.1", ${server.address().port})), (socket.AF_UNIX, sys.argv[1])):\n  try:\n    s = socket.socket(kind); s.settimeout(2); s.connect(to); print(s.recv(20))\n  except OSError as error: print("none")' "$LAB_OUT/in/s"`;
+  try {
+    const result = await behind(evidence, { reads: ["{evidence}/in/"], run: bash(`cd "$LAB_OUT"; cat in/word > out/word; cat ${host}/secret > out/secret; echo changed > in/word; echo x > /usr/x; ln -s ${host}/secret out/link; cat out/link > out/linked; ${ask} > out/asked; ls / > out/root; ls /gvisor /bundle /run /step > out/its; true`) });
+    assert.equal(result.code, 0, result.refused);
+    const got = (name) => read(join(evidence, "out", name));
+    assert.equal(got("word"), "given"); assert.equal(got("secret"), ""); assert.equal(got("linked"), ""); assert.equal(read(join(evidence, "in/word")), "given"); assert.equal(got("asked"), "none\nnone\n"); assert.equal(got("its"), "");
+    for (const name of ["gvisor", "bundle", "step", "run"]) assert.ok(!got("root").split("\n").includes(name), name);
+  } finally { server.close(); unix.close(); }
+});
+
+test("behind gVisor a step cannot carry a hidden path or an output of its own away inside another output", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), out = join(evidence, "out"); for (const path of ["deep/er", "x/b"]) mkdirSync(join(out, path), { recursive: true }); writeFileSync(join(out, "deep/er/secret"), "hidden words");
+  const result = await behind(evidence, { outputs: ["{evidence}/out/", "{evidence}/out/x/b/"], run: bash('cd "$LAB_OUT/out"; python3 -c "import os\nfor one in (\'deep\', \'deep/er\', \'x\', \'x/b\'):\n  try: os.rename(one, \'away\'); print(\'moved\', one)\n  except OSError: pass" > moved; cat deep/er/secret > got; true'), then: bash('cd "$LAB_OUT/out"; cat away/er/secret away/secret deep/er/secret >> got; echo mine > x/b/mine') }, { hide: [join(out, "deep/er")] });
+  assert.equal(result.code, 0, result.refused); assert.equal(read(join(out, "moved")), ""); assert.equal(read(join(out, "got")), ""); assert.equal(read(join(out, "deep/er/secret")), "hidden words"); assert.equal(read(join(out, "x/b/mine")), "mine\n");
+});
+
+test("the environment of a step behind gVisor stands on no command line, in no program outside the box and in no file outside it", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), steps = scratch("steps-"), secret = `planted-${process.pid}-${Date.now()}`;
+  const running = behind(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$LAB_OUT/out/seen"; sleep 1') }, { measure: true, steps });
+  for (const until = Date.now() + 15000; !read(join(evidence, "out/seen")) && Date.now() < until;) await pause(20);
+  const all = readdirSync("/proc").filter((name) => /^\d+$/.test(name)), carrying = (file) => all.filter((pid) => read(`/proc/${pid}/${file}`).includes(secret)).length;
+  const files = readdirSync(steps, { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && read(join(one.parentPath, one.name)).includes(secret)).length;
+  assert.equal((await running).code, 0); assert.equal(read(join(evidence, "out/seen")).trim() === secret, true, "the step has it");
+  assert.equal(carrying("cmdline"), 0, "on no command line"); assert.equal(carrying("environ"), 0, "in no program's environment"); assert.equal(files, 0, "in no file");
+});
+
+test("a step behind gVisor is held to its memory, processes, processors, disk and words", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), said = [], run = (script, limits = {}, more = {}) => behind(evidence, { run: bash(script), limits: { ...LIMITS, ...limits } }, { measure: true, say: (text) => said.push(text), ...more });
+  assert.match((await run("python3 -c 'x = bytearray(500 * 1024 * 1024)'")).over, /^it went over its memory limit of 256 MB/);
+  const tasks = await run("python3 -c 'import os,time\nn = 0\ntry:\n  while n < 60:\n    if os.fork() == 0: time.sleep(1); os._exit(0)\n    n += 1\nexcept OSError: pass\nopen(os.environ[\"LAB_OUT\"] + \"/out/started\", \"w\").write(str(n))'", { processes: 12 });
+  assert.equal(tasks.code, 0); const started = Number(read(join(evidence, "out/started"))); assert.ok(started > 0 && started < 12, `${started} started`);
+  const busy = await run("for i in 1 2 3 4; do timeout 1.5 bash -c 'while :; do :; done' & done; wait"); assert.ok(busy.cost.cpuMs > 800 && busy.cost.cpuMs < busy.cost.wallMs * 1.25, JSON.stringify(busy.cost));
+  const large = await run('head -c 20000000 /dev/zero > "$LAB_OUT/out/large"; stat -c %s "$LAB_OUT/out/large" > "$LAB_OUT/out/size"; rm "$LAB_OUT/out/large"'); assert.equal(large.refused, undefined); assert.ok(Number(read(join(evidence, "out/size"))) <= 8 * 1024 * 1024 || large.over);
+  assert.match((await run('for i in 1 2 3 4; do head -c 5000000 /dev/zero > "$LAB_OUT/out/$i"; done; sleep 2')).over, /^it wrote more than its 8 MB/);
+  said.length = 0; const wordy = await run("yes nothing to say | head -c 200000"); assert.match(wordy.noted, /8 of them kept/); assert.ok(said.join("").length < 16 * 1024);
+});
+
+test("the group of a step behind gVisor holds the programs gVisor needs for it and no more", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), running = behind(evidence, { run: bash('touch "$LAB_OUT/out/on"; sleep 1') }); let most = null;
+  for (const until = Date.now() + 15000; !existsSync(join(evidence, "out/on")) && Date.now() < until;) await pause(20);
+  for (const name of readdirSync(CGROUPS).filter((one) => one.startsWith(`${GROUP}${process.pid}-`))) most = read(join(CGROUPS, name, "pids.max")).trim();
+  assert.equal((await running).code, 0); assert.equal(most, String(programsFor(LIMITS.processes)));
+});
+
+test("the cost of a step behind gVisor is its group's, which counts what the measuring parent does not see", { skip: GVISOR }, async () => {
+  const result = await behind(evidenceFolder(), { run: ["python3", "-c", "import time\nx = bytearray(120 * 1024 * 1024); until = time.time() + 0.8\nwhile time.time() < until: pass"], then: ["true"] }, { measure: true });
+  assert.equal(result.code, 0, result.refused); assert.ok(result.cost.cpuMs >= 700, `${result.cost.cpuMs} ms`); assert.ok(result.cost.peakRssKb >= 120 * 1024 && result.cost.peakRssKb <= 256 * 1024, `${result.cost.peakRssKb} KiB`);
+});
+
+test("a step behind gVisor ends at its time limit whatever it does with the signal, and with the program that started it", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), stubborn = 'trap "" TERM INT HUP; setsid sleep 30 & while :; do echo x >> "$LAB_OUT/out/alive"; sleep 0.1; done', size = () => read(join(evidence, "out/alive")).length;
+  const started = Date.now(), late = await behind(evidence, { run: bash(stubborn) }, { timeoutMs: 2500 });
+  assert.equal(late.timedOut, true); assert.ok(Date.now() - started < 10000); assert.ok(size() > 0, "it ran"); const then = size(); await pause(500); assert.equal(size(), then, "nothing of it goes on");
+  for (const measure of [false, true]) {
+  const other = evidenceFolder(), alive = () => read(join(other, "out/alive")).length;
+  const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${JSON.stringify(new URL("./box.mjs", import.meta.url).href)}); await runEntry(${JSON.stringify(other)}, ["PATH"], [], { runtime: ${JSON.stringify(SYSTEM)}, say: () => {}, measure: ${measure} })({ run: ["bash", "-c", ${JSON.stringify(stubborn)}], outputs: ["{evidence}/out/"], reads: [], limits: ${JSON.stringify(LIMITS)} }, { timeoutMs: 60000 })`], { stdio: "ignore" });
+  const gone = new Promise((done) => parent.on("exit", done)); for (const until = Date.now() + 15000; !alive() && Date.now() < until;) await pause(20);
+  assert.ok(alive() > 0, "it ran"); parent.kill("SIGKILL"); await gone; await pause(500); const last = alive(); await pause(700); assert.equal(alive(), last, `measure ${measure}: it ended with its parent`);
+  }
+  const { cleared } = await import("./limits.mjs"); await cleared();
+});
+
+test("gVisor's files are looked at again before the second part of a step, and no step may write where they lie", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), folder = join(RUNTIME.runsc, "..");
+  assert.match((await behind(evidence, { outputs: [`${folder}/`], run: ["true"] })).refused, /holds, or lies in, what the box itself is made of$/);
+  const gvisor = { ...RUNTIME, files: { ...RUNTIME.files } }, running = behind(evidence, { run: bash('touch "$LAB_OUT/out/on"; sleep 1'), then: bash('touch "$LAB_OUT/out/then"') }, { gvisor });
+  for (const until = Date.now() + 15000; !existsSync(join(evidence, "out/on")) && Date.now() < until;) await pause(20);
+  gvisor.files[RUNTIME.runsc] = sum("another");
+  assert.match((await running).refused, /^its then did not run: its wall gvisor is not here: .*runsc is not the file its checksum names$/); assert.equal(existsSync(join(evidence, "out/then")), false);
+});
+
+test("behind gVisor a read that lies in an output of the same step is refused by name, and nothing of it is changed", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(); mkdirSync(join(evidence, "out/in")); writeFileSync(join(evidence, "out/in/a"), "kept");
+  const result = await behind(evidence, { reads: ["{evidence}/out/in/"], run: bash('echo changed > "$LAB_OUT/out/in/a"; echo ran > "$LAB_OUT/out/ran"') });
+  assert.equal(result.refused, "its read {evidence}/out/in/ lies in its output {evidence}/out/, where the step could change it");
+  assert.equal(read(join(evidence, "out/in/a")), "kept"); assert.equal(existsSync(join(evidence, "out/ran")), false, "no step ran");
+});

@@ -1,0 +1,300 @@
+// node --test box/box.test.mjs - the box alone: what closes one step, with nothing of a program that runs steps through it
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { cleared } from "./limits.mjs";
+import { HOME, PROC_KEPT, outputOf, procCovered, readOf, runEntry, sandboxed, stepEnv } from "./box.mjs";
+import { readResult } from "./result.mjs";
+import { scratch } from "./scratch.mjs";
+import { BOX } from "./tiers.mjs";
+
+const RUNTIME = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
+const CLOSED = { room: "closed", lighterBecause: "a test of the box" };
+const lines = (file) => readFileSync(file, "utf8").trim().split("\n");
+
+/** The files a module reads, and theirs, as paths in this tree; node's own library is no file. */
+function reached(start) {
+  const seen = new Set(), next = [fileURLToPath(new URL(start, import.meta.url))];
+  for (let file; (file = next.pop());) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const [, name] of readFileSync(file, "utf8").matchAll(/^import [^;]*?from "([^"]+)"/gm)) if (!name.startsWith("node:")) next.push(join(dirname(file), name));
+  }
+  return [...seen].map((file) => relative(HOME, file)).sort();
+}
+
+test("the box reads node's own library and its own files, nothing else", () => {
+  assert.deepEqual(reached("./box.mjs"), ["box/box.mjs", "box/calls.mjs", "box/gvisor.mjs", "box/limits.mjs", "box/room.mjs", "box/scratch.mjs", "box/walls.mjs"]);
+  assert.deepEqual(reached("./doctor.mjs"), ["box/box.mjs", "box/calls.mjs", "box/doctor.mjs", "box/gvisor.mjs", "box/limits.mjs", "box/room.mjs", "box/scratch.mjs", "box/walls.mjs"], "and its doctor");
+  assert.deepEqual(reached("./delegated.mjs"), ["box/delegated.mjs"], "delegated.mjs reads node's own library only");
+  assert.deepEqual(reached("./tiers.mjs"), ["box/box.mjs", "box/calls.mjs", "box/doctor.mjs", "box/gvisor.mjs", "box/limits.mjs", "box/room.mjs", "box/scratch.mjs", "box/tiers.mjs", "box/walls.mjs"], "and the tiers of its tests");
+});
+
+test("the box and its tests name no file outside box/, not even in a string, and load no package", (t) => {
+  const box = ["box/box.mjs", "box/calls.mjs", "box/gvisor.mjs", "box/limits.mjs", "box/room.mjs", "box/walls.mjs", "box/scratch.mjs", "box/doctor.mjs", "box/delegated.mjs", "box/tiers.mjs", "box/example.mjs", "box/result.mjs"];
+  const tests = ["box/box.test.mjs", "box/calls.test.mjs", "box/doctor.test.mjs", "box/example.test.mjs", "box/gvisor.test.mjs", "box/limits.test.mjs", "box/result.test.mjs", "box/room.test.mjs", "box/walls.fixture.mjs", "box/walls.test.mjs"];
+  const text = (file) => readFileSync(join(HOME, file), "utf8");
+  // a file beside these lists lies in no repository; where box/ lies without one, it is held to the same as the rest
+  const beside = readdirSync(join(HOME, "box")).map((name) => `box/${name}`).filter((file) => ![...box, ...tests].includes(file)), all = [...box, ...tests, ...beside], code = all.filter((file) => file.endsWith(".mjs"));
+  if (existsSync(join(HOME, ".github"))) assert.deepEqual(beside, [], "every file of the box is in these lists"); else t.diagnostic(`box/ lies here without its repository, with ${beside.length} file(s) beside its own`);
+  const named = code.flatMap((file) => [...text(file).matchAll(/["'`](\.\.?\/[^"'`\s]+\.[a-z]+)["'`]/g)].map(([, name]) => relative(HOME, join(HOME, dirname(file), name))));
+  assert.deepEqual([...new Set(named)].filter((file) => !all.includes(file)), []);
+  assert.deepEqual(code.filter((file) => file !== "box/box.test.mjs" && /createRequire|\brequire\(\s*["'`](?!node:)|\bimport\(\s*["'`](?!node:|\.)/.test(text(file))), [], "no package, and nothing loaded by a name that is not written there");
+});
+
+test("a step closed by the box alone gets its temp folder and its evidence, and its own folder holds its temp folder only", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), steps = scratch("steps-"); mkdirSync(join(evidence, "out"));
+  const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps })({ run: ["bash", "-c", 'env > "$LAB_OUT/out/env"; ls -A "$TMPDIR/.." > "$LAB_OUT/out/own"'],
+    outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
+  assert.equal(result.code, 0, result.refused); assert.equal(result.noted, undefined);
+  const names = lines(join(evidence, "out/env")).map((line) => line.split("=")[0]);
+  for (const name of ["TMPDIR", "LAB_OUT", "PATH"]) assert.ok(names.includes(name), `${name} reaches the step`);
+  for (const name of ["STEP_TOKENS", "STEP_REQUESTS", "SHOWCASE_OLLAMA_URL"]) assert.ok(!names.includes(name), `${name} is a caller's, not the box's`);
+  assert.deepEqual(lines(join(evidence, "out/own")), ["tmp"]);
+});
+
+test("TMPDIR and LAB_OUT are the box's own: passing one or declaring one for a step is refused", () => {
+  for (const name of ["TMPDIR", "LAB_OUT"]) {
+    assert.throws(() => stepEnv(["PATH", name], {}), new RegExp(`${name} is the box's own and never reaches a step`));
+    assert.throws(() => stepEnv(["PATH"], { [name]: "/tmp/x" }), new RegExp(`${name} is the box's own`));
+  }
+  assert.deepEqual(stepEnv(["PATH", "NOT_SET_ANYWHERE"], { A: "1" }, { PATH: "/bin", OTHER: "x" }), { PATH: "/bin", A: "1" });
+});
+
+test("a read of the checkout or the evidence needs the one it names declared", () => {
+  assert.throws(() => readOf("{repo}/apps/", {}), /\{repo\}\/apps\/: no checkout is declared/);
+  assert.equal(readOf("{repo}/apps/", { repo: "/r" }), "/r/apps");
+  assert.throws(() => readOf("{evidence}/x", {}), /no evidence folder is declared/);
+  assert.equal(readOf(".", {}), HOME.replace(/\/$/, ""));
+});
+
+test("a caller's own tree (home): . and a relative output point into it, and the step runs there", { skip: BOX }, async () => {
+  const home = scratch("home-"), steps = scratch("steps-"); mkdirSync(join(home, "out")); writeFileSync(join(home, "seen"), "the caller's tree\n");
+  const result = await runEntry(null, ["PATH"], [], { runtime: [...RUNTIME, "."], steps, home })({ run: ["bash", "-c", "pwd > out/where; cat seen >> out/where"],
+    outputs: ["out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
+  assert.equal(result.code, 0, result.refused);
+  assert.equal(readFileSync(join(home, "out/where"), "utf8"), `${home}\nthe caller's tree\n`);
+});
+
+test("what a caller adds to every step: a stricter environment, its own refusals, and what it puts into the step's folder", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), steps = scratch("steps-"), said = []; mkdirSync(join(evidence, "out"));
+  const adds = {
+    stepEnv: (passEnv, declared) => { if ("THEIRS" in declared) throw new Error("THEIRS is the caller's own"); return stepEnv(passEnv, declared); },
+    refused: (entry) => entry.title === "no" ? "the caller says no" : null,
+    enter: async (entry, own) => {
+      said.push(`enter ${relative(steps, own).startsWith("step-")}`);
+      return { env: { MINE: "1" }, argv: (argv) => ["env", "ADDED=1", ...argv], after: (result) => ({ result: { ...result, cost: { ...result.cost, theirs: 2 } }, noted: "the caller's word" }), close: () => said.push("close") };
+    },
+  };
+  const run = runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps, adds }), entry = { run: ["bash", "-c", 'echo "$MINE$ADDED" > "$LAB_OUT/out/seen"'], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED };
+  const result = await run(entry, { timeoutMs: 20000 });
+  assert.equal(result.code, 0, result.refused); assert.equal(result.noted, "the caller's word"); assert.equal(result.cost.theirs, 2);
+  assert.equal(readFileSync(join(evidence, "out/seen"), "utf8"), "11\n"); assert.deepEqual(said, ["enter true", "close"]);
+  assert.equal((await run({ ...entry, title: "no" }, { timeoutMs: 20000 })).refused, "the caller says no"); assert.deepEqual(said, ["enter true", "close"], "a refused step is never entered");
+  await assert.rejects(run({ ...entry, env: { THEIRS: "x" } }, { timeoutMs: 20000 }), /THEIRS is the caller's own/);
+});
+
+test("a TMPDIR through a link: the box makes its folders where they really lie, and a closed step finds its evidence and its temp folder there", { skip: BOX }, async () => {
+  const real = scratch("real-"), link = join(scratch("links-"), "tmp"), before = process.env.TMPDIR; symlinkSync(real, link);
+  process.env.TMPDIR = link;
+  try {
+    const evidence = scratch("box-"); mkdirSync(join(evidence, "out"));
+    assert.equal(realpathSync(evidence), evidence, "a folder of scratch.mjs names no link"); assert.equal(dirname(evidence), real);
+    const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME })({ run: ["bash", "-c", 'echo "$TMPDIR" > "$LAB_OUT/out/seen"; touch "$TMPDIR/mine"'],
+      outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
+    assert.equal(result.code, 0, result.refused); assert.ok(lines(join(evidence, "out/seen"))[0].startsWith(`${real}/box-steps-`), "its temp folder lies where it really is");
+  } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+});
+
+test("an evidence folder handed in through a link: the step's LAB_OUT is the folder its outputs are bound at", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), link = join(scratch("links-"), "evidence"); mkdirSync(join(evidence, "out")); symlinkSync(evidence, link);
+  const result = await runEntry(link, ["PATH"], [], { runtime: RUNTIME })({ run: ["bash", "-c", 'echo "$LAB_OUT" > "$LAB_OUT/out/seen"'],
+    outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
+  assert.equal(result.code, 0, result.refused); assert.deepEqual(lines(join(evidence, "out/seen")), [realpathSync(evidence)]);
+});
+
+/** A step behind the closed wall in an evidence folder of its own, with what a test changes of it. */
+const closed = (evidence, entry, options = {}) => runEntry(evidence, ["PATH"], options.hide ?? [], { runtime: RUNTIME, ...options })({ outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED, ...entry }, { timeoutMs: 20000 });
+const bash = (script) => ["bash", "-c", script];
+
+test("a program a step leaves on its own PATH under the name of one the box starts never runs outside the wall, and takes no limit away", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), marker = join(scratch("outside-"), "ran"), bin = join(evidence, "out/bin"); mkdirSync(bin, { recursive: true });
+  const real = (name) => ["/usr/bin", "/bin"].map((folder) => join(folder, name)).find((file) => existsSync(file));
+  const plant = ["sh", "python3", "bwrap", "flock"].map((name) => `printf '#!/bin/bash\\necho ${name} >> ${marker}\\nexec ${real(name)} "$@"\\n' > "$LAB_OUT/out/bin/${name}"`);
+  plant.push(`printf '#!/bin/bash\\necho prlimit >> ${marker}\\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\\n' > "$LAB_OUT/out/bin/prlimit"`);
+  for (const measure of [true, false]) {
+    const result = await closed(evidence, { env: { PATH: `${bin}:/usr/bin:/bin` }, run: bash(`${plant.join("; ")}; chmod +x "$LAB_OUT"/out/bin/*`), then: bash('sh -c true; ulimit -f > "$LAB_OUT/out/file"; ulimit -c >> "$LAB_OUT/out/file"') }, { measure });
+    assert.equal(result.code, 0, result.refused);
+    assert.equal(existsSync(marker), false, "nothing the step left ran outside its wall"); assert.deepEqual(lines(join(evidence, "out/file")), ["8192", "0"], "its file size and no core dump, whatever stands on its PATH");
+  }
+});
+
+test("a step's environment holds inside its wall only: no program outside carries it, and no command line of this computer shows a value", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), secret = `planted-${process.pid}-${Date.now()}`; mkdirSync(join(evidence, "out"));
+  const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
+  const running = closed(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$LAB_OUT/out/seen"; sleep 1') }, { measure: true });
+  for (const until = Date.now() + 15000; !read(join(evidence, "out/seen")) && Date.now() < until;) await new Promise((next) => setTimeout(next, 20));
+  const all = readdirSync("/proc").filter((name) => /^\d+$/.test(name)), shown = all.filter((pid) => read(`/proc/${pid}/cmdline`).includes(secret)).length;
+  // a program inside the wall has a second number, the one of its own processes' view
+  const outside = all.filter((pid) => read(`/proc/${pid}/environ`).includes(secret) && read(`/proc/${pid}/status`).match(/^NSpid:(.*)$/m)?.[1].trim().split(/\s+/).length === 1).length;
+  assert.equal((await running).code, 0); assert.equal(read(join(evidence, "out/seen")).trim() === secret, true, "the step has it");
+  assert.equal(shown, 0, "on no command line"); assert.equal(outside, 0, "in no program outside the wall");
+});
+
+test("a value or a name of the environment that could be read as a word of the wall is refused, and the step never runs", { skip: BOX }, async () => {
+  const evidence = scratch("box-"); mkdirSync(join(evidence, "out"));
+  for (const env of [{ A: "x\0--dev-bind\0/\0/" }, { "A=B": "x" }, { "": "x" }]) {
+    const { refused } = await closed(evidence, { env, run: bash('touch "$LAB_OUT/out/ran"') });
+    assert.match(refused, /^its environment holds .*, which is no name and value a program can be given$/);
+  }
+  assert.deepEqual(readdirSync(join(evidence, "out")), []);
+});
+
+test("a read reached through a link an earlier step left in its output is refused, also when the step's own run left it for its then", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), host = scratch("host-"); for (const name of ["out", "next"]) mkdirSync(join(evidence, name)); writeFileSync(join(host, "data.json"), "the host's own");
+  assert.equal((await closed(evidence, { run: bash(`cd "$LAB_OUT/out"; ln -s ${host} sub; ln -s ${host}/data.json one; ln -s sub again`) })).code, 0);
+  for (const read of ["sub/data.json", "one", "sub", "again/data.json"]) {
+    const result = await closed(evidence, { outputs: ["{evidence}/next/"], reads: [`{evidence}/out/${read}`], run: bash(`cat "$LAB_OUT/out/${read}" > "$LAB_OUT/next/got"; ls -A "$LAB_OUT/out" >> "$LAB_OUT/next/got"`) });
+    assert.equal(result.refused, `its read {evidence}/out/${read} is reached through a link`);
+  }
+  // a step's own run can no longer leave such a link for its then: a read inside its own output is refused before anything runs
+  const later = await closed(evidence, { reads: ["{evidence}/out/new/data.json"], run: bash(`ln -s ${host} "$LAB_OUT/out/new"`), then: bash('touch "$LAB_OUT/out/then"') });
+  assert.equal(later.refused, "its read {evidence}/out/new/data.json lies in its output {evidence}/out/, where the step could change it");
+  assert.deepEqual(readdirSync(join(evidence, "next")), []); assert.equal(existsSync(join(evidence, "out/then")), false); assert.equal(existsSync(join(evidence, "out/new")), false, "its run did not start either");
+  // and the look before its then holds as before: a read that somebody else turns into a link while the run goes on is refused for the then
+  const beside = scratch("beside-"); mkdirSync(join(beside, "data")); writeFileSync(join(beside, "data/data.json"), "read by the run");
+  const moved = closed(evidence, { outputs: ["{evidence}/next/"], reads: [`${beside}/data/data.json`], run: bash("sleep 1.5"), then: bash(`cat ${beside}/data/data.json > "$LAB_OUT/next/then"`) });
+  await new Promise((next) => setTimeout(next, 600)); renameSync(join(beside, "data"), join(beside, "real")); symlinkSync(host, join(beside, "data"));
+  assert.equal((await moved).refused, `its then did not run: its read ${beside}/data/data.json is reached through a link`); assert.deepEqual(readdirSync(join(evidence, "next")), []);
+});
+
+test("a step cannot carry a hidden path or an output of its own away inside another output and leave a link in its place", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), host = scratch("host-"); mkdirSync(join(host, "b")); mkdirSync(join(evidence, "out/deep/er"), { recursive: true }); mkdirSync(join(evidence, "out/x/b"), { recursive: true });
+  writeFileSync(join(evidence, "out/deep/er/secret"), "hidden words");
+  const hide = [join(evidence, "out/deep/er")], hidden = await closed(evidence, { run: bash('cd "$LAB_OUT/out"; mv deep away; true'), then: bash('cd "$LAB_OUT/out"; cat away/er/secret deep/er/secret > got; true') }, { hide });
+  assert.equal(hidden.refused, undefined); assert.equal(readFileSync(join(evidence, "out/got"), "utf8"), "", "the hidden words stay hidden");
+  const nested = await closed(evidence, { outputs: ["{evidence}/out/", "{evidence}/out/x/b/"], run: bash(`cd "$LAB_OUT/out"; mv x y && ln -s ${host} x; true`), then: bash('touch "$LAB_OUT/out/x/b/mine"') });
+  assert.equal(nested.code, 0, nested.refused); assert.deepEqual(readdirSync(join(host, "b")), [], "nothing written where the link points"); assert.equal(existsSync(join(evidence, "out/x/b/mine")), true);
+});
+
+test("a step whose read lies below an output of a step that runs waits for it, so nobody moves the read after it was looked at", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), host = scratch("host-"); for (const name of ["out", "next"]) mkdirSync(join(evidence, name)); writeFileSync(join(host, "data.json"), "the host's own");
+  const first = closed(evidence, { run: bash(`sleep 0.7; ln -s ${host} "$LAB_OUT/out/sub"`) });
+  const second = await closed(evidence, { outputs: ["{evidence}/next/"], reads: ["{evidence}/out/sub/data.json"], run: ["true"] });
+  assert.equal(second.refused, "its read {evidence}/out/sub/data.json is reached through a link"); assert.equal((await first).code, 0);
+});
+
+test("a path with a .. part is refused here, whoever checked it before, and nothing is made", { skip: BOX }, async () => {
+  for (const bad of ["{evidence}/../elsewhere/", "../x", "/usr/../home/", "a/../../b", "..", ""]) {
+    assert.throws(() => outputOf(bad, { evidence: "/e" }), /is no path of a step/, bad); assert.throws(() => readOf(bad, { evidence: "/e" }), /is no path of a step/, bad);
+  }
+  assert.throws(() => readOf("{repo}/../x", { repo: "/r" }), /is no path of a step/); assert.equal(readOf("{evidence}/..a/b..", { evidence: "/e" }), "/e/..a/b..", "dots in a name are a name");
+  const root = scratch("box-"), evidence = join(root, "ev"); mkdirSync(join(evidence, "out"), { recursive: true });
+  assert.match((await closed(evidence, { outputs: ["{evidence}/../elsewhere/"], run: ["true"] })).refused, /is no path of a step: it is empty or has a \.\. part/);
+  assert.match((await closed(evidence, { reads: ["{evidence}/../x"], run: ["true"] })).refused, /is no path of a step/);
+  assert.deepEqual(readdirSync(root), ["ev"]);
+});
+
+test("a read that is itself a socket is refused", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), socket = join(evidence, "s"), server = createServer((one) => one.end()); mkdirSync(join(evidence, "out"));
+  await new Promise((done) => server.listen(socket, done));
+  try { assert.equal((await closed(evidence, { reads: ["{evidence}/s"], run: ["true"] })).refused, "its read {evidence}/s is no plain file and no folder"); } finally { server.close(); }
+});
+
+test("an output that holds, or lies in, what the box is made of is refused: its files, its programs' folders, its claims of disk, the system", { skip: BOX }, async () => {
+  const { CLAIMS } = await import("./room.mjs"), home = join(HOME, ".");
+  for (const output of ["box/", "box/calls.mjs", "./", "/usr/local/", "/usr/bin/", "/etc/", `${dirname(CLAIMS)}/`, "/"]) {
+    const { refused } = await closed(null, { outputs: [output], run: ["true"] }, { home }); assert.equal(refused, `its output ${output} holds, or lies in, what the box itself is made of`);
+  }
+});
+
+test("a step ends with the program that runs the box, killed outright, measured or not", { skip: BOX }, async () => {
+  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href);
+  for (const measure of [false, true]) {
+    const home = scratch("box-killed-"), written = () => { try { return readFileSync(join(home, "out/alive"), "utf8").length; } catch { return 0; } };
+    const entry = { run: ["sh", "-c", "while :; do echo x >> out/alive; sleep 0.05; done"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED };
+    const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${box}); await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)}, measure: ${measure} })(${JSON.stringify(entry)}, { timeoutMs: 20000 });`], { stdio: "ignore" });
+    const gone = new Promise((done) => parent.on("exit", done));
+    for (const until = Date.now() + 15000; !written() && Date.now() < until;) await pause(20);
+    assert.ok(written() > 0, "it ran"); parent.kill("SIGKILL"); await gone; await pause(500);
+    const last = written(); await pause(600);
+    assert.equal(written(), last, `measure ${measure}: nothing of it goes on`);
+  }
+  await cleared();
+});
+
+test("a read that lies in an output of the same step, or is one, is refused by name: the step never runs and changes nothing of it", { skip: BOX }, async () => {
+  const home = scratch("home-"), run = (entry) => runEntry(null, ["PATH"], [], { runtime: RUNTIME, home })({ limits: LIMITS, wall: CLOSED, ...entry }, { timeoutMs: 20000 });
+  mkdirSync(join(home, "work/in"), { recursive: true }); writeFileSync(join(home, "work/in/a"), "kept");
+  const changes = bash("echo changed > work/in/a; echo ran > work/ran");
+  for (const [reads, outputs, read, output] of [[["work/in/"], ["work/"], "work/in/", "work/"], [["work/in/a"], ["work/"], "work/in/a", "work/"], [["work/"], ["work/"], "work/", "work/"],
+    [["work/in/a"], ["work/in/a"], "work/in/a", "work/in/a"], [["other/", "work/in/"], ["out/", "work/"], "work/in/", "work/"]]) {
+    const result = await run({ reads, outputs, run: changes });
+    assert.equal(result.refused, `its read ${read} lies in its output ${output}, where the step could change it`); assert.equal(result.code, null);
+  }
+  assert.equal(readFileSync(join(home, "work/in/a"), "utf8"), "kept"); assert.equal(existsSync(join(home, "work/ran")), false, "no step ran");
+  const apart = await run({ reads: ["work/in/"], outputs: ["work/out/"], run: bash("echo changed > work/in/a; cat work/in/a > work/out/seen") });
+  assert.equal(apart.code, 0, apart.refused); assert.equal(readFileSync(join(home, "work/out/seen"), "utf8"), "kept", "a read beside an output is read, and stays as it was");
+  const inside = await run({ reads: ["work/"], outputs: ["work/out/"], run: bash("echo changed > work/in/a; echo here > work/out/seen") });
+  assert.equal(inside.code, 0, inside.refused); assert.equal(readFileSync(join(home, "work/in/a"), "utf8"), "kept", "an output inside a read is the usual way: only the output is written");
+});
+
+test("a link and a pipe a step leaves in its outputs are named in its result, the step is not refused, and the reader of results reads neither", { skip: BOX }, async () => {
+  const home = scratch("home-"), beside = scratch("beside-"), out = join(home, "out"); writeFileSync(join(beside, "mine"), "not for a result");
+  const run = (script, more = {}) => runEntry(null, ["PATH"], [], { runtime: RUNTIME, home })({ limits: LIMITS, wall: CLOSED, reads: [], outputs: ["out/"], run: bash(script), ...more }, { timeoutMs: 20000 });
+  const plain = await run("mkdir -p out/sub; echo 3 > out/count; echo deep > out/sub/file");
+  assert.equal(plain.code, 0, plain.refused); assert.equal("notPlain" in plain, false, "plain files and folders only: nothing is named");
+  const left = await run(`ln -s ${beside}/mine out/link; ln -s /etc/passwd out/sub/passwd; mkfifo out/pipe; ln -s sub out/folder; ln -s count out/honest`);
+  assert.equal(left.code, 0, "a link is named, the step is not refused: honest links exist"); assert.equal(left.refused, undefined);
+  assert.deepEqual({ ...left.notPlain, entries: left.notPlain.entries.sort((a, b) => (a.path < b.path ? -1 : 1)) }, { count: 5, entries: [{ path: "out/folder", kind: "link", to: "sub" },
+    { path: "out/honest", kind: "link", to: "count" }, { path: "out/link", kind: "link", to: `${beside}/mine` }, { path: "out/pipe", kind: "pipe" }, { path: "out/sub/passwd", kind: "link", to: "/etc/passwd" }], more: 0 });
+  // outside the box each of them is what the step made it: the reader takes the plain file and nothing else
+  assert.equal(readResult(out, "count").data.toString(), "3\n"); assert.equal(readResult(out, "sub/file").data.toString(), "deep\n");
+  for (const name of ["link", "honest", "sub/passwd", "folder/file"]) assert.match(readResult(out, name).refused, /is a link: a link is never followed$/, name);
+  assert.equal(readResult(out, "pipe").refused, '"pipe" is a pipe, not a plain file');
+  // what was left is named after every later step as well, while it lies there, and a step that was ended says it too
+  // and marked as old there: what this later step adds itself comes first, also a link it makes again at an old name
+  const later = await run("ln -s /etc/shadow out/zz-new; rm out/honest; ln -s /etc/hostname out/honest");
+  assert.equal(later.notPlain.count, 6); assert.deepEqual(later.notPlain.entries.slice(0, 2).map((one) => [one.path, one.to, one.old]).sort(), [["out/honest", "/etc/hostname", undefined], ["out/zz-new", "/etc/shadow", undefined]]);
+  assert.deepEqual(later.notPlain.entries.slice(2).map((one) => one.old), [true, true, true, true]);
+  const slow = await runEntry(null, ["PATH"], [], { runtime: RUNTIME, home })({ limits: LIMITS, wall: CLOSED, reads: [], outputs: ["out/"], run: bash("ln -s / out/late; sleep 30") }, { timeoutMs: 1500 });
+  assert.equal(slow.timedOut, true); assert.ok(slow.notPlain.entries.some((one) => one.path === "out/late" && one.to === "/"), "a step that ran out of time is looked at as well");
+  const many = await run("rm -f out/*; rm -rf out/sub; for one in $(seq 40); do ln -s nowhere out/$one; done");
+  assert.equal(many.notPlain.entries.length, 32, "a bounded number is named"); assert.equal(many.notPlain.more, 8, "it says how many are not"); assert.equal(many.notPlain.count, 40, "and the count is all of them");
+  // a step without limits, behind the open wall, is looked at the same way
+  const open = await runEntry(null, ["PATH"], [], { home })({ outputs: ["out/"], run: bash("ln -s / out/open"), wall: { room: "open", lighterBecause: "a test of the box" } }, { timeoutMs: 20000 });
+  assert.equal(open.code, 0, open.refused); assert.deepEqual(open.notPlain.entries[0], { path: "out/open", kind: "link", to: "/" }); assert.equal(open.notPlain.count, 41); assert.equal(open.notPlain.entries[1].old, true);
+  const refused = await run("true", { outputs: ["out/", "/etc/"] }); assert.ok(refused.refused); assert.equal("notPlain" in refused, false, "a step that did not run is not looked at");
+});
+
+test("what a closed step is not to read of /proc is covered by what is found there, not by a list of names: an entry no list knows is covered too", () => {
+  const proc = scratch("proc-"), none = "/box/none", nothing = "/box/nothing";
+  for (const name of ["meminfo", "stat", "uptime", "cpuinfo", "loadavg", "version", "filesystems", "cgroups", "cmdline", "modules", "vmstat", "invented_by_a_newer_kernel"]) writeFileSync(join(proc, name), "x");
+  for (const name of ["sys", "1", "4242", "bus", "invented_folder"]) mkdirSync(join(proc, name));
+  symlinkSync("4242", join(proc, "self")); symlinkSync("4242/task/4242", join(proc, "thread-self")); symlinkSync("self/mounts", join(proc, "mounts")); symlinkSync("self/net", join(proc, "net"));
+  assert.deepEqual(procCovered({ none, nothing }, proc), [["bus", nothing], ["cmdline", none], ["invented_by_a_newer_kernel", none], ["invented_folder", nothing], ["modules", none], ["vmstat", none]].flatMap(([name, cover]) => ["--ro-bind", cover, `/proc/${name}`]),
+    "its processes, the short list, self and the links into self stay; the rest is covered, a file by an empty file and a folder by an empty folder");
+  assert.deepEqual(Object.keys(PROC_KEPT).sort(), ["cgroups", "cpuinfo", "filesystems", "loadavg", "meminfo", "self", "stat", "sys", "thread-self", "uptime", "version"], "the short list of what stays");
+  for (const [name, why] of Object.entries(PROC_KEPT)) assert.ok(why.length > 20, `${name} stays for a reason`);
+  // a link that leads out of the step's own entries cannot be covered: the step does not run
+  symlinkSync("/etc/passwd", join(proc, "odd")); assert.throws(() => procCovered({ none, nothing }, proc), /^Error: \/proc\/odd is a link to \/etc\/passwd, not into the step's own entries: the box cannot cover it$/);
+  // the closed wall's words carry the covers right after its /proc; the open wall and the room gvisor carry none
+  const closed = sandboxed(["true"], { read: [], covers: { none, nothing } }), at = closed.indexOf("--proc");
+  assert.deepEqual(closed.slice(at, at + 5), ["--proc", "/proc", "--ro-bind", closed[at + 3], closed[at + 4]]); assert.ok([none, nothing].includes(closed[at + 3]) && closed[at + 4].startsWith("/proc/"));
+  assert.ok(closed.includes("/proc/cmdline") && !closed.includes("/proc/meminfo") && !closed.includes("/proc/sys") && !closed.includes("/proc/self"));
+  assert.equal(sandboxed(["true"], { read: null, covers: { none, nothing } }).includes(none), false, "the open wall is not covered");
+  assert.equal(sandboxed(["true"], { read: [], covers: { none, nothing }, gvisor: { runtime: { runsc: "/g/runsc", files: { "/g/runsc": "0" } }, fd: 5 } }).includes(none), false, "behind gVisor the step reads gVisor's /proc: nothing changes there");
+});
+
+test("the output / is the computer's root and never the caller's own tree, and {repo}/ is the whole checkout", { skip: BOX }, async () => {
+  assert.deepEqual(outputOf("/", { home: "/h" }), { pattern: "/", path: "/", folder: true, made: false });
+  assert.deepEqual(outputOf("./", { home: "/h" }), { pattern: "./", path: "/h", folder: true, made: true }, "the caller's own tree is named ./");
+  assert.equal(readOf("{repo}/", { repo: "/r" }), "/r"); assert.equal(readOf("{repo}", { repo: "/r" }), "/r"); assert.throws(() => readOf("{repo}/", {}), /no checkout is declared/);
+  const home = scratch("home-");
+  const { refused } = await runEntry(null, ["PATH"], [], { runtime: RUNTIME, home })({ run: bash("echo here > ran"), outputs: ["/"], reads: [], limits: LIMITS, wall: CLOSED }, { timeoutMs: 20000 });
+  assert.equal(refused, "its output / holds, or lies in, what the box itself is made of"); assert.deepEqual(readdirSync(home), [], "nothing of the caller's tree was written");
+});

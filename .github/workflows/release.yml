@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# The draft of a release, started by a pushed tag v<major>.<minor>.<patch> and by nothing else. It checks that the tag is annotated and
+# that GitHub verified its signature (a key the tagger registered on GitHub), that the tag names the commit checked out, and that
+# CHANGELOG.md has the version's heading. Then it packs box/ and docs/ with every text README.md and INSTALL.md point to, as that
+# commit holds them, into one tarball, writes SHA256SUMS beside it and puts both into a draft release. Nothing more: no package, no
+# image, no attestation (it would sign into a public transparency log), and a person publishes the draft by hand. Its one job writes
+# contents, the least that creates a release; no other job of this repository may write.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The tag is v<x.y.z>, annotated, its signature verified by GitHub, on this commit; CHANGELOG.md has its heading
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "the tag '$TAG' is no v<major>.<minor>.<patch>"; exit 1; }
+          read -r kind object <<< "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '"\(.object.type) \(.object.sha)"')"
+          [ "$kind" = tag ] || { echo "$TAG is a lightweight tag: a release tag is annotated and signed (git tag -s)"; exit 1; }
+          read -r verified target reason <<< "$(gh api "repos/$REPO/git/tags/$object" --jq '"\(.verification.verified) \(.object.sha) \(.verification.reason)"')"
+          [ "$verified" = true ] || { echo "GitHub did not verify the signature of $TAG ($reason): no draft"; exit 1; }
+          [ "$target" = "$(git rev-parse HEAD)" ] || { echo "$TAG names $target, and the checkout is $(git rev-parse HEAD)"; exit 1; }
+          grep -q "^## ${TAG#v} (" CHANGELOG.md || { echo "CHANGELOG.md has no heading ## ${TAG#v} (<date>)"; exit 1; }
+          echo "$TAG: annotated, signature verified by GitHub ($reason), on $target"
+      - name: One tarball of box/ and docs/ with the texts beside them, and SHA256SUMS, into a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          name="ironflow-ogygia-${TAG#v}"
+          parts=(box docs README.md INSTALL.md SECURITY.md CHANGELOG.md LICENSE NOTICE)
+          for part in "${parts[@]}"; do [ -e "$part" ] || { echo "$part is missing at $TAG"; exit 1; }; done
+          git archive --format=tar.gz --prefix="$name/" -o "$name.tar.gz" HEAD "${parts[@]}"
+          sha256sum "$name.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" --draft --verify-tag --title "$name" \
+            --notes "A draft: a person publishes it by hand. sha256 of $name.tar.gz: $(cut -d' ' -f1 SHA256SUMS) (SHA256SUMS)." \
+            "$name.tar.gz" SHA256SUMS
