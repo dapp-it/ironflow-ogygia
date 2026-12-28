@@ -61,8 +61,8 @@ Two walls are built. `closed` is a box made with bubblewrap, control groups and 
 the same box with [gVisor](https://gvisor.dev) running inside it, so the program talks to gVisor's kernel instead of yours. gVisor
 is other people's work and not part of this repository: you fetch it yourself ([INSTALL.md](INSTALL.md#gvisor-the-stronger-wall)).
 [docs/walls.md](docs/walls.md) says what it is meant to hold, where it ends, which test in this repository shows it, and what no
-test here shows. You can run those tests yourself. We also test the box with attacks of our own; these are not published, and no
-independent expert has tested the box yet. Nothing here has run on ARM, so not on a Raspberry Pi either.
+test here shows. You can run those tests yourself. No independent expert has tested the box yet. Nothing here has run on ARM,
+so not on a Raspberry Pi either.
 
 A green test run on GitHub does not always mean that a wall was tested: where GitHub's computer cannot build the box, the tests
 that need it are left out. The run's summary says which it was. Your own computer is the place to test it (below).

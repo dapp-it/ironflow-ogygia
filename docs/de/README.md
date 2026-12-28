@@ -63,8 +63,8 @@ Zwei Wände sind gebaut. `closed` ist eine Box aus bubblewrap, Kontrollgruppen u
 `gvisor` ist dieselbe Box, in der [gVisor](https://gvisor.dev) läuft, sodass das Programm mit dem Kernel von gVisor spricht
 statt mit deinem. gVisor ist die Arbeit anderer Leute und kein Teil dieses Repositorys: Du holst es selbst
 ([INSTALL.md](INSTALL.md#gvisor-die-stärkere-wand)). [walls.md](walls.md) sagt, was sie halten soll, wo sie endet, welcher
-Test in diesem Repository es zeigt und was hier kein Test zeigt. Du kannst diese Tests selbst ausführen. Wir testen die Box
-auch mit eigenen Angriffen; diese sind nicht veröffentlicht, und noch kein unabhängiger Experte hat die Box getestet. Nichts
+Test in diesem Repository es zeigt und was hier kein Test zeigt. Du kannst diese Tests selbst ausführen. Noch kein
+unabhängiger Experte hat die Box getestet. Nichts
 hier ist auf ARM gelaufen, also auch nicht auf einem Raspberry Pi.
 
 Ein grüner Testlauf auf GitHub bedeutet nicht immer, dass eine Wand getestet wurde: Wo der Computer von GitHub die Box nicht
