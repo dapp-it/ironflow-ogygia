@@ -10,7 +10,7 @@ on memory, processors, processes, disk and printed words.
 
 ### What is Ogygia?
 
-ogygia is a closed box for programs. You put a program into the box and say three things:
+Ogygia is a closed box for programs. You put a program into the box and say three things:
 
 - which files it may read,
 - which one folder it may write to,
@@ -20,7 +20,7 @@ The program runs inside the box. When it ends, you take its results out of that 
 your other files, and it is ended when it takes more than you allowed.
 
 Think of a guest who works in one room of your house. He gets the papers you lay on the table and one notebook to write in.
-The door to the other rooms is locked, the room has no telephone, and when the agreed time is over he has to leave. ogygia is
+The door to the other rooms is locked, the room has no telephone, and when the agreed time is over he has to leave. Ogygia is
 that room, for a program.
 
 ### When do you need Ogygia?
@@ -34,7 +34,7 @@ When you want to run a program that you did not write and cannot check line by l
 
 Most such programs are harmless. Some have mistakes, and a few are made to do harm. You cannot tell which by the name.
 
-You do not need ogygia for a program you trust. It is also the wrong tool for a program that needs the internet or a window
+You do not need Ogygia for a program you trust. It is also the wrong tool for a program that needs the internet or a window
 on the screen: the box has neither.
 
 ### Why is it built this way?

@@ -2,7 +2,7 @@
 
 **English:** [../words.md](../words.md)
 
-Was diese Seite ist: eine kurze Erklärung jedes besonderen Worts in den Texten von ogygia und warum das Wort hier wichtig
+Was diese Seite ist: eine kurze Erklärung jedes besonderen Worts in den Texten von Ogygia und warum das Wort hier wichtig
 ist. Lies sie, wenn dich ein Wort auf einer anderen Seite aufhält. Die Wörter stehen in derselben Reihenfolge wie auf der
 englischen Seite; dort ist es die Reihenfolge des Alphabets.
 
@@ -118,7 +118,7 @@ Datei darin lesen, nenne also nur, was das Programm braucht.
 
 Ein Tag (Markierung) ist ein Name, der an genau einem Zustand des Codes festgemacht ist. Eine Veröffentlichung (Release) ist
 ein Tag mit einer gepackten Kopie des Codes, die Leute herunterladen können. Warum das hier wichtig ist: Bisher ist keine
-Veröffentlichung von ogygia erschienen.
+Veröffentlichung von Ogygia erschienen.
 
 ### Laufzeitumgebung (runtime)
 

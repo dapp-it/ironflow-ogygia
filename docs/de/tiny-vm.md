@@ -8,12 +8,12 @@
 in deinem Computer läuft, mit einem eigenen Betriebssystem. Diese Seite zeigt, wie du eine sehr kleine von Hand startest, ohne
 dass du der Administrator (root) bist, während sie läuft.
 
-**Wann du sie brauchst.** Nur wenn du das selbst ausprobieren und uns sagen willst, was passiert ist. Um ogygia zu benutzen,
+**Wann du sie brauchst.** Nur wenn du das selbst ausprobieren und uns sagen willst, was passiert ist. Um Ogygia zu benutzen,
 brauchst du sie nicht: Die Box in `box/` arbeitet ohne jede VM.
 
 **Warum es sie gibt.** Ein Programm in der Box spricht immer noch mit dem eigenen Kernel deines Computers. In einer VM würde
 es mit einem eigenen Kernel sprechen, und ein Fehler in diesem Kernel wäre kein Fehler in deinem. Das wäre eine stärkere Wand.
-Bevor jemand das in ogygia einbaut, muss jemand zeigen, dass sich die VM ohne root starten lässt. Diese Anleitung ist der Weg,
+Bevor jemand das in Ogygia einbaut, muss jemand zeigen, dass sich die VM ohne root starten lässt. Diese Anleitung ist der Weg,
 das herauszufinden, und sie wurde nicht von Anfang bis Ende ausgeführt.
 
 Wörter wie Kernel, Namensraum und root sind in [words.md](words.md) erklärt.

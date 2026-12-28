@@ -11,7 +11,7 @@ die Wörter, die es ausgibt.
 
 ### Was ist Ogygia?
 
-ogygia ist eine geschlossene Box für Programme. Du legst ein Programm in die Box und sagst drei Dinge:
+Ogygia ist eine geschlossene Box für Programme. Du legst ein Programm in die Box und sagst drei Dinge:
 
 - welche Dateien es lesen darf,
 - in welchen einen Ordner es schreiben darf,
@@ -22,7 +22,7 @@ deine anderen Dateien nicht, und es wird beendet, wenn es mehr nimmt, als du erl
 
 Denk an einen Gast, der in einem Raum deines Hauses arbeitet. Er bekommt die Papiere, die du auf den Tisch legst, und ein
 Heft zum Schreiben. Die Tür zu den anderen Räumen ist abgeschlossen, der Raum hat kein Telefon, und wenn die vereinbarte
-Zeit um ist, muss er gehen. ogygia ist dieser Raum, für ein Programm.
+Zeit um ist, muss er gehen. Ogygia ist dieser Raum, für ein Programm.
 
 ### Wann brauchst du Ogygia?
 
@@ -36,7 +36,7 @@ Wenn du ein Programm ausführen willst, das du nicht geschrieben hast und nicht 
 Die meisten solchen Programme sind harmlos. Manche haben Fehler, und einige wenige sind gemacht, um Schaden anzurichten. Am
 Namen kannst du nicht erkennen, welche es sind.
 
-Für ein Programm, dem du vertraust, brauchst du ogygia nicht. Es ist auch das falsche Werkzeug für ein Programm, das das
+Für ein Programm, dem du vertraust, brauchst du Ogygia nicht. Es ist auch das falsche Werkzeug für ein Programm, das das
 Internet oder ein Fenster auf dem Bildschirm braucht: Die Box hat keins von beiden.
 
 ### Warum ist es so gebaut?
