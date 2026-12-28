@@ -136,9 +136,14 @@ Was sie sonst nicht schließt, damit jeder es weiß, der die Angaben für einen 
   ein Link zu ihnen führt, der nicht der eigene des Systems ist. Ein Schritt wartet, solange ein anderer Schritt desselben
   Prozesses noch einen Ordner ändern kann, in dem einer seiner Pfade liegt. Ein Schritt eines anderen Prozesses wird nicht
   gesehen: Lass nicht zwei zugleich laufen, wo einer unterhalb dessen liest oder schreibt, was der andere schreibt.
-- **Das Programm, das die Box laufen lässt, hart beendet.** Wenn es sofort und hart beendet wird (`SIGKILL`), endet ein
-  Schritt mit ihm, ob gemessen oder nicht, auch hinter gVisor. Seine Kontrollgruppe und sein Ordner bleiben zurück, und nichts
-  läuft darin: `cleared` in `box/limits.mjs` entfernt die Gruppen.
+- **Das Programm, das die Box laufen lässt, beendet oder hart beendet.** Wenn Strg-C, `SIGTERM` oder ein geschlossenes
+  Terminal es beendet, beendet die Box zuerst ihre Schritte, entfernt deren Kontrollgruppen und ihre Ordner und beendet dann
+  das Programm mit demselben Signal. Ein Programm, das selbst auf eines dieser Signale hört, behält es: Die Box tut dann
+  nichts und räumt auf, wenn dieses Programm endet. Wenn das Programm sofort und hart beendet wird (`SIGKILL`), endet ein
+  Schritt mit ihm, ob gemessen oder nicht, auch hinter gVisor, und nichts wird aufgeräumt: Seine Kontrollgruppe und sein Ordner
+  bleiben zurück, und nichts läuft darin. Das nächste Programm, das die Box benutzt, entfernt solche Gruppen, wenn sie leer
+  sind, und beendet nichts; `cleared` in `box/limits.mjs` beendet auch, was eine solche Gruppe noch enthält. Die Ordner
+  (`box-steps-…` im temporären Ordner) entfernt niemand: Tu das selbst, solange keine Box läuft.
 - **Deine eigene Shell.** Die Box startet ihre eigenen Programme (`bwrap`, `prlimit`, `sh`, `python3`, `flock`) aus den
   Ordnern des Systems, `/usr/bin`, `/bin`, `/usr/sbin` und `/sbin`, mit einer eigenen Umgebung, nie mit der eines Schritts;
   die Umgebung eines Schritts wird innerhalb der Wand gesetzt und steht auf keiner Befehlszeile. `OGYGIA_PROGRAMS` nennt

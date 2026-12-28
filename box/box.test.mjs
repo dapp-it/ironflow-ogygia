@@ -1,12 +1,12 @@
 // node --test box/box.test.mjs - the box alone: what closes one step, with nothing of a program that runs steps through it
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cleared } from "./limits.mjs";
+import { CGROUPS, GROUP, cleared } from "./limits.mjs";
 import { HOME, PROC_KEPT, outputOf, procCovered, readOf, runEntry, sandboxed, stepEnv, walled } from "./box.mjs";
 import { readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
@@ -272,7 +272,7 @@ test("a step ends with the program that runs the box, killed outright, measured 
   for (const measure of [false, true]) {
     const home = scratch("box-killed-"), written = () => { try { return readFileSync(join(home, "out/alive"), "utf8").length; } catch { return 0; } };
     const entry = { run: ["sh", "-c", "while :; do echo x >> out/alive; sleep 0.05; done"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED };
-    const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${box}); await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)}, measure: ${measure} })(${JSON.stringify(entry)}, { timeoutMs: 20000 });`], { stdio: "ignore" });
+    const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${box}); await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)}, measure: ${measure} })(${JSON.stringify(entry)}, { timeoutMs: 20000 });`], { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
     const gone = new Promise((done) => parent.on("exit", done));
     for (const until = Date.now() + 15000; !written() && Date.now() < until;) await pause(20);
     assert.ok(written() > 0, "it ran"); parent.kill("SIGKILL"); await gone; await pause(500);
@@ -280,6 +280,67 @@ test("a step ends with the program that runs the box, killed outright, measured 
     assert.equal(written(), last, `measure ${measure}: nothing of it goes on`);
   }
   await cleared();
+});
+
+test("Ctrl-C, SIGTERM and a closed terminal end the box's steps, remove their control groups and everything in its temp folder, and then end the program by that signal", { skip: BOX }, async () => {
+  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    const home = scratch("box-signal-"), temp = scratch("temp-"), written = () => { try { return readFileSync(join(home, "out/alive"), "utf8").length; } catch { return 0; } };
+    const entry = { run: ["sh", "-c", "while :; do echo x >> out/alive; sleep 0.05; done"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED };
+    const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${box}); await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)} })(${JSON.stringify(entry)}, { timeoutMs: 20000 });`], { stdio: "ignore", env: { ...process.env, TMPDIR: temp } });
+    const gone = new Promise((done) => parent.on("exit", (code, by) => done({ code, by })));
+    for (const until = Date.now() + 15000; !written() && Date.now() < until;) await pause(20);
+    assert.ok(written() > 0, "it ran"); parent.kill(signal);
+    assert.deepEqual(await gone, { code: null, by: signal }, "the program ends by the signal, as it would without the box");
+    assert.deepEqual(readdirSync(CGROUPS).filter((name) => name.startsWith(`${GROUP}${parent.pid}-`)), [], `${signal}: no control group of it is left`);
+    assert.deepEqual(readdirSync(temp), [], `${signal}: and nothing in its temp folder`);
+    const last = written(); await pause(600); assert.equal(written(), last, `${signal}: nothing of the step goes on`);
+  }
+  await cleared();
+});
+
+test("a program that listens for Ctrl-C itself keeps its signal: the box does nothing then, and the step goes on", { skip: BOX }, async () => {
+  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href);
+  const home = scratch("box-signal-"), temp = scratch("temp-"), written = () => { try { return readFileSync(join(home, "out/alive"), "utf8").length; } catch { return 0; } };
+  const entry = { run: ["sh", "-c", "i=0; while [ $i -lt 40 ]; do echo x >> out/alive; sleep 0.05; i=$((i+1)); done"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED };
+  const parent = spawn(process.execPath, ["--input-type=module", "-e", `process.on("SIGINT", () => {}); const { runEntry } = await import(${box}); const result = await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)}, say: () => {} })(${JSON.stringify(entry)}, { timeoutMs: 20000 }); process.exitCode = result.code === 0 ? 7 : 1;`], { stdio: "ignore", env: { ...process.env, TMPDIR: temp } });
+  const gone = new Promise((done) => parent.on("exit", (code, by) => done({ code, by })));
+  for (const until = Date.now() + 15000; !written() && Date.now() < until;) await pause(20);
+  parent.kill("SIGINT");
+  assert.deepEqual(await gone, { code: 7, by: null }, "the step ran to its end, and the program ended its own way"); assert.equal(written(), 80, "all 40 lines");
+  assert.deepEqual(readdirSync(temp), [], "and at its end nothing is left in its temp folder");
+});
+
+test("a caller's enter() that throws: the promise rejects with the caller's error, and the step's control group, its folder and the files beside it are gone", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), steps = scratch("steps-"), mine = () => readdirSync(CGROUPS).filter((name) => name.startsWith(`${GROUP}${process.pid}-`)), before = mine(); mkdirSync(join(evidence, "out"));
+  await assert.rejects(closed(evidence, { run: ["true"] }, { steps, adds: { enter: async () => { throw new Error("the caller's enter failed"); } } }), /^Error: the caller's enter failed$/);
+  assert.deepEqual(mine(), before, "no control group stays"); assert.deepEqual(readdirSync(steps), [], "and nothing in the folder of its steps");
+  assert.equal((await closed(evidence, { run: ["true"] }, { steps })).code, 0, "the next step runs");
+});
+
+test("a runner has a folder for its steps only while one of them runs: fifty runners with a step each, and one that never runs a step, leave nothing in the temp folder", { skip: BOX }, async () => {
+  const box = JSON.stringify(new URL("./box.mjs", import.meta.url).href), home = scratch("box-runners-"), temp = scratch("temp-"); mkdirSync(join(home, "out"));
+  const entry = { run: ["true"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED }, options = `{ home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)} }`;
+  const script = `import { readdirSync } from "node:fs"; const { runEntry } = await import(${box}); let ran = 0;
+    for (let n = 0; n < 50; n++) ran += (await runEntry(null, ["PATH"], [], ${options})(${JSON.stringify(entry)}, { timeoutMs: 20000 })).code === 0 ? 1 : 0;
+    runEntry(null, ["PATH"], [], ${options}); console.log(JSON.stringify({ ran, left: readdirSync(process.env.TMPDIR) }));`;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, TMPDIR: temp } });
+  let printed = ""; child.stdout.on("data", (chunk) => { printed += chunk; }); await new Promise((done) => child.on("close", done));
+  assert.deepEqual(JSON.parse(printed), { ran: 50, left: [] }, "while the program still runs");
+});
+
+test("the first runner for a tree of control groups removes the empty groups a worker that is gone left there, and ends nothing: a group that holds a program, and one of a worker that lives, stay", { skip: BOX }, async () => {
+  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), root = join(CGROUPS, `world-test-${process.pid}-${Date.now()}`), dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const empty = join(root, `${GROUP}${dead}-000000000000`), held = join(root, `${GROUP}${dead}-111111111111`), living = join(root, `${GROUP}${process.pid}-222222222222`), sleeper = spawn("sleep", ["30"], { stdio: "ignore" });
+  mkdirSync(root); for (const one of [empty, held, living]) mkdirSync(one);
+  try {
+    writeFileSync(join(held, "cgroup.procs"), String(sleeper.pid));
+    runEntry(null, ["PATH"], [], { runtime: RUNTIME, cgroups: root });   // made, and no step run
+    for (const until = Date.now() + 5000; existsSync(empty) && Date.now() < until;) await pause(20);
+    assert.deepEqual(readdirSync(root).filter((name) => name.startsWith(GROUP)).sort(), [held, living].map((one) => one.slice(root.length + 1)).sort(), "only the empty group of the worker that is gone went");
+    assert.equal(sleeper.exitCode ?? sleeper.signalCode, null, "and nothing was ended");
+    assert.deepEqual(await cleared(root), [held.slice(root.length + 1)], "cleared() ends what such a group still holds and removes it");
+  } finally { sleeper.kill("SIGKILL"); await pause(100); for (const one of [empty, held, living, root]) try { rmdirSync(one); } catch { /* gone already */ } }
 });
 
 test("a read that lies in an output of the same step, or is one, is refused by name: the step never runs and changes nothing of it", { skip: BOX }, async () => {

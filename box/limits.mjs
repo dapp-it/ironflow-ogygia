@@ -23,6 +23,8 @@ export function limitFault(limits) {
 }
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+// the groups of this process that are not removed yet
+const OPEN = new Set();
 
 /** Ends whatever is still in a group and removes it; the kernel lets go of a group a moment after its last process. */
 async function removed(path) {
@@ -51,13 +53,13 @@ export function swapHeld({ offered, swaps = "/proc/swaps" }) {
 /** A group with these limits; throws when this computer does not let us set them. swaps: the list of active swap swapHeld reads. */
 export function grouped(limits, cgroups = CGROUPS, { swaps } = {}) {
   const path = join(cgroups, `${GROUP}${process.pid}-${randomBytes(6).toString("hex")}`), set = (name, value) => writeFileSync(join(path, name), String(value));
-  mkdirSync(path);
+  mkdirSync(path); OPEN.add(path);
   try {
     const swap = swapHeld({ offered: existsSync(join(path, "memory.swap.max")), swaps });
     if (swap.refused) throw new Error(swap.refused);
     set("memory.max", limits.memoryMb * 1024 * 1024); if (swap.set) set("memory.swap.max", 0); set("memory.oom.group", 1);
     set("pids.max", limits.processes); set("cpu.max", `${Math.round(limits.cpus * PERIOD)} ${PERIOD}`);
-  } catch (error) { rmdirSync(path); throw error; }
+  } catch (error) { rmdirSync(path); OPEN.delete(path); throw error; }
   return {
     // the shell puts itself into the group and becomes the command, so nothing of the step ever runs outside it; it opens the
     // system call filter (calls.mjs) as descriptor 9, where the box reads it; the shell is the system's own
@@ -68,17 +70,35 @@ export function grouped(limits, cgroups = CGROUPS, { swaps } = {}) {
     end: () => writeFileSync(join(path, "cgroup.kill"), "1"),
     // the file that ends the step when "1" is written into it: its watcher writes it from a thread of its own (room.mjs)
     kills: join(path, "cgroup.kill"),
-    close: () => removed(path),
+    close: async () => { await removed(path); OPEN.delete(path); },
   };
 }
 
-/** Clears what a killed worker left: groups of our name whose worker no longer lives, with every process still in them. */
-export async function cleared(cgroups = CGROUPS) {
+/** Ends and removes every group this process still has, now and without the loop: for a process that is about to end (scratch.mjs, atEnd),
+ *  by Ctrl-C for example, where nothing is awaited any more. Every program of its steps is in such a group, so this ends its steps. A group
+ *  the kernel does not let go of within two seconds stays, and is named. */
+export function closedNow() {
+  for (const path of OPEN) try { writeFileSync(join(path, "cgroup.kill"), "1"); } catch { /* gone already */ }
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (let tried = 0; OPEN.size; tried++) {
+    for (const path of OPEN) try { rmdirSync(path); OPEN.delete(path); } catch (error) {
+      if (error.code === "ENOENT") OPEN.delete(path);
+      else if (error.code !== "EBUSY" || tried === 100) { OPEN.delete(path); console.error(`a step's control group ${path} stays: ${error.code ?? error.message}`); }
+    }
+    if (OPEN.size) Atomics.wait(wait, 0, 0, 20);
+  }
+}
+
+/** Clears what a killed worker left: groups of our name whose worker no longer lives, with every process still in them. kill false: only
+ *  such groups that hold no process are removed, and nothing is ended; so the box may do it by itself, for every runner's tree, where a
+ *  worker that only looks gone from here (another container's, with numbers of its own) must lose nothing. Answers the names removed. */
+export async function cleared(cgroups = CGROUPS, { kill = true } = {}) {
   const left = readdirSync(cgroups).filter((name) => {
     const pid = Number(new RegExp(`^${GROUP}(\\d+)-`).exec(name)?.[1]);
     if (!pid) return false;
     try { process.kill(pid, 0); return false; } catch (error) { return error.code === "ESRCH"; }
   });
+  if (!kill) return left.filter((name) => { try { rmdirSync(join(cgroups, name)); return true; } catch { return false; } });
   await Promise.all(left.map((name) => removed(join(cgroups, name))));
   return left;
 }

@@ -25,6 +25,13 @@ Repairs to the box, one for each issue named. They are on the branch `dev`; `mai
   wall, by its bare name, so a step whose files held none ended with "execvp prlimit: No such file or directory" and code 1.
   That second one held nothing: the limits on a file's size and on core dumps are set outside the wall, by the box's own
   `prlimit`, and the kernel hands them on (#5).
+- Ctrl-C, `SIGTERM` and a closed terminal no longer leave control groups and temp folders behind. The box ends its steps,
+  removes their groups and its folders, and then ends the program by that same signal. A program that listens for such a signal
+  itself keeps it. A caller's `enter()` that throws no longer leaves the step's group and folder: the promise still rejects with
+  the caller's error. A runner has a folder for its steps only while one of them runs, so a program with a runner for each task
+  keeps no folder for each. The first runner removes the empty control groups that a worker which is gone left behind, and ends
+  nothing. Still left by a program that is killed outright (`SIGKILL`): its groups until the next runner, and its folder, which
+  you remove yourself (docs/walls.md, section 1) (#6).
 
 ## 2.2.2 (2026-12-28)
 

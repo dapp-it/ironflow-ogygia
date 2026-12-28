@@ -29,6 +29,15 @@ Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig
   "execvp prlimit: No such file or directory" und Code 1. Dieses zweite hielt nichts: Die Grenzen für die Größe einer Datei
   und für Speicherabbilder (core dumps) setzt das eigene `prlimit` der Box außerhalb der Wand, und der Kernel gibt sie weiter
   (#5).
+- Strg-C, `SIGTERM` und ein geschlossenes Terminal lassen keine Kontrollgruppen und temporären Ordner mehr zurück. Die Box
+  beendet ihre Schritte, entfernt deren Gruppen und ihre Ordner und beendet dann das Programm mit demselben Signal. Ein
+  Programm, das selbst auf ein solches Signal hört, behält es. Ein `enter()` des Aufrufers, das einen Fehler wirft, lässt die
+  Gruppe und den Ordner des Schritts nicht mehr zurück: Das Versprechen (promise) wird weiterhin mit dem Fehler des Aufrufers
+  abgelehnt. Ein Runner hat nur dann einen Ordner für seine Schritte, wenn einer von ihnen läuft; ein Programm mit einem Runner
+  für jede Aufgabe behält also nicht für jede einen Ordner. Der erste Runner entfernt die leeren Kontrollgruppen, die ein
+  Arbeiter zurückgelassen hat, den es nicht mehr gibt, und beendet nichts. Was ein hart beendetes Programm (`SIGKILL`)
+  weiterhin zurücklässt: seine Gruppen bis zum nächsten Runner, und seinen Ordner, den du selbst entfernst (docs/walls.md,
+  Abschnitt 1) (#6).
 
 ## 2.2.2 (2026-12-28)
 

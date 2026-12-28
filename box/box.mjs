@@ -9,10 +9,10 @@ import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GVISOR_ASKS, filter } from "./calls.mjs";
 import { RUNTIME, START, STEP, around, declaration, programsFor } from "./gvisor.mjs";
-import { CGROUPS, grouped, limitFault } from "./limits.mjs";
+import { CGROUPS, cleared, closedNow, grouped, limitFault } from "./limits.mjs";
 import { CLAIMS, claimed, printed, roomFault, warmed, watching } from "./room.mjs";
 import { FOLDERS, OURS, program, roomOf, wallFaults, wallMissing } from "./walls.mjs";
-import { drop, scratch as tempFolder } from "./scratch.mjs";
+import { atEnd, drop, scratch as tempFolder } from "./scratch.mjs";
 
 export const HOME = fileURLToPath(new URL("..", import.meta.url));   // this tree: . in a step's reads, a step's folder to run in
 /** What the box sets for a step itself: its temp folder, and the evidence folder its outputs lie in. */
@@ -342,7 +342,8 @@ async function alone(mine, timeoutMs, run) {
   try { return await run(null); } finally { RUNNING.delete(mine); }
 }
 
-// steps: a folder only the box sees. Each step gets a fresh folder in it with its own temp folder (TMPDIR), the
+// steps: a folder only the box sees: the caller's, or one the runner makes for its first step and removes with its last, so that a program
+// with a runner for each task keeps no folder for each. Each step gets a fresh folder in it with its own temp folder (TMPDIR), the
 // run and its then share it; the whole folder is hidden from every step and only the step's own is bound back, so a step can
 // neither read nor change another step's files. The temp folder keeps its real path, so what a step hands Docker from it
 // is there for Docker too. Removed once the step has handed in. The step writes nothing but its
@@ -354,7 +355,19 @@ async function alone(mine, timeoutMs, run) {
 //   stepEnv(passEnv, declared)  the step's environment, refusing at least what this file's stepEnv refuses
 //   refused(entry)              why the step may not run, or null; asked before its limits are set
 //   enter(entry, own)           once its folder is made: {env, argv(argv), after(result) -> {result, noted}, close()}
-export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps = tempFolder("box-steps-"), runtime = [], repo = null, home = HOME, cgroups = CGROUPS, calls = filter, gvisor = RUNTIME, free, cleanMs, say = (text) => process.stdout.write(text), adds = {} } = {}) => (warmed(), async (entry, { timeoutMs }) => {   // warmed: a watcher's thread starts now, before the first step asks for one
+// the trees of control groups a runner of this process was made for
+const CLEARED = new Set();
+export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps: given = null, runtime = [], repo = null, home = HOME, cgroups = CGROUPS, calls = filter, gvisor = RUNTIME, free, cleanMs, say = (text) => process.stdout.write(text), adds = {} } = {}) => {
+  warmed();   // a watcher's thread starts now, before the first step asks for one
+  // what ends the process ends its steps and removes their groups first (Ctrl-C, SIGTERM, a closed terminal: scratch.mjs)
+  atEnd(closedNow);
+  // what a worker that is gone left in this tree of control groups: its empty groups go, once for each tree, and nothing is ended
+  if (!CLEARED.has(cgroups)) { CLEARED.add(cgroups); cleared(cgroups, { kill: false }).catch(() => {}); }
+  // the folder of this runner's steps: the caller's, or its own, which is there only while one of its steps runs
+  let mine = null, busy = 0;
+  const entered = () => { busy++; return given ?? (mine ??= tempFolder("box-steps-")); };
+  const left = () => { if (--busy || !mine) return; const folder = mine; mine = null; try { drop(folder); } catch (error) { console.error(`the folder of a runner's steps ${folder} stays: ${error.code ?? error.message}`); } };
+  return async (entry, { timeoutMs }) => {
   let started = Date.now(); const env = (adds.stepEnv ?? stepEnv)(passEnv, entry.env ?? {});
   const not = (why) => ({ code: null, signal: null, timedOut: false, cost: { wallMs: Date.now() - started, cpuMs: null, peakRssKb: null }, refused: why });
   // the wall it declares, the strongest when it declares none; one that is not here is never replaced by a lighter one
@@ -368,7 +381,7 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
     if (entry.reads !== undefined) reads = [...runtime, ...entry.reads].map((pattern) => ({ pattern, path: readOf(pattern, { evidence: base, home: tree, repo: checkout }) }));
   } catch (error) { return not(error.message); }
   const written = outputs.map((one) => one.path), read = reads?.map((one) => one.path) ?? null;
-  return alone({ outputs: outputs.filter((one) => one.folder).map((one) => one.path), paths: [...written, ...(read ?? [])] }, timeoutMs, async (crossed) => {
+  const one = async (crossed, steps) => {
     if (crossed) return not(crossed);
     started = Date.now();
     // asked before each part of the step, since its run may have moved what its then is bound to
@@ -383,33 +396,34 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
       const short = roomFault(entry.limits.diskMb); if (short) return not(short);
       try { group = grouped(itsOwn ? { ...entry.limits, processes: programsFor(entry.limits.processes) } : entry.limits, cgroups); } catch (error) { return not(`its limits cannot be set here (${error.code ?? error.message})`); }
     }
-    const own = tempFolder("step-", steps), scratch = join(own, "tmp");
-    mkdirSync(scratch, { mode: 0o700 });
-    // its system call filter lies beside its folder, never in it: the step could rewrite it there before its then
-    const asking = `${own}.calls`; if (asked) writeFileSync(asking, asked, { mode: 0o600 });
-    // what covers lies beside its folder too, read-only: an empty file for every step, laid over a hidden path that is no folder (sandboxed),
-    // and for a closed step's /proc that file and an empty folder
-    const blank = `${own}.none`; writeFileSync(blank, "", { mode: 0o400 });
-    const covers = asked && !itsOwn ? { none: blank, nothing: `${own}.nothing` } : null;
-    if (covers) mkdirSync(covers.nothing, { mode: 0o500 });
-    const opened = adds.enter ? await adds.enter(entry, own) : null;
-    // LAB_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
-    Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { LAB_OUT: base } : {}) });
-    const within = group ? (argv) => group.argv(argv, asking) : (argv) => argv, fileMb = group ? entry.limits.diskMb : null;
-    const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
-    const part = itsOwn ? async (argv, ms) => {
-      const before = group.used().cpuMs, step = declaration({ argv: words(argv), env, cwd: standing(tree, [...read, ...written, own]), writes: [...written, own].sort((a, b) => a.length - b.length), processes: entry.limits.processes, fileMb, sharedMemory: SHARED_MEMORY });
-      // the file size is held by gVisor's kernel: its own memory is a file as well, larger than a step's may be
-      const ran = await runCommand(within(walled(sandboxed(null, { ...view, gvisor: { runtime: gvisor, fd: fd + 1 } }), { fd, closed: true })), { ...how(ms), handed: [handed({}), step] });
-      // the measuring parent misses the step's memory, and in some runs most of its processors' time, so the group says what the step used, gVisor's part with it
-      if (!measure) return ran;
-      const { cpuMs, peakRssKb } = group.used(); return { ...ran, cost: { ...ran.cost, cpuMs: cpuMs - before, peakRssKb } };
-    } : (argv, ms) => runCommand(within(walled(sandboxed(words(argv), view), { fd, closed: read !== null, fileMb })), { ...how(ms), handed: handed(env) });
-    // the step's watcher, in a thread of its own (room.mjs): no look at this step holds up another step's time limit. A step without
-    // limits is not watched; what lies in its outputs before it runs is still noted, for what it leaves
-    const prints = group && printed(entry.limits.printKb, say), eye = await watching([...written, own], group ? entry.limits.diskMb : null, { kill: group?.kills ?? null, end: group?.end, free, cleanMs });
-    let done, ran = false, after = null;
+    // from here on whatever happens, a caller's enter that throws too, the step's group, its folder and the files beside it go
+    let own = null, asking = null, blank = null, covers = null, opened = null, prints = null, eye = null, done, ran = false, after = null;
     try {
+      own = tempFolder("step-", steps); const scratch = join(own, "tmp");
+      mkdirSync(scratch, { mode: 0o700 });
+      // its system call filter lies beside its folder, never in it: the step could rewrite it there before its then
+      asking = `${own}.calls`; if (asked) writeFileSync(asking, asked, { mode: 0o600 });
+      // what covers lies beside its folder too, read-only: an empty file for every step, laid over a hidden path that is no folder (sandboxed),
+      // and for a closed step's /proc that file and an empty folder
+      blank = `${own}.none`; writeFileSync(blank, "", { mode: 0o400 });
+      covers = asked && !itsOwn ? { none: blank, nothing: `${own}.nothing` } : null;
+      if (covers) mkdirSync(covers.nothing, { mode: 0o500 });
+      opened = adds.enter ? await adds.enter(entry, own) : null;
+      // LAB_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
+      Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { LAB_OUT: base } : {}) });
+      const within = group ? (argv) => group.argv(argv, asking) : (argv) => argv, fileMb = group ? entry.limits.diskMb : null;
+      const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
+      const part = itsOwn ? async (argv, ms) => {
+        const before = group.used().cpuMs, step = declaration({ argv: words(argv), env, cwd: standing(tree, [...read, ...written, own]), writes: [...written, own].sort((a, b) => a.length - b.length), processes: entry.limits.processes, fileMb, sharedMemory: SHARED_MEMORY });
+        // the file size is held by gVisor's kernel: its own memory is a file as well, larger than a step's may be
+        const ran = await runCommand(within(walled(sandboxed(null, { ...view, gvisor: { runtime: gvisor, fd: fd + 1 } }), { fd, closed: true })), { ...how(ms), handed: [handed({}), step] });
+        // the measuring parent misses the step's memory, and in some runs most of its processors' time, so the group says what the step used, gVisor's part with it
+        if (!measure) return ran;
+        const { cpuMs, peakRssKb } = group.used(); return { ...ran, cost: { ...ran.cost, cpuMs: cpuMs - before, peakRssKb } };
+      } : (argv, ms) => runCommand(within(walled(sandboxed(words(argv), view), { fd, closed: read !== null, fileMb })), { ...how(ms), handed: handed(env) });
+      // the step's watcher, in a thread of its own (room.mjs): no look at this step holds up another step's time limit. A step without
+      // limits is not watched; what lies in its outputs before it runs is still noted, for what it leaves
+      prints = group && printed(entry.limits.printKb, say); eye = await watching([...written, own], group ? entry.limits.diskMb : null, { kill: group?.kills ?? null, end: group?.end, free, cleanMs });
       // its disk is counted with the running steps' from here on; looked at again, since a caller's enter may have waited
       room = group && claimed(entry.limits.diskMb); if (room?.fault ?? (group && eye.fault)) return not(room.fault ?? eye.fault);
       const shifted = moved(); if (shifted) return not(shifted);   // looked at again: a caller's enter may have waited
@@ -429,13 +443,16 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
       // its watcher's last work, in its thread, once the step's processes are gone: what a step that was ended wrote too much of is removed;
       // the step's own folder goes, what the step shut in it opened first; and its outputs are looked through for what is no plain file and
       // no folder (room.mjs: ended, notPlain). A folder that cannot go stays, said here and in the result
-      after = await eye.close(ran ? outputs.map(({ pattern, path }) => ({ pattern, path })) : null, own);
-      try { rmSync(asking, { force: true }); rmSync(blank, { force: true }); if (covers) rmdirSync(covers.nothing); if (!after.own) drop(own); } catch (error) { after.own ??= error.code ?? error.name; }
+      // a step that never got its watcher (its folder could not be made, or a caller's enter threw) has its folder removed here
+      after = eye ? await eye.close(ran ? outputs.map(({ pattern, path }) => ({ pattern, path })) : null, own) : { stays: null, own: null, left: null };
+      try { for (const file of [asking, blank]) if (file) rmSync(file, { force: true }); if (covers) rmSync(covers.nothing, { recursive: true, force: true }); if (own && !after.own) drop(own); } catch (error) { after.own ??= error.code ?? error.name; }
       if (after.own) console.error(`a step's own folder ${own} stays: ${after.own}`);
     }
     // what could not be removed is said in the result, and so is what the step left that is no plain file: named, never refused, since a
     // link may be an honest one
     const noted = [done.noted, after.stays, after.own && `its own folder ${own} stays: ${after.own}`].filter(Boolean).join("; ");
     return { ...done, ...(noted ? { noted } : {}), ...(after.left ? { notPlain: after.left } : {}) };
-  });
-});
+  };
+  return alone({ outputs: outputs.filter((one) => one.folder).map((one) => one.path), paths: [...written, ...(read ?? [])] }, timeoutMs, async (crossed) => { const steps = entered(); try { return await one(crossed, steps); } finally { left(); } });
+  };
+};

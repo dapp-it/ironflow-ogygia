@@ -115,9 +115,13 @@ What else it does not close, so that whoever declares a step knows it:
   to them that is not the system's own. A step waits while another step of the same process may still change a folder one
   of its paths lies in. A step of another process is not seen: do not run two at once where one reads or writes below
   what the other writes.
-- **The program that runs the box, killed.** When it is killed outright (`SIGKILL`), a step ends with it, measured or not, behind
-  gVisor too. Its control group and its folder stay behind, with nothing running in them: `cleared` in `box/limits.mjs` removes the
-  groups.
+- **The program that runs the box, ended or killed.** When Ctrl-C, `SIGTERM` or a closed terminal ends it, the box first ends
+  its steps and removes their control groups and its folders, and then ends the program by that same signal. A program that
+  listens for one of these signals itself keeps it: the box does nothing then, and cleans up when that program ends. When the
+  program is killed outright (`SIGKILL`), a step ends with it, measured or not, behind gVisor too, and nothing is cleaned up: its
+  control group and its folder stay behind, with nothing running in them. The next program that uses the box removes such groups
+  when they are empty and ends nothing; `cleared` in `box/limits.mjs` also ends what such a group still holds. The folders
+  (`box-steps-…` in the temp folder) are removed by nobody: do that yourself while no box runs.
 - **Your own shell.** The box starts its own programs (`bwrap`, `prlimit`, `sh`, `python3`, `flock`) from the system's
   folders, `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, with an environment of its own, never with a step's; a step's
   environment is set inside the wall and stands on no command line. `OGYGIA_PROGRAMS` names other folders (absolute, a
