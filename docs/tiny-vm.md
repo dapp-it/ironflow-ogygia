@@ -1,5 +1,23 @@
 # A tiny VM on Debian, started without root: a guide to try it yourself
 
+**Deutsch:** [de/tiny-vm.md](de/tiny-vm.md)
+
+## In simple words
+
+**What this page is.** A plan for an experiment. A virtual machine (VM) is a whole computer made of software that runs inside
+your computer, with an operating system of its own. This page shows how to start a very small one by hand, without being the
+administrator while it runs.
+
+**When you need it.** Only when you want to try this yourself and tell us what happened. To use ogygia you do not need it:
+the box in `box/` works without any VM.
+
+**Why it is here.** A program in the box still talks to your computer's own kernel. In a VM it would talk to a kernel of its
+own, and a mistake in that kernel would not be a mistake in yours. That would be a stronger wall. Before anybody builds it into
+ogygia, somebody has to show that it can be started without root. This guide is the way to find out, and it has not been
+run from start to end.
+
+Words such as kernel, namespace and root are explained in [words.md](words.md).
+
 **This guide has not been run from start to end.** We ran the disk build (part D), the namespaces around the start (part E)
 and walls 2, 3 and 4 of part F by hand, without a VM in them. A VM with this release and this kernel ran once, on 2026-12-21,
 with another root disk, but that start used Firecracker's `jailer`, which needs root. The start without root, part E, is the

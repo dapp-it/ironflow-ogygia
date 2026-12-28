@@ -1,9 +1,10 @@
-// node --test box/example.test.mjs - the example of the README: its text there is box/example.mjs, and its commands do what the README says
+// node --test box/example.test.mjs - the example of the README: its text there is box/example.mjs, and its commands do what the README says;
+// and the German pages in docs/de/: each is held to its English page
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { HOME } from "./box.mjs";
 import { scratch } from "./scratch.mjs";
@@ -25,6 +26,39 @@ test("the README shows box/example.mjs word for word, and the commands the next 
   if (!existsSync(readme) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there is no README to hold");
   const text = readFileSync(readme, "utf8");
   assert.ok(text.includes(`\`\`\`js\n${example}\`\`\`\n`), "the README's js block is box/example.mjs"); assert.ok(text.includes(`\`\`\`bash\n${COMMANDS}\`\`\`\n`), "its bash block is COMMANDS");
+});
+
+/** The texts and their German pages. A German page says what its English page says, part for part. */
+const PAGES = [["README.md", "docs/de/README.md"], ["INSTALL.md", "docs/de/INSTALL.md"], ["CHANGELOG.md", "docs/de/CHANGELOG.md"], ["SECURITY.md", "docs/de/SECURITY.md"],
+  ["docs/walls.md", "docs/de/walls.md"], ["docs/tiny-vm.md", "docs/de/tiny-vm.md"], ["docs/words.md", "docs/de/words.md"]];
+/** What a page is made of, whatever its language: its code blocks word for word, how many headings of each level, list points and table rows
+ *  it has, and where its links to other files lead. */
+function shape(text) {
+  const blocks = [], counts = { h1: 0, h2: 0, h3: 0, points: 0, rows: 0 }, links = []; let block = null;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("```")) { if (block === null) block = [line]; else { blocks.push([...block, line].join("\n")); block = null; } continue; }
+    if (block) { block.push(line); continue; }
+    const heading = /^(#{1,3}) /.exec(line); if (heading) counts[`h${heading[1].length}`]++;
+    if (/^\s*- /.test(line)) counts.points++;
+    if (line.trimStart().startsWith("|")) counts.rows++;
+    for (const [, target] of line.matchAll(/\]\(([^)\s]+)\)/g)) if (!/^[a-z]+:/.test(target) && !target.startsWith("#")) links.push(target.split("#")[0]);
+  }
+  return { blocks, counts, links, open: block !== null };
+}
+
+test("every text has a German page in docs/de/ with the same code, headings, list points and table rows, and each page's links lead to files that are there", (t) => {
+  if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no texts to hold");
+  for (const [english, german] of PAGES) {
+    assert.ok(existsSync(join(HOME, german)), `${english} has its German page ${german}`);
+    const [en, de] = [english, german].map((file) => shape(readFileSync(join(HOME, file), "utf8")));
+    assert.equal(en.open || de.open, false, `${english} and ${german}: every code block is closed`);
+    assert.deepEqual(de.counts, en.counts, `${german} has the headings, list points and table rows of ${english}`);
+    assert.equal(de.blocks.length, en.blocks.length, `${german} has as many code blocks as ${english}`);
+    en.blocks.forEach((block, at) => assert.equal(de.blocks[at], block, `${german}: its code block ${at + 1} is the one of ${english}, word for word`));
+    for (const [file, page] of [[english, en], [german, de]]) for (const target of page.links) assert.ok(existsSync(join(HOME, dirname(file), target)), `${file} links to ${target}, which is not there`);
+    assert.ok(en.links.some((target) => join(dirname(english), target) === german), `${english} names its German page`);
+    assert.ok(de.links.some((target) => join(dirname(german), target) === english), `${german} names its English page`);
+  }
 });
 
 test("the README's commands: the program reads in/, writes out/, and does not see a file of the computer it was not given", { skip: BOX }, () => {

@@ -1,5 +1,24 @@
 # Install and test the box
 
+**Deutsch:** [docs/de/INSTALL.md](docs/de/INSTALL.md)
+
+## In simple words
+
+**What this page is.** It takes you step by step from a Linux computer to a box that runs there and is tested there.
+
+**When you need it.** Once for each computer, before you run the first program in the box. And again whenever you want to
+know whether the box still holds, for example after a large update of your system.
+
+**Why it has these steps.**
+
+- The box is built from parts of your own Linux. So the first step looks whether they are there, and a program called the
+  doctor says which one is missing, by name. That is better than a box that fails later without a reason.
+- Computers differ. So you run the tests yourself: they show whether the walls hold on your computer, not only on ours.
+- A mistake made as the computer's administrator (root) can damage the whole computer. So nearly everything here runs as an
+  ordinary user, and the few lines for the administrator are marked.
+
+Words such as control group and kernel are explained in [docs/words.md](docs/words.md).
+
 Two guides: on a PC, and on a Raspberry Pi 2. The box is what `box/` holds; the tiny VM is not built
 ([docs/tiny-vm.md](docs/tiny-vm.md) is a guide to try one by hand).
 
@@ -14,6 +33,8 @@ administrator; those lines are marked "as root". Run everything else as an ordin
 ## On a PC (x86_64)
 
 ### What you need
+
+These six lines only look; they change nothing. Each prints what your computer has, and the comment says what the box needs.
 
 ```bash
 uname -m                                      # x86_64
@@ -38,6 +59,8 @@ on, that restriction is off.
 
 ### The code, the doctor, the example
 
+Now you fetch the code and ask the doctor. The doctor comes first because it finds a missing part in a second, with its name.
+
 ```bash
 git clone https://github.com/dapp-it/ironflow-ogygia.git && cd ironflow-ogygia
 node box/doctor.mjs; echo "exit=$?"
@@ -58,6 +81,9 @@ Then try the example of the [README](README.md#run-a-program-in-the-box), in the
 
 ### The tests
 
+The tests try the walls one by one: each does something a program in the box must not be able to do, and checks that it
+fails. They show it for your computer.
+
 They took about ten seconds here and up to 350 MB of memory, as far as we saw; the ones of gVisor, where you declare it, about 15
 seconds more.
 
@@ -70,6 +96,9 @@ that is not declared).
 `docs/walls.md`, section 3, says which test shows what.
 
 ### gVisor, the stronger wall
+
+This part is a choice. Do it when the closed box alone is not enough for you: with gVisor the program no longer talks to your
+kernel directly. It costs time and memory, and you must fetch and trust another project's program.
 
 Without this part the box has the wall `closed`, and a step that asks for `gvisor` does not run. gVisor is made by other people,
 under the Apache License 2.0. Nothing here downloads it for you: fetching it, and trusting its makers, is your own act.
@@ -106,11 +135,16 @@ A step behind gVisor needs more room than a closed one: its memory limit holds g
 
 ### Take it away again
 
+The box installs nothing itself, so taking it away is deleting up to three folders.
+
 Delete the folder of gVisor if you fetched it, the folder of the repository, and `~/.local/state/ogygia/`, where the box notes how
 much disk its running steps claim.
 As root, `apt remove bubblewrap` if nothing else uses it.
 
 ## On a Raspberry Pi 2: a draft nobody has tried
+
+A Raspberry Pi is a small, cheap computer with another kind of processor (ARM). This part is for whoever wants to be the first
+to try the box on one. It is a plan, not a proven way: read every line before you type it.
 
 These six parts were written from documents and from the x86_64 run. The first run on a Pi will be the first on any ARM computer.
 

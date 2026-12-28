@@ -1,8 +1,61 @@
 # ironflow-ogygia
 
+**Deutsch:** [docs/de/README.md](docs/de/README.md)
+
 This runs a program you do not trust, on Linux, without giving it the rest of your computer: a tool from the internet, a
 package, code a model wrote. The program gets the files you name, one folder to write to, no network, and limits on memory,
 processors, processes, disk and printed words.
+
+## In simple words
+
+### What is it?
+
+ogygia is a closed box for programs. You put a program into the box and say three things:
+
+- which files it may read,
+- which one folder it may write to,
+- how much of the computer it may use: memory, processors, disk and time.
+
+The program runs inside the box. When it ends, you take its results out of that folder. It has no internet, it does not see
+your other files, and it is ended when it takes more than you allowed.
+
+Think of a guest who works in one room of your house. He gets the papers you lay on the table and one notebook to write in.
+The door to the other rooms is locked, the room has no telephone, and when the agreed time is over he has to leave. ogygia is
+that room, for a program.
+
+### When do you need it?
+
+When you want to run a program that you did not write and cannot check line by line:
+
+- a tool you found on the internet,
+- a package that somebody published,
+- code that an AI model wrote for you,
+- a program that a stranger sent you.
+
+Most such programs are harmless. Some have mistakes, and a few are made to do harm. You cannot tell which by the name.
+
+You do not need ogygia for a program you trust. It is also the wrong tool for a program that needs the internet or a window
+on the screen: the box has neither.
+
+### Why is it built this way?
+
+- **A program does what its code says, not what its name promises.** Started the usual way, it may do everything you may do:
+  read your photos, your passwords and your keys, and send them away. So the box gives it only the files you named, and no
+  network.
+- **A program can use up a computer.** It can fill the memory or the disk until nothing else works. So the box sets limits and
+  ends a program that goes over them.
+- **A guess can be wrong.** Where the box cannot be sure that it holds, it does not start the program, and it says why. A
+  program that did not run has done no harm.
+- **You should not have to believe us.** What the box is meant to hold is listed beside the test that shows it, and you can run
+  those tests on your own computer. The texts also say what no test shows.
+- **No box is perfect.** The section [What it does not protect against](#what-it-does-not-protect-against) lists where this
+  one ends, so that you can decide whether it is enough for what you want to do.
+
+Words such as kernel, system call and control group are explained in [docs/words.md](docs/words.md).
+
+## The two walls
+
+A wall is what stands between the program and your computer.
 
 Two walls are built. `closed` is a box made with bubblewrap, control groups and a system call filter of its own. `gvisor` is
 the same box with [gVisor](https://gvisor.dev) running inside it, so the program talks to gVisor's kernel instead of yours. gVisor
@@ -15,6 +68,9 @@ A green test run on GitHub does not always mean that a wall was tested: where Gi
 that need it are left out. The run's summary says which it was. Your own computer is the place to test it (below).
 
 ## What it does not protect against
+
+Why this list is here: a box that claimed to stop everything would not be telling the truth. Each point names one thing this
+box does not stop, and what follows from it for you.
 
 - **A hole in the Linux kernel.** Behind `closed` the program runs on your kernel; the filter refuses calls it does not need, and
   the rest stay open. Behind `gvisor` it would take a hole in gVisor and then one in your kernel. A tiny virtual machine is not
@@ -41,6 +97,9 @@ that need it are left out. The run's summary says which it was. Your own compute
 [docs/walls.md](docs/walls.md), section 1, says more about each.
 
 ## Run a program in the box
+
+What follows is the smallest complete example: one program, one folder to read, one folder to write. It is a real file of this
+repository, and a test runs it, so this page cannot show something the code does not do.
 
 This is `box/example.mjs`, whole:
 
@@ -99,11 +158,13 @@ not the one you declared, that step does not run and says why; no lighter wall t
 
 ## What the box does
 
-- **It closes.** No network but an empty loopback of its own; its own view of processes, IPC, host name and control groups;
+The box does four things, and each has its reason.
+
+- **It closes.** Why: what a program cannot reach, it cannot read, change or send away. No network but an empty loopback of its own; its own view of processes, IPC, host name and control groups;
   no capability, no new user namespace; a read-only root that holds only the runtime and the declared reads; writable only the
   declared outputs and a temp folder of its own, removed afterwards. Of `/proc` it has its own processes and a short list that
   programs need; every other entry is covered and gives nothing. When the step ends, its programs are gone.
-- **It limits.** A control group for memory, processors and processes; the size of each file, held by the kernel; the words it
+- **It limits.** Why: so that one program cannot use up the computer for everybody else. A control group for memory, processors and processes; the size of each file, held by the kernel; the words it
   prints; and the sum of what it writes. That sum is taken from outside, by a watcher in a thread of the step's own: it reads the
   free disk every 25 ms and adds up the step's files four times a second, and at once when the free disk fell. A step that is
   over its disk is ended. So the disk limit is not a hard bound: a step holds its `diskMb` plus what the computer takes until one
@@ -113,11 +174,12 @@ not the one you declared, that step does not run and says why; no lighter wall t
   never shortened, whatever name it has now: the box knows it by the file itself, not by its path. A new file at an old name is
   the step's own and counts in full. What the step added to a file that was there before stays, and the result says how much;
   it also says what could not be removed.
-- **It filters system calls.** Calls to steer another program, change the view of the files, reach the kernel's keys, modules
+- **It filters system calls.** Why: a program gets everything from the kernel by asking for it, and a question that is refused
+  cannot be misused. Calls to steer another program, change the view of the files, reach the kernel's keys, modules
   and clock, and large doors such as `bpf` and `io_uring` are refused with "not permitted", and the step goes on. Disk cannot be
   taken without being written: `fallocate` answers "not supported", as on a file system that cannot do it. A call newer than
   the newest one reviewed (`REVIEWED` in `box/calls.mjs`) answers "not known".
-- **It refuses rather than guesses.** Without limits, with a path that leads elsewhere, with a read that lies in one of its own
+- **It refuses rather than guesses.** Why: a program that did not run has done no harm. Without limits, with a path that leads elsewhere, with a read that lies in one of its own
   outputs, or on a computer that lacks a part, the step does not run, and the box says why.
 
 **With gVisor inside it** the box does the same, and the program's calls go to gVisor's kernel. gVisor gets a little more of your
@@ -132,6 +194,9 @@ itself and from little else.
 hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from start to end.
 
 ## Test it yourself
+
+Why you should test it yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
+your computer offers the box. Then the tests try the box on it.
 
 You need Linux with cgroup v2, Node.js 18.15.0 or newer (the tests ran on 24 only), bubblewrap 0.8.0 or newer, `prlimit` and
 `flock` (util-linux) and `python3`. The box knows x86_64 (tested), arm64 and 32-bit arm (never run there). It uses no
@@ -156,6 +221,9 @@ and `/sbin`. Where your system keeps them elsewhere, name the folders in `OGYGIA
 no step may be able to write there.
 
 ## What GitHub runs
+
+GitHub is the website that keeps this code. It can run the tests each time the code changes, so that a mistake is seen before
+it reaches you.
 
 On every pull request to `main` and every push to `main` only the tests run (`ci.yml`). The tests begin with `box/doctor.mjs`:
 where it finds that the box cannot close a step, only the tests that need no box run. A run with fewer passed tests than the

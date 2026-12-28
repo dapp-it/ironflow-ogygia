@@ -1,5 +1,16 @@
 # Security policy
 
+**Deutsch:** [docs/de/SECURITY.md](docs/de/SECURITY.md)
+
+## In simple words
+
+**What this page is.** It says what to do when you find a way to get out of the box, or another mistake that makes it weaker.
+
+**When you need it.** As soon as you think you have found one, and before you tell anybody else.
+
+**Why not just tell everybody.** A hole that everybody knows and nobody has closed yet can be used against every person who
+runs the box. So please tell us in private first. When the hole is closed, the report can be published.
+
 ## Reporting a vulnerability
 
 Please do not report a security problem in a public issue, discussion or pull request: those are visible to everyone

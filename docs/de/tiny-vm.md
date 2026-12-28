@@ -1,0 +1,341 @@
+# Eine kleine VM auf Debian, ohne root gestartet: eine Anleitung zum Selbst-Ausprobieren
+
+**English:** [../tiny-vm.md](../tiny-vm.md)
+
+## In einfachen Worten
+
+**Was diese Seite ist.** Ein Plan für einen Versuch. Eine virtuelle Maschine (VM) ist ein ganzer Computer aus Software, der
+in deinem Computer läuft, mit einem eigenen Betriebssystem. Diese Seite zeigt, wie du eine sehr kleine von Hand startest, ohne
+dass du der Administrator (root) bist, während sie läuft.
+
+**Wann du sie brauchst.** Nur wenn du das selbst ausprobieren und uns sagen willst, was passiert ist. Um ogygia zu benutzen,
+brauchst du sie nicht: Die Box in `box/` arbeitet ohne jede VM.
+
+**Warum es sie gibt.** Ein Programm in der Box spricht immer noch mit dem eigenen Kernel deines Computers. In einer VM würde
+es mit einem eigenen Kernel sprechen, und ein Fehler in diesem Kernel wäre kein Fehler in deinem. Das wäre eine stärkere Wand.
+Bevor jemand das in ogygia einbaut, muss jemand zeigen, dass sich die VM ohne root starten lässt. Diese Anleitung ist der Weg,
+das herauszufinden, und sie wurde nicht von Anfang bis Ende ausgeführt.
+
+Wörter wie Kernel, Namensraum und root sind in [words.md](words.md) erklärt.
+
+**Diese Anleitung wurde nicht von Anfang bis Ende ausgeführt.** Wir haben den Bau der Platte (Teil D), die Namensräume um den
+Start herum (Teil E) und die Wände 2, 3 und 4 von Teil F von Hand ausgeführt, ohne eine VM darin. Eine VM mit dieser
+Veröffentlichung (Release) und diesem Kernel lief einmal, am 2026-12-21, mit einer anderen Root-Platte (der Platte mit dem
+System der VM), aber dieser Start benutzte den `jailer` von Firecracker, und der braucht root. Der Start ohne root, Teil E,
+ist der Sinn dieser Anleitung, und er ist nicht bewiesen. Kein Code dieses Repositorys benutzt die VM: Was heute läuft, ist
+die Box in `box/`.
+
+Zum Testen auf einem eigenen Computer, auf dem Debian 12 oder 13 (x86_64) installiert ist. Es ist Firecracker ohne seinen
+jailer: Sobald Teil A erledigt ist, benutzt hier kein Befehl root oder sudo, außer für Wand 5 von Teil F und für das
+Aufräumen, die das eine Recht wieder wegnehmen. Dieses Recht ist ein ACL-Eintrag für einen Benutzer auf einem Pfad. Auf
+welchen Computern die kleine VM überhaupt laufen könnte: [unten](#auf-welchen-computern-sie-laufen-könnte). Was jede Wand
+hält und warum Firecracker: `docs/walls.md`. Auf einem Raspberry Pi 2 teste stattdessen die Box: `INSTALL.md`.
+
+**Zwei Benutzer:**
+
+| Benutzer | Sein eines Recht | Was er ausführt |
+|---|---|---|
+| `sandboxvm` | Lesen und Schreiben auf `/dev/kvm`, durch einen ACL-Eintrag | die microVM von Firecracker (Teile C, D, E) |
+| `sandboxworker` | keines | einen Befehl in eigenen Namensräumen und Grenzen, ohne VM (Teil W) |
+
+Keiner der beiden Benutzer ist in sudo, in der Gruppe `kvm` oder in einer Gruppe des anderen; keiner kann den Home-Ordner des
+anderen lesen. Dein eigener Benutzer hat keines der beiden Rechte: Er wechselt nur mit `su - sandboxvm` oder
+`su - sandboxworker` in sie hinein (jeder mit seinem eigenen Passwort).
+
+**Was du bekommst, wenn es klappt:** eine microVM von Firecracker mit eigenem Kernel, ohne Netzwerkgerät und mit einer
+Root-Platte, die nur gelesen werden kann, gestartet von `sandboxvm` in eigenen Namensräumen für Benutzer, Mounts, Netzwerk und
+Prozesse, mit einer Grenze für Dateien, Core-Dumps, CPU-Sekunden und die Zeit auf der Uhr; und ein Befehl in denselben
+Namensräumen ohne VM, ausgeführt von `sandboxworker`. Beide geben je eine Zeile aus und halten dann an. Was die kleine VM noch
+nicht tut, steht am Ende.
+
+**Der eine Schritt als root** ist Teil A: die Vorbereitung des Computers, einmal gemacht vom Administrator (root) des
+Computers. Alles ab Teil B läuft als `sandboxvm` oder `sandboxworker`. Wo ein späterer Teil wieder root braucht, steht es
+dort.
+
+Jeder Teil ab C setzt zuerst seine eigenen Pfade. So klappt er auch in einer neuen Shell (nach `su -` oder nach einem Schritt
+als root in F).
+
+## Auf welchen Computern sie laufen könnte
+
+| Computer | Die kleine VM | Warum |
+|---|---|---|
+| x86_64-Linux, dessen Benutzer `/dev/kvm` lesen und schreiben darf | erwartet, ohne root nicht bewiesen | diese Anleitung lädt die x86_64-Fassung von Firecracker herunter und prüft sie |
+| aarch64-Linux mit KVM für den Benutzer | nicht ausprobiert | die API-Beschreibung von Firecracker v1.19.0 nennt x86_64 und aarch64; wir haben seine aarch64-Fassung weder heruntergeladen noch ausgeführt |
+| Raspberry Pi 2 v1.1 (BCM2836, 32-Bit Cortex-A7) | nein | ein 32-Bit-Prozessor; Firecracker nennt kein 32-Bit-arm |
+| Raspberry Pi 2 v1.2 (BCM2837, Cortex-A53) mit einem 64-Bit-System | nicht ausprobiert | ob sein Kernel `/dev/kvm` anbietet, wurde nicht geprüft; `node box/doctor.mjs` sagt es auf dem Pi |
+| jeder Computer ohne `/dev/kvm` für den Benutzer oder mit einem anderen Prozessor | nein | Firecracker lässt einen Gast nur über KVM laufen |
+
+## A. Den Computer vorbereiten (einmal, als root: `su -`)
+
+```bash
+apt-get install -y acl e2fsprogs curl python3 busybox-static iproute2 util-linux procps
+useradd --create-home --shell /bin/bash --user-group sandboxvm
+useradd --create-home --shell /bin/bash --user-group sandboxworker
+chmod 0700 /home/sandboxvm /home/sandboxworker   # neither reads the other's files
+passwd sandboxvm; passwd sandboxworker           # so your own user can `su -` into each
+setfacl -m u:sandboxvm:rw /dev/kvm               # one entry, one user, one path: not the kvm group, not sandboxworker
+getfacl -p /dev/kvm                              # shows user:sandboxvm:rw- and no line for sandboxworker
+```
+
+Nach einem Neustart ist der Eintrag weg (udev legt `/dev/kvm` neu an). Um ihn zu behalten, als root:
+
+```bash
+echo 'KERNEL=="kvm", RUN+="/usr/bin/setfacl -m u:sandboxvm:rw /dev/kvm"' > /etc/udev/rules.d/70-sandboxvm-kvm.rules
+udevadm control --reload && udevadm trigger --name-match=kvm
+```
+
+Dann mit `exit` zurück zu deinem eigenen Benutzer.
+
+## B. Den Computer prüfen (jeder Benutzer)
+
+Als `sandboxvm` (`su - sandboxvm`):
+
+```bash
+uname -m                                         # x86_64 (the downloads below are for it)
+grep -c -wE 'vmx|svm' /proc/cpuinfo              # > 0; inside a VM, nested virtualisation must be on
+ls -l /dev/kvm; getfacl -p /dev/kvm              # user:sandboxvm:rw- through the ACL
+test -r /dev/kvm -a -w /dev/kvm && echo kvm-ok   # kvm-ok
+unshare --user --map-root-user true && echo userns-ok   # userns-ok: Debian allows user namespaces by default
+ldd /bin/busybox 2>&1 | grep -q 'not a dynamic' && echo busybox-static-ok
+command -v mkfs.ext4 curl sha256sum python3 tar >/dev/null && echo tools-ok   # tools-ok: part A installed them
+```
+
+Als `sandboxworker` (`exit`, dann `su - sandboxworker`):
+
+```bash
+test -r /dev/kvm -o -w /dev/kvm && echo KVM-OPEN || echo kvm-closed                  # kvm-closed: the worker has no door to KVM
+ls /home/sandboxvm >/dev/null 2>&1 && echo SEES-VM-FILES || echo vm-files-closed     # vm-files-closed
+unshare --user --map-root-user true && echo userns-ok                                # userns-ok
+```
+
+Jede Zeile muss ausgeben, was ihr Kommentar sagt. Wenn eine das nicht tut, höre dort auf.
+
+## C. Firecracker und den Kernel holen (als `sandboxvm`; dein Download, dein Ja)
+
+Das sind genau die Dateien, die wir am 2026-12-21 benutzt haben; ihre Größen und Prüfsummen stehen in der Tabelle. Die
+Veröffentlichung (Release) kommt von der GitHub-Seite von Firecracker; der Kernel aus dem eigenen CI-Speicher (Bucket) von
+Firecracker, so wie ihn dessen Einstiegsanleitung für v1.19.0 holt („Getting a rootfs and Guest Kernel Image“). Lies zuerst,
+was die Hersteller veröffentlichen, dann lade in einen neuen, leeren Ordner herunter.
+
+```bash
+# what the makers publish: each file's name, size and sha256 (the bucket gives sizes, no sha256)
+curl -fsSL https://api.github.com/repos/firecracker-microvm/firecracker/releases/tags/v1.19.0 \
+  | python3 -c "import sys,json; [print(a['name'], a['size'], a.get('digest','')) for a in json.load(sys.stdin)['assets'] if 'x86_64' in a['name']]"
+curl -fsSL "https://s3.amazonaws.com/spec.ccfc.min?list-type=2&prefix=firecracker-ci/20261216-389b9d58e0cc-0/x86_64/vmlinux-"   # each <Key> and <Size>
+```
+
+```bash
+T="$HOME/tinyvm"; mkdir -p "$T/dl" "$T/bin" "$T/work"; cd "$T/dl"
+R=https://github.com/firecracker-microvm/firecracker/releases/download/v1.19.0
+K=https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/20261216-389b9d58e0cc-0/x86_64
+curl -fsSL -o firecracker-v1.19.0-x86_64.tgz            "$R/firecracker-v1.19.0-x86_64.tgz"
+curl -fsSL -o firecracker-v1.19.0-x86_64.tgz.sha256.txt "$R/firecracker-v1.19.0-x86_64.tgz.sha256.txt"
+curl -fsSL -o vmlinux-6.18.65                           "$K/vmlinux-6.18.65"
+curl -fsSL -o vmlinux-6.18.65.config                    "$K/vmlinux-6.18.65.config"
+cat firecracker-v1.19.0-x86_64.tgz.sha256.txt        # the release's own published digest: the table's first line
+sha256sum firecracker-v1.19.0-x86_64.tgz vmlinux-6.18.65 vmlinux-6.18.65.config
+stat -c '%s %n' firecracker-v1.19.0-x86_64.tgz vmlinux-6.18.65 vmlinux-6.18.65.config
+```
+
+| Datei | Bytes | sha256 |
+|---|---|---|
+| firecracker-v1.19.0-x86_64.tgz | 7.848.623 | `400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a` (so wie GitHub sie veröffentlicht) |
+| vmlinux-6.18.65 | 27.947.464 | `7f8ba4d0787cdd4167530c686a041943b999afc1157eaf558240541a679f1030` (unsere; die Größe ist die des Buckets) |
+| vmlinux-6.18.65.config | 103.000 | `014085af24ebb9b284e54acc76ce1750c46b72c3987b67765487bb9c940acc07` (unsere) |
+
+Eine Größe oder Prüfsumme, die von der Tabelle abweicht, oder eine veröffentlichte, die von der Tabelle abweicht: Lösche
+`$T/dl` und höre auf; nichts davon wird ausgeführt. Eine Prüfsumme sagt nur, dass es die Bytes sind, die wir hatten: Für
+Firecracker veröffentlicht das Release seine eigene Datei mit der Prüfsumme (oben); für den Kernel gibt es keine, also ist
+seine Prüfsumme nur unsere vom 2026-12-21. (Der Ordner des Kernels ist der CI-Bucket von Firecracker; wenn er weg ist, eröffne
+bitte ein Issue (eine Meldung auf GitHub): Ein neuerer Kernel ist eine neue Wahl mit neuen Prüfsummen.) Führe dann eine Liste
+von dem, was angekommen ist, mit den Prüfsummen, außerhalb jedes Repositorys: Sie sagt, welche Bytes du ausgeführt hast.
+
+```bash
+sha256sum "$T/dl"/* > "$T/landed.sha256"; ls -l "$T/dl"
+```
+
+```bash
+tar -tzf firecracker-v1.19.0-x86_64.tgz                                     # look before you unpack: release-v1.19.0-x86_64/... only
+tar -xzf firecracker-v1.19.0-x86_64.tgz
+(cd release-v1.19.0-x86_64 && sha256sum -c SHA256SUMS)                       # 17 files, every one OK
+rm -f release-v1.19.0-x86_64/*.debug                                         # debug symbols, about 13 MB: not needed
+cp release-v1.19.0-x86_64/firecracker-v1.19.0-x86_64 "$T/bin/firecracker"
+"$T/bin/firecracker" --version                                               # Firecracker v1.19.0
+grep -E '^CONFIG_(VIRTIO_BLK|EXT4_FS|DEVTMPFS_MOUNT|SERIAL_8250_CONSOLE|VIRTIO_VSOCKETS)=' vmlinux-6.18.65.config   # five lines, all =y
+```
+
+`CONFIG_VIRTIO_VSOCKETS` ist für die eine Tür, die eine VM bekommen wird (vsock, am Ende): Nichts hier benutzt sie bisher.
+
+Der jailer im selben Ordner wird nicht benutzt: Er braucht root, und er ist nur eine Möglichkeit, die du selbst mitbringst.
+
+## D. Die Root-Platte bauen (als `sandboxvm`, kein Abbild, kein root)
+
+Auf der Platte liegen ein statisches busybox und ein init mit drei Zeilen. `mkfs.ext4 -d` schreibt einen Ordner ohne root in
+eine Abbilddatei (Image).
+
+```bash
+T="$HOME/tinyvm"; W="$T/work"; R="$W/rootfs"
+rm -rf -- "$R"; mkdir -p "$R/bin" "$R/sbin" "$R/proc" "$R/dev"
+cp /bin/busybox "$R/bin/busybox"
+for a in sh mount cut echo reboot sleep touch; do ln -s busybox "$R/bin/$a"; done
+cat > "$R/sbin/tinyinit" <<'EOF'
+#!/bin/sh
+mount -t proc proc /proc
+echo "TINYVM-READY uptime=$(cut -d' ' -f1 /proc/uptime)"
+reboot -f
+EOF
+chmod 0755 "$R/sbin/tinyinit"
+rm -f "$W/rootfs.ext4"; truncate -s 16M "$W/rootfs.ext4"
+mkfs.ext4 -q -E root_owner=0:0 -d "$R" -F "$W/rootfs.ext4"
+/usr/sbin/debugfs -R 'ls -l /bin' "$W/rootfs.ext4" 2>/dev/null   # busybox and its seven links (your own file: no sudo)
+
+cat > "$W/vm.json" <<EOF
+{"boot-source": {"kernel_image_path": "$T/dl/vmlinux-6.18.65",
+                 "boot_args": "console=ttyS0 reboot=k panic=1 pci=off init=/sbin/tinyinit"},
+ "drives": [{"drive_id": "rootfs", "path_on_host": "$W/rootfs.ext4", "is_root_device": true, "is_read_only": true}],
+ "machine-config": {"vcpu_count": 1, "mem_size_mib": 128}}
+EOF
+```
+
+Kein `network-interfaces`: Die VM hat kein Netzwerkgerät und damit keinen Weg irgendwohin. Die Platte kann nur gelesen werden.
+Das init endet mit Absicht mit `reboot -f`: Firecracker startet einen Gast nicht neu, es endet, wenn der Gast neu startet
+(gesehen am 2026-12-21: `exit_code=0`). Es gibt also keine Schleife aus Neustarts; eine Schleife würde `TINYVM-READY` zweimal
+zeigen. `root=` steht nicht in `boot_args`, weil Firecracker die Root-Platte selbst hinzufügt; Teil E zeigt es.
+
+## E. Die VM starten (als `sandboxvm`)
+
+```bash
+T="$HOME/tinyvm"; W="$T/work"; cd "$W"
+timeout --kill-after=5s 60s \
+  prlimit --nofile=256:256 --core=0:0 --cpu=60 -- \
+  unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
+  "$T/bin/firecracker" --no-api --config-file "$W/vm.json"
+echo "exit=$?"
+```
+
+**Was sie ausgeben soll:** die Zeilen des Kernels (darunter `Kernel command line:` mit `root=/dev/vda ro`, von Firecracker
+hinzugefügt), dann einmal `TINYVM-READY uptime=0.8` (oder ähnlich), dann `reboot: Restarting system`,
+`Firecracker exiting successfully. exit_code=0` und `exit=0`. Das dauert etwa eine Sekunde.
+
+**Wenn sie das nicht tut,** lies zuerst die letzten Zeilen:
+- `Permission denied` (Zugriff verweigert) bei `/dev/kvm`: Der ACL-Eintrag aus Teil A fehlt (`getfacl -p /dev/kvm`), oder du
+  bist nicht `sandboxvm` (`id -un`).
+- `unshare: ... Operation not permitted` (Vorgang nicht erlaubt): Benutzer-Namensräume sind auf diesem Computer aus;
+  `userns-ok` aus Teil B wurde nicht ausgegeben.
+- `Kernel panic ... VFS: Unable to mount root fs`: Die Platte ist nicht ext4; Teil D noch einmal.
+- kein `TINYVM-READY`: busybox ist nicht das statische (`busybox-static-ok` in Teil B), oder das init ist nicht ausführbar.
+- `exit=137` nach etwa 65 Sekunden: Der Gast hat nicht geendet, und `timeout` hat ihn beendet (Wand F8); `TINYVM-READY`
+  zweimal oder `Kernel command line:` ohne `root=/dev/vda ro`: Die Anleitung ist dort falsch; eröffne bitte ein Issue.
+
+## W. Einen Befehl in denselben Namensräumen ausführen, ohne VM (als `sandboxworker`)
+
+Das sind die Namensräume und Grenzen von Teil E um einen Befehl statt um eine VM. Sie brauchen gar kein Recht. Das ist
+**nicht** die geschlossene Box aus `box/`, und es ist viel schwächer: Der Befehl sieht immer noch jede Datei, die sein
+Benutzer lesen darf, und kein Systemaufruf wird abgelehnt.
+
+```bash
+timeout --kill-after=5s 60s \
+  prlimit --nofile=256:256 --core=0:0 --cpu=60 --nproc=64 -- \
+  unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
+  /bin/busybox sh -c 'echo "BOX-READY pids=$(ls -d /proc/[0-9]* | wc -l) uid_map=$(cat /proc/self/uid_map | tr -s " ")"'
+```
+
+**Wenn es klappt:** eine Zeile, `BOX-READY pids=3 uid_map= 0 <sandboxworker's uid> 1`: Die Box sieht nur ihre eigenen drei
+Prozesse (ihre Shell, die Unter-Shell der Shell und `ls`), und uid 0 innen ist außen `sandboxworker` und sonst nichts.
+
+**Wenn es nicht klappt:** `unshare: fork failed: Resource temporarily unavailable` heißt, dass `--nproc=64` erreicht wurde:
+Es zählt jeden Thread, den `sandboxworker` auf dem Computer laufen hat. Beende also seine anderen Sitzungen
+(`ps -u sandboxworker`).
+
+## F. Die Wände testen
+
+Jede Zeile ist eine Behauptung; jede soll halten. Wir haben nur 2, 3 und 4 ausprobiert. Die Wände 1, 6, 8, 9, 10 und 11
+ändern das init: Baue danach die Platte wie in Teil D.
+
+1. **Die VM läuft als `sandboxvm`, nicht als root und nicht als du.** Setze `sleep 5` auf eine eigene Zeile vor `reboot -f`
+   im init, baue die Platte neu (Teil D) und starte Teil E. In einem zweiten Terminal, als `sandboxvm`:
+   `ps -o user=,pid=,args= -C firecracker` gibt `sandboxvm` aus.
+2. **Root im Namensraum ist außen der Benutzer.** `unshare --user --map-root-user -- cat /proc/self/uid_map` gibt
+   `0 <that user's uid> 1` aus, als `sandboxvm` und als `sandboxworker`.
+3. **Kein Netzwerk.** `unshare --user --map-root-user --net -- ip -brief link` zeigt nur `lo`, und es ist DOWN (aus).
+4. **Eine eigene Prozessliste.** `unshare --user --map-root-user --mount --pid --fork --mount-proc -- ps -e` listet etwa zwei
+   Prozesse auf, nicht die des Computers.
+5. **Der ACL-Eintrag ist die einzige Tür zu KVM.** Als root: `setfacl -x u:sandboxvm /dev/kvm`; Teil E endet jetzt mit
+   `Permission denied` bei `/dev/kvm`. Wieder als root: `setfacl -m u:sandboxvm:rw /dev/kvm`; Teil E klappt wieder.
+6. **Auf die Platte kann nicht geschrieben werden.** Ersetze die `echo`-Zeile des init durch diese zwei und baue die Platte
+   neu (Teil D):
+   `echo "TOUCH: $(touch /written 2>&1)"` und `echo "REMOUNT: $(mount -o remount,rw / 2>&1 && echo REMOUNTED)"`.
+   Teil E gibt `TOUCH: touch: /written: Read-only file system` aus und eine `REMOUNT:`-Zeile mit einem Fehler, nie
+   `REMOUNTED`.
+   (Der Fehler wird ausgegeben, nicht geraten: Ein fehlendes `touch` würde `not found` sagen, und das ist keine Wand.)
+7. **Der Arbeiter (worker) kann die Tür und die Dateien der VM nicht erreichen.** Als `sandboxworker`:
+   `test -r /dev/kvm -o -w /dev/kvm && echo KVM-OPEN || echo KVM-CLOSED` gibt `KVM-CLOSED` aus, und `ls /home/sandboxvm`
+   endet mit `Permission denied`.
+8. **Ein Gast, der nicht endet, wird beendet.** Ersetze `reboot -f` im init durch `sleep 600` und baue die Platte neu. Teil E
+   endet nach etwa 65 Sekunden mit `exit=137`, und `pgrep -u sandboxvm -x firecracker` gibt danach nichts aus.
+9. **Firecracker filtert seine eigenen Systemaufrufe.** Während die VM von Wand 1 läuft, in einem zweiten Terminal als
+   `sandboxvm`: `grep Seccomp: /proc/$(pgrep -u sandboxvm -x firecracker | head -1)/task/*/status`. Jede Zeile soll auf `2`
+   enden (ein Filter ist an); eine `0` ist ein Fund: Eröffne bitte ein Issue, das die Zeile nennt.
+10. **Ein Gast, der Rechenzeit verbrennt, wird beendet, und der eigene Computer bleibt benutzbar.** Ersetze `reboot -f` im
+    init durch `while :; do :; done` und baue die Platte neu. Teil E endet innerhalb von etwa 65 Sekunden (die 60
+    CPU-Sekunden oder die Zeitgrenze von 60 s, je nachdem, was zuerst kommt), `pgrep -u sandboxvm -x firecracker` gibt danach
+    nichts aus, und ein zweites Terminal reagiert währenddessen weiter. Der Wert von `exit=` sagt, welche Grenze ihn beendet
+    hat.
+11. **Ein Gast, der abstürzt, beendet die VM, nicht den eigenen Computer.** Ersetze das ganze init nach seiner ersten Zeile
+    durch `exit 1` und baue die Platte neu. Teil E zeigt `Kernel panic - not syncing: Attempted to kill init!`, Firecracker
+    endet etwa eine Sekunde später (`panic=1`), `pgrep -u sandboxvm -x firecracker` gibt nichts aus, und der eigene Computer
+    läuft weiter.
+
+## G. Wahlweise: Grenzen durch die Kontrollgruppe (cgroup) (nur wenn dein systemd sie weitergibt)
+
+`su -` startet nicht das systemd eines Benutzers; dafür braucht es eine echte Anmeldung als dieser Benutzer (an der Konsole
+oder über ssh). Dann:
+
+```bash
+cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers   # lists memory and cpu?
+```
+
+Wenn ja, setze `systemd-run --user --scope -p MemoryMax=256M -p CPUQuota=100% --` vor das `prlimit` von Teil E oder W.
+Wenn nein, lass das hier aus: Die eigenen Werte `vcpu_count` und `mem_size_mib` der VM begrenzen den Gast, aber nichts hier
+begrenzt den eigenen Arbeitsspeicher des Firecracker-Prozesses auf dem eigenen Computer, und nichts hier bittet root um mehr.
+
+## H. Aufräumen
+
+Als `sandboxvm`:
+
+```bash
+rm -rf -- "$HOME/tinyvm/work"   # the disk and the configuration; part D makes them again
+rm -rf -- "$HOME/tinyvm"        # everything, downloads included (they need your download again)
+```
+
+Als root, wenn du den Computer wieder so haben willst, wie er war: `setfacl -x u:sandboxvm /dev/kvm`,
+`rm -f /etc/udev/rules.d/70-sandboxvm-kvm.rules` und `userdel -r sandboxvm; userdel -r sandboxworker`.
+
+## Regeln, die hier gelten
+
+- Miss auf einem ruhigen Computer: Neben einer Messung läuft nichts Schweres, sonst werden ihre Zeiten zu lang.
+- Eine VM wird von `sandboxvm` gestartet, nie von deinem eigenen Benutzer und nie von root.
+- Keine VM bekommt ein Netzwerkgerät. Eine Verbindung wird eine einzige angegebene Tür sein (vsock), und es gibt noch keine.
+- Ein neueres Firecracker oder ein neuerer Kernel ist ein neuer Download: dein Ja, Teil C noch einmal, mit neuen Größen und
+  Prüfsummen.
+
+## Was sie noch nicht tut
+
+Jeder dieser Punkte ist offen:
+
+| Lücke | Warum |
+|---|---|
+| Startzeit, Arbeitsspeicher je VM, CPU im Leerlauf und zehn VMs gleichzeitig sind nicht gemessen | sie brauchen einen ruhigen Computer und Mediane aus 7 Läufen, die abwechselnd gemessen werden; das „etwa eine Sekunde“ aus Teil E kommt von dem einen Lauf am 2026-12-21 |
+| Die eigenen Tests der Box sind nicht in der kleinen VM gelaufen | die kleine VM ist noch keine Wand der Box (`docs/walls.md`) |
+| Eine VM hat keine Tür: nichts hinein, nichts heraus | die eine Tür soll ein vsock-Gerät sein, dessen Seite auf dem eigenen Computer für ein angegebenes Ziel antwortet, und nichts sonst ist erreichbar |
+| Der Firecracker-Prozess sieht immer noch jede Datei des eigenen Computers, die `sandboxvm` lesen darf | ein Mount-Namensraum versteckt von selbst nichts; das chroot des jailer braucht root. Landlock braucht kein root (einmal auf einem anderen Computer ausprobiert: ein Ordner lesbar, der Rest verweigert, vererbt) |
+| Dem Kernel des Gastes wird beim ersten Gebrauch vertraut | sein Bucket veröffentlicht keine Signatur und keine Liste seiner Dateien (Manifest); er braucht eine bewiesene Herkunft oder einen Bau aus dem Quelltext, bevor das eine Wand werden kann |
+| Keine Obergrenze für den Arbeitsspeicher des Firecracker-Prozesses auf dem eigenen Computer ohne Teil G | `mem_size_mib` ist der Arbeitsspeicher des Gastes, nicht der des Prozesses auf dem eigenen Computer |
+| Jede VM läuft als der eine Benutzer `sandboxvm` | eine VM, die aus ihrem VMM ausgebrochen ist, könnte die Platte einer anderen VM öffnen; die eigene uid je VM, die der jailer vergibt, braucht root |
+
+## Was du zurückmelden sollst
+
+Eröffne bitte ein Issue in diesem Repository, ob es klappt oder nicht: den Teil und die Zeile, wo es aufgehört hat, mit den
+letzten zehn Zeilen der Ausgabe; oder, wenn alles aus F gehalten hat, „F 1-11 held“ (alle Wände von F haben gehalten), den
+Wert von `uptime=` aus drei Läufen von Teil E, seine Zeile `Kernel command line:`, den Wert von `exit=` von Wand 10 und die
+Zeile `BOX-READY` von Teil W.

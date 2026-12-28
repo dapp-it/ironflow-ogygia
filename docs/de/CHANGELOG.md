@@ -1,0 +1,105 @@
+# Liste der Änderungen
+
+**English:** [../../CHANGELOG.md](../../CHANGELOG.md)
+
+Was diese Seite ist: die Liste dessen, was sich von einer Version zur nächsten geändert hat, damit du sehen kannst, was dir
+eine neuere Version gibt und was sie dir nimmt, bevor du sie nimmst.
+
+Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Release) ist ein signierter Tag `v<version>` in
+diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
+dieses Repository öffentlich war, und haben hier keinen Tag.
+
+## 2.2.2 (2026-12-28)
+
+Reparaturen an der Box: die Grenze für den Speicherplatz, das Aufräumen, was ein Schritt hinterlässt und was er vom Computer
+liest.
+
+- Ein Schritt kann keinen Speicherplatz mehr nehmen, ohne ihn zu schreiben. `fallocate` und seine drei Zwillinge über
+  `ioctl` antworten "not supported" (nicht unterstützt), wie auf einem Dateisystem, das es nicht kann; ein gestanztes Loch,
+  das Speicherplatz zurückgibt, geht weiterhin durch. Bisher hielt ein Schritt mit einem Speicherplatz von 8 MB 2.079 MB
+  (das sind über zweitausend MB), bevor er beendet wurde. Ein Programm, das den Kernel direkt bittet, Speicherplatz zu
+  reservieren, und keinen anderen Weg kennt, scheitert jetzt.
+- Der Wächter eines Schritts läuft in einem eigenen Thread und beendet den Schritt selbst. Ein Blick auf einen Schritt hält
+  die Zeitgrenze eines anderen nicht mehr auf. Zwischen zwei Blicken liest er alle 25 ms den freien Speicherplatz und blickt
+  sofort hin, wenn dieser gefallen ist.
+- Die Grenze für den Speicherplatz ist keine feste Grenze: Ein Schritt hält sein `diskMb` plus das, was der Computer
+  aufnimmt, bis ein Blick fertig ist, und eine schnellere Platte nimmt mehr auf. README.md und docs/walls.md sagen das, auch
+  für den freien Speicherplatz, den die Box freihält, und was du tun kannst, wo du eine feste Grenze brauchst.
+- Das Aufräumen nach einem Schritt hält jeden Ordner über einen Deskriptor und folgt keinem Link. Ein Ordner, der gegen
+  einen Link getauscht wird, während er geleert wird, führt es nicht mehr aus diesem Ordner heraus.
+- Wenn ein Schritt beendet wird, weil der Speicherplatz des Computers knapp wurde, wird entfernt, was der Schritt
+  hinzugefügt hat, so wie dann, wenn der Schritt mehr als seinen eigenen Speicherplatz geschrieben hat. Ordner, die der
+  Schritt angelegt hat, werden auch entfernt, und ein Ordner, den der Schritt gegen Schreiben verschlossen hat, wird vorher
+  geöffnet. Was vor dem Schritt da war, bleibt.
+- Das Aufräumen erkennt eine Datei, die vor dem Schritt da war, an der Datei selbst, nicht an ihrem Pfad: an ihrem Gerät,
+  ihrer Nummer dort und der Zeit, zu der sie angelegt wurde. Eine solche Datei wird nie entfernt und nie gekürzt, welchen
+  Namen sie jetzt auch hat, und weitere Namen von ihr sind diese Datei. Eine neue Datei unter einem alten Namen gehört dem
+  Schritt und zählt ganz. Was ein Schritt einer Datei hinzugefügt hat, die vorher da war, bleibt, und das Ergebnis sagt
+  unter `noted`, etwa wie viele MB.
+- Ein Aufräumen endet nach 30 s, auch wenn etwas weiter in den Ordner schreibt. Das Ergebnis des Schritts sagt unter
+  `noted`, was nicht entfernt werden konnte.
+- Ein Lesepfad, der in einer Ausgabe desselben Schritts liegt oder diese Ausgabe ist, wird mit Namen abgelehnt. Bisher
+  konnte der Schritt ändern, was er nur lesen sollte. Die Ausgabe `/` ist das Wurzelverzeichnis des Computers und wird
+  abgelehnt; bisher wurde sie als der eigene Baum des Aufrufers genommen.
+- Das Ergebnis eines Schritts sagt, was der Schritt in seinen Ausgaben hinterlassen hat, das weder eine einfache Datei noch
+  ein Ordner ist (`notPlain`): Links, benannte Pipes, Sockets, Geräte. Es enthält, wie viele es sind, nennt bis zu 32, die
+  von diesem Schritt hinzugefügten zuerst, markiert die, die schon vorher da waren, mit `old` und sagt, wenn der Blick nicht
+  bis zum Ende kam. Der Schritt wird dafür nicht abgelehnt.
+- Neu: `box/result.mjs` liest ein Ergebnis eines Schritts durch keinen Link, nimmt nur eine einfache Datei, wartet nie und
+  liest höchstens 1 MB, wenn du keine andere Größe nennst. Das Beispiel im README liest sein Ergebnis auf diese Weise.
+- Das `/proc` eines geschlossenen Schritts ist abgedeckt, bis auf seine eigenen Prozesse und eine kurze Liste, die Programme
+  brauchen (`PROC_KEPT` in `box/box.mjs`): Die Befehlszeile des Kernels, seine Module, die Platten und jeder andere Eintrag
+  geben nichts her. Das Programm `vmstat` funktioniert in der Box nicht mehr. Die Einstellungen des Kernels unter
+  `/proc/sys` bleiben als Ganzes lesbar, nur lesbar, und `/proc/stat` verrät außerdem, wann der Computer gestartet ist und
+  wie viele Prozesse er gestartet hat. Zwei Schritte lassen sich weiterhin als Schritte auf demselben Computer erkennen. Hinter gVisor hat sich nichts geändert. Die Abdeckungen kosten einen
+  geschlossenen Schritt auf unserem Computer etwa 12 ms bei seinem Start.
+- `box/doctor.mjs` und `box/delegated.mjs` tun ihre Arbeit, wenn `box/` über einen Link erreicht wird. Bisher endeten sie
+  sofort, ohne etwas zu sagen und mit dem Exit-Code 0.
+- Die Texte sagen, dass auch eine Datei, die nie einen Namen hatte, nicht auf den Speicherplatz eines Schritts angerechnet
+  wird, so wie eine, die er entfernt hat und noch offen hält.
+- Die Tests hinter gVisor sind für den Commit 1e2987b dieser Version auf einem anderen Computer gelaufen (x86_64, Linux 6.8,
+  ext4): 14 von 14 haben bestanden. gVisors eigene Programme bekommen für `fallocate` auch "not supported". Für das, was nach
+  diesem Commit geändert wurde, sind die Tests hinter gVisor nicht gelaufen.
+- Die Texte erklären in einfachen Worten, was jedes Ding ist, wann du es brauchst und warum es so gebaut ist, und
+  `docs/words.md` erklärt die Wörter, die sie benutzen. Jeder Text ist auch auf Deutsch da, in `docs/de/`; ein Test
+  vergleicht jede deutsche Seite mit ihrer englischen: Code, Überschriften, Listenpunkte, Tabellenzeilen und Links. Dass die
+  Wörter dasselbe bedeuten, zeigt kein Test.
+- Nicht gezeigt: Nichts hier ist auf ARM gelaufen, und kein unabhängiger Experte hat es getestet.
+
+## 2.2.1 (2026-12-28)
+
+Die Box selbst ist unverändert.
+
+- Die Liste der Dateien und ihre Prüfung sind aus diesem Repository verschwunden.
+- Die Anleitung zur kleinen VM sagt, auf welchen Computern sie laufen könnte.
+- LICENSE und NOTICE nennen Dapp-IT Solutions GmbH in der Gründung als Inhaberin des Urheberrechts.
+
+## 2.2.0 (2026-12-27)
+
+Die Wand `gvisor`: gVisor, ein eigener Kernel für das Programm, in der geschlossenen Box.
+
+- Ein Schritt, der keine Wand nennt oder `gvisor` nennt, läuft jetzt hinter gVisor, wo gVisor angegeben ist. Bisher lief er
+  nie. Wo es nicht angegeben ist, läuft er weiterhin nicht, und keine leichtere Wand tritt an ihre Stelle.
+- gVisor ist kein Teil dieses Repositorys. Du holst es, prüfst es und gibst jede seiner Dateien mit Pfad und Prüfsumme an
+  (`OGYGIA_GVISOR`, INSTALL.md). Die Box prüft sie vor jedem Teil eines Schritts, und eine Datei, die fehlt oder eine andere
+  ist, hält ihn an.
+- Die Programme von gVisor dürfen deinen Kernel um sechs Aufrufe mehr bitten als ein geschlossener Schritt und um eigene
+  Benutzer-Namensräume (`GVISOR_ASKS` in `box/calls.mjs`). Was ein geschlossener Schritt erbitten darf, hat sich nicht
+  geändert.
+- Die Kosten (`cost`) eines Schritts hinter gVisor sind das, was seine ganze Kontrollgruppe verbraucht hat, der Teil von
+  gVisor eingeschlossen (docs/walls.md, Abschnitt 4).
+- Der Doktor hat eine Zeile für gVisor. Sie sagt, ob ein Schritt hier dahinter läuft, und ändert das Urteil des Doktors
+  nicht.
+- Nicht gezeigt: Die Wand ist nicht auf ARM gelaufen, und kein unabhängiger Experte hat sie getestet.
+
+## 2.1.0 (2026-12-27)
+
+Die erste Version: Ein Programm, dem du nicht vertraust, läuft unter Linux in einer eigenen Box.
+
+- Die Wand `closed`: bubblewrap, Kontrollgruppen und ein Filter für Systemaufrufe. Das Programm bekommt die Dateien, die du
+  nennst, einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz
+  und die Wörter, die es druckt.
+- Der Doktor sagt, ob dieser Computer die Box bauen kann, und was fehlt, wo er es nicht kann.
+- docs/walls.md sagt, was die Wand halten soll, wo sie endet und welcher Test hier es zeigt.
+- Nicht gezeigt: Die Box ist nicht auf ARM gelaufen, und kein unabhängiger Experte hat sie getestet. Nichts darin ist
+  zertifiziert.

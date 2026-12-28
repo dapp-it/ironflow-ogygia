@@ -1,5 +1,10 @@
 # Changelog
 
+**Deutsch:** [docs/de/CHANGELOG.md](docs/de/CHANGELOG.md)
+
+What this page is: the list of what changed from one version to the next, so that you can see what a newer version gives you
+and what it takes away, before you take it.
+
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
@@ -46,6 +51,9 @@ Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and
 - The tests behind gVisor ran for the commit 1e2987b of this version on another computer (x86_64, Linux 6.8, ext4): 14 of 14
   passed. gVisor's own programs get "not supported" for `fallocate` too. For what was changed after that commit, the tests
   behind gVisor have not run.
+- The texts explain in simple words what each thing is, when you need it and why it is built this way, and `docs/words.md`
+  explains the words they use. Every text is there in German as well, in `docs/de/`; a test holds each German page to its
+  English one in its code, headings, list points, table rows and links. That the words mean the same, no test shows.
 - Not shown: nothing here has run on ARM, and no independent expert has tested it.
 
 ## 2.2.1 (2026-12-28)

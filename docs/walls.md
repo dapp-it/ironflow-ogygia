@@ -1,11 +1,28 @@
 # The walls: what a step stands behind, and what the closed box is meant to hold
 
+**Deutsch:** [de/walls.md](de/walls.md)
+
+## In simple words
+
+**What this page is.** The exact account of the box: what each wall is meant to stop, where it ends, and which test shows each
+point. It is the page to read when you have to decide whether the box is enough for what you want to do.
+
+**When you need it.** Before you rely on the box for something that matters. Also when a step was refused or ended and you want
+to know which rule did it, and when you want to check a sentence of the README yourself.
+
+**Why it is so detailed.** With a lock, "it holds" is not an answer. The answers are: against what, shown how, and what was
+left out. So this page gives all three for each point, and where no test shows something, it says "no test here". A step is one
+run of one program in the box; a wall is what stands between that program and your computer. These and other words are
+explained in [words.md](words.md).
+
 A step that runs code we did not write runs behind a wall. This page says which walls there are, the rules a step's
 declaration is held to, what the closed box is meant to hold and which test shows it, what gVisor adds inside it and what not, and
 what a planned tiny VM would take. What it says of this repository's code is read from `box/walls.mjs`, `box/box.mjs`,
 `box/gvisor.mjs` and the tests beside them; what it says of another project is that project's own word, linked beside it.
 
 ## 1. The walls
+
+This section says which walls there are, what each one closes, and the list of what the closed box does not close.
 
 Two walls are built and tested: `closed`, and `gvisor` where you declared gVisor (INSTALL.md). `open` is hardly a wall.
 
@@ -115,6 +132,9 @@ change what it was only to read.
 
 ## 2. The rules a declaration is held to
 
+A declaration is what you write down for a step: its wall, its files, its limits. The box checks it before anything runs, because
+a mistake found before the start costs nothing.
+
 A step declares its wall as `wall: {room, lighterBecause}`. `wallFaults` refuses, in words:
 
 - a wall that is not `{room, lighterBecause}`, a key it does not know, or a room that is none of the three;
@@ -129,6 +149,9 @@ the one its checksum names, or lies among its programs and is not declared. `box
 each rule.
 
 ## 3. What the closed box is meant to hold, and the test that shows it
+
+This table is here so that you can check us: each promise stands beside the test that tries it, and beside what that test does
+not show.
 
 Each line names a test of this repository by the beginning of its name; the files lie in `box/`. A test shows what it tries, on the
 computer it runs on, and nothing beyond that. "No test here" means just that.
@@ -169,6 +192,9 @@ No test here shows what these hold: `open`, and the tiny VM (section 5).
 
 ## 4. Behind gVisor
 
+gVisor is a second kernel, written by other people, that runs as an ordinary program. This section says what it adds to the
+box, what it does not add, and what it costs.
+
 **What it adds.** A program behind gVisor talks to gVisor's own kernel and not to the host's
 ([gVisor's security model](https://github.com/google/gvisor/blob/master/g3doc/architecture_guide/security.md)). To reach yours it
 would first have to break gVisor, and it would then stand in our box, with the closed box's network (none), files, control group and
@@ -206,7 +232,7 @@ that holds a hidden path, and the next step found what was hidden.
 | a hidden path stays hidden | "behind gVisor a step cannot carry a hidden path" |
 | the environment stays inside | "the environment of a step behind gVisor" |
 | memory, processes, processors, disk, words | "a step behind gVisor is held to" and "the group of a step behind gVisor" |
-| its end at the time limit, and with the program that started it (but for a measured step, section 1) | "a step behind gVisor ends at its time limit" |
+| its end at the time limit, and with the program that started it, measured or not (section 1) | "a step behind gVisor ends at its time limit" |
 | no more of your kernel than it needs | "what gVisor may ask of the kernel"; `calls.test.mjs`: "the room gvisor lets gVisor ask" |
 
 **What differs for the step.** It sees itself as root of gVisor's kernel, without any capability. It has a `/tmp` of its own in memory.
@@ -240,6 +266,9 @@ kept in memory, where a closed step's is the largest single program. Do not comp
 It has run on x86_64 only, with this one release of gVisor. It has **not** run on ARM. No independent expert has tested it.
 
 ## 5. The tiny VM, what it would take
+
+A virtual machine is a whole computer made of software, inside your computer. It would be a third, stronger wall. It is not
+built here; this section says why not yet, and what it would need.
 
 A tiny VM would give a step a kernel of its own. Three makers, by their own word as read in December 2026:
 
