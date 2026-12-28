@@ -172,4 +172,4 @@ None of the three is a wall of the box yet. Firecracker fits best on paper: smal
 ordinary user; its x86_64 archive of v1.19.0 is 7,848,623 bytes (`docs/tiny-vm.md`, part C). `/dev/kvm` gives whoever may open
 it the power to start virtual machines, so it is opened for one user that owns nothing else, by one ACL entry, never for a
 group (`docs/tiny-vm.md`, part A). Inside a VM, a tiny VM runs nested: the makers' numbers do not hold there and have to be
-measured. `docs/tiny-vm.md` is a guide to start one by hand and test its walls; `vm/README.md` says what of it was run.
+measured. `docs/tiny-vm.md` is a guide to start one by hand and test its walls, and it also says what of it was run.

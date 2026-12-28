@@ -2,6 +2,14 @@
 
 Every release of this repository, newest first. Each release is a signed tag `v<version>` in this repository.
 
+## 2.2.1 (2026-12-28)
+
+The box itself is unchanged.
+
+- The list of files and its check are gone from this repository.
+- The guide to the tiny VM says on which computers it could run.
+- LICENSE and NOTICE name Dapp-IT Solutions GmbH in der Gründung as the copyright holder.
+
 ## 2.2.0 (2026-12-27)
 
 The wall `gvisor`: gVisor, a kernel of its own for the program, inside the closed box.

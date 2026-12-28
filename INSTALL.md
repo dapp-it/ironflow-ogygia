@@ -1,7 +1,7 @@
 # Install and test the box
 
-Two guides: on a PC, and on a Raspberry Pi 2. The box is what `box/` holds; the tiny VM is only planned
-([vm/README.md](vm/README.md)).
+Two guides: on a PC, and on a Raspberry Pi 2. The box is what `box/` holds; the tiny VM is not built
+([docs/tiny-vm.md](docs/tiny-vm.md) is a guide to try one by hand).
 
 **What of this was tried.** The doctor, the tests and the example ran on x86_64 (Ubuntu 24.04, Linux 6.8, Node.js
 24, bubblewrap 0.9.0, 2026-12-25), in a container whose user already had a control group. So the `systemd-run` line below,

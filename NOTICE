@@ -1,28 +1,8 @@
-Dapp-IT Solutions GmbH in der Gründung
-Copyright (c) Dapp-IT Solutions GmbH in der Gründung and the Iron-Flow Authors
+ogygia
+Copyright (c) 2026 Dapp-IT Solutions GmbH in der Gründung
 
-================================================================================
-Licensing
-================================================================================
+Licensed under the Apache License, Version 2.0. See LICENSE.
 
-This repository is licensed under the Apache License 2.0. See LICENSE.
-
-================================================================================
-Third-party software
-================================================================================
-
-This repository is built with third-party software licensed by its respective
-authors. Those components remain under their own licences, which are not
-superseded by the licence above.
-
-This NOTICE deliberately does NOT carry a hand-maintained inventory of them: a
-list transcribed here would be wrong within a release, and a stale attribution
-list is a worse artifact than a pointer to an accurate one, because it looks
-authoritative.
-
-The authoritative set for any given build is the dependency set of that build:
-
-  * JVM   — `mvn dependency:list` (or `mvn dependency:tree`); each artifact's
-            licence is declared in its own POM.
-  * Web   — `npm ls --all`; each package's licence is declared in its own
-            package.json.
+No third-party program is part of this repository. The box starts programs
+that the user installs, such as bubblewrap and, if wanted, gVisor. They
+remain under their own licences.

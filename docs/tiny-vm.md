@@ -7,8 +7,9 @@ point of this guide, and it is not proven. No code of this repository uses the V
 
 To test on a machine of your own with Debian 12 or 13 (x86_64) installed. It is Firecracker without its jailer: once part A is
 done, no command here uses root or sudo, but for wall 5 of part F and the clean-up, which take the one right away again. That
-right is one ACL entry for one user on one path. On which hosts the tiny VM can run at all: `vm/README.md`. What each wall
-holds, and why Firecracker: `docs/walls.md`. On a Raspberry Pi 2, test the box instead: `INSTALL.md`.
+right is one ACL entry for one user on one path. On which computers the tiny VM could run at all:
+[below](#on-which-computers-it-could-run). What each wall holds, and why Firecracker: `docs/walls.md`. On a Raspberry Pi 2,
+test the box instead: `INSTALL.md`.
 
 **Two users:**
 
@@ -29,6 +30,16 @@ stops. What it does not do yet is listed at the end.
 as `sandboxvm` or `sandboxworker`. Where a later part needs root again, it says so.
 
 Every part from C on sets its own paths first, so it also works in a new shell (after `su -`, or after a root step of F).
+
+## On which computers it could run
+
+| Computer | The tiny VM | Why |
+|---|---|---|
+| x86_64 Linux whose user may read and write `/dev/kvm` | expected, not proven without root | this guide downloads and checks Firecracker's x86_64 build |
+| aarch64 Linux with KVM for the user | not tried | Firecracker's v1.19.0 API description names x86_64 and aarch64; we did not download or run its aarch64 build |
+| Raspberry Pi 2 v1.1 (BCM2836, 32-bit Cortex-A7) | no | a 32-bit processor; Firecracker names no 32-bit arm |
+| Raspberry Pi 2 v1.2 (BCM2837, Cortex-A53) with a 64-bit system | not tried | whether its kernel offers `/dev/kvm` was not checked; `node box/doctor.mjs` says it on the Pi |
+| any computer without `/dev/kvm` for the user, or with another processor | no | Firecracker runs a guest through KVM only |
 
 ## A. Prepare the machine (once, as root: `su -`)
 
@@ -281,7 +292,7 @@ Each of these is open:
 | The box's own tests have not run inside the tiny VM | the tiny VM is not a wall of the box yet (`docs/walls.md`) |
 | A VM has no door: nothing in, nothing out | the one door is to be a vsock device whose host side answers for one declared target, with nothing else reachable |
 | The Firecracker process still sees every host file `sandboxvm` may read | a mount namespace hides nothing by itself; the jailer's chroot needs root. Landlock needs none (tried once on another computer: one folder readable, the rest denied, inherited) |
-| The guest kernel is trusted on first use | its bucket publishes no signature or manifest |
+| The guest kernel is trusted on first use | its bucket publishes no signature or manifest; it needs a proven origin or a build from source before this can become a wall |
 | No cap on the Firecracker process's host memory without part G | `mem_size_mib` is the guest's memory, not the host process's |
 | Every VM runs as the one user `sandboxvm` | a VM that escaped its VMM could open another VM's disk; the jailer's own uid per VM needs root |
 

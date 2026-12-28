@@ -1,9 +1,5 @@
 # ironflow-ogygia
 
-<!-- With codeql.yml in the repository, once code scanning is available to it:
-[![codeql](https://github.com/dapp-it/ironflow-ogygia/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/dapp-it/ironflow-ogygia/actions/workflows/codeql.yml)
--->
-
 This runs a program you do not trust, on Linux, without giving it the rest of your computer: a tool from the internet, a
 package, code a model wrote. The program gets the files you name, one folder to write to, no network, and limits on memory,
 processors, processes, disk and printed words.
@@ -15,14 +11,14 @@ is other people's work and not part of this repository: you fetch it yourself ([
 test here shows. You can run those tests yourself. We also test the box with attacks of our own; these are not published, and no
 independent expert has tested the box yet. Nothing here has run on ARM, so not on a Raspberry Pi either.
 
-The "tests" badge may be green although no wall was tested: where GitHub's computer cannot build the box, the tests that need
-it are left out. The run's summary says which it was. Your own computer is the place to test it (below).
+A green test run on GitHub does not always mean that a wall was tested: where GitHub's computer cannot build the box, the tests
+that need it are left out. The run's summary says which it was. Your own computer is the place to test it (below).
 
 ## What it does not protect against
 
 - **A hole in the Linux kernel.** Behind `closed` the program runs on your kernel; the filter refuses calls it does not need, and
-  the rest stay open. Behind `gvisor` it would take a hole in gVisor and then one in your kernel. A tiny virtual machine is planned
-  and not built.
+  the rest stay open. Behind `gvisor` it would take a hole in gVisor and then one in your kernel. A tiny virtual machine is not
+  built.
 - **A weakness of the processor.** Neither wall closes that.
 - **What you hand it yourself.** It can read every file in the folders you let it read. If a service listens on a socket in one
   of them, Docker's for example, the program can talk to that service, network or not.
@@ -102,7 +98,7 @@ we measured on one computer.
 There is a third wall in the code, `open`: the whole computer, read-only, with its network. It keeps a program from writing files
 itself and from little else.
 
-**The tiny VM is planned.** It would give a step a kernel of its own. There is no code for it here, only a guide to try one by
+**The tiny VM is not built.** It would give a step a kernel of its own. There is no code for it here, only a guide to try one by
 hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from start to end.
 
 ## Test it yourself
@@ -131,12 +127,11 @@ no step may be able to write there.
 
 ## What GitHub runs
 
-On every pull request and every push to `main`: the tests (`ci.yml`), the scans for secrets and for other people's texts
-(`scans.yml`), and a check that no code here holds a switch to turn off the protection of human dignity (`dignity.yml`). The
-tests begin with `box/doctor.mjs`: where it finds that the box cannot close a step, only the tests that need no box run. A run
-with fewer passed tests than the floor in `ci.yml` is red, and so is a skipped test that does not say why. No workflow fetches gVisor, so the tests of that wall do not run on GitHub. `release.yml`
-drafts a release from a signed tag `v*`, and a person publishes it. Every action is pinned to one commit, and only the release
-job may write.
+On every pull request to `main` and every push to `main` only the tests run (`ci.yml`). The tests begin with `box/doctor.mjs`:
+where it finds that the box cannot close a step, only the tests that need no box run. A run with fewer passed tests than the
+floor in `ci.yml` is red, and so is a skipped test that does not say why. No workflow fetches gVisor, so the tests of that
+wall do not run on GitHub. `release.yml` drafts a release from a signed tag `v*`, and a person publishes it. Every action is
+pinned to one commit, and only the release job may write.
 
 ## Where it comes from
 

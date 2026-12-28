@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-# The tests of this repository, by tier (box/tiers.mjs). First the file registry: every file git holds has one entry, by
-# this repository's own check and its tests (Node.js alone). Then the doctor says what this runner offers the box: where
+# The tests of this repository, by tier (box/tiers.mjs). First the doctor says what this runner offers the box: where
 # it can close a step, tier 2 (the box itself) runs and none of its tests may be skipped; where it cannot, tier 2 is left
 # out, the doctor's lines say why, and only tier 1 runs (Node.js alone, and the kernel headers the runner has). Tier 3,
 # the tiny VM, has no tests: there is no code for it yet. The tests of the room gvisor are skipped with that reason: no workflow
 # here fetches gVisor. Red on a failed test, on fewer passed tests than the floor (a
-# skipped test is not counted) and on a skip that does not say why in the words of this repository's tests. Human
-# dignity's scan is its own workflow, dignity.yml.
+# skipped test is not counted) and on a skip that does not say why in the words of this repository's tests.
 name: tests
 
 on:
@@ -42,11 +40,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
-      - name: The file registry, every file git holds with one entry; the check's own tests first
-        id: registry
-        run: |
-          node --test .github/registry/check.test.mjs
-          node .github/registry/check.mjs
       - name: The doctor, first of the box, says which tiers this runner can run
         id: doctor
         run: |
