@@ -47,6 +47,9 @@ Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig
   wird vor dem geprüft, was dem Computer fehlt. Was dein eigenes `stepEnv` (`adds`) wirft, bleibt ein geworfener Fehler.
   Weggefallen: Ein `timeoutMs`, das ein Text oder keine ganze Zahl ist, und ein Wort in `run`, das eine Zahl ist, liefen bisher
   und werden jetzt abgelehnt (#8).
+- Das arabische Buchstabenzeichen (U+061C), ein Zeichen, das die Leserichtung ändert und nicht zu sehen ist, wird aus dem
+  entfernt, was ein Schritt ausgibt, und in den Namen dessen, was ein Schritt hinterlässt, ausgeschrieben (`\u{61c}`), wie die
+  Zeichen daneben. Es fehlte in beiden Listen. Ein Test liest die Zeichen jetzt aus der Liste von Unicode selbst (`Bidi_Control`).
 
 ## 2.2.2 (2026-12-28)
 

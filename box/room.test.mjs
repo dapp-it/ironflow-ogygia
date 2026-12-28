@@ -67,6 +67,20 @@ test("what a step prints cannot paint over a terminal, hide itself or pass for a
   assert.equal(lines.join(""), "| €\n", "a letter cut in two by the pipe stays whole");
 });
 
+test("every mark that turns the reading direction (Unicode's Bidi_Control, the Arabic letter mark U+061C among them) is taken out of what a step prints and written out in a name", () => {
+  const marks = []; for (let point = 0; point <= 0x10ffff; point++) if (/\p{Bidi_Control}/u.test(String.fromCodePoint(point))) marks.push(point);
+  assert.ok(marks.includes(0x61c) && marks.includes(0x200f) && marks.includes(0x202e) && marks.includes(0x2066), "the list this test reads from Unicode holds the marks it is about");
+  const folder = scratch("left-");
+  for (const point of marks) {
+    const mark = String.fromCodePoint(point), hex = point.toString(16), lines = [], say = printed(1, (text) => lines.push(text));
+    say.take(Buffer.from(`left${mark}right\n`)); say.close();
+    assert.equal(lines.join(""), "| leftright\n", `U+${hex} in what a step prints`);
+    symlinkSync("x", join(folder, `name${mark}${hex}`));
+  }
+  const left = notPlain([{ pattern: "{evidence}/out/", path: folder }]);
+  assert.deepEqual(left.entries.map((one) => one.path).sort(), marks.map((point) => `{evidence}/out/name\\u{${point.toString(16)}}${point.toString(16)}`).sort(), "each one is written out in the name of what a step left");
+});
+
 test("a step holds neither the worker's input nor its log: it cannot erase what stands there", { skip: BOX }, () => {
   const dir = scratch("log-"), log = join(dir, "log"), asks = 'python3 -c "import os; print(os.read(0, 5)); os.ftruncate(1, 0)"; readlink /proc/self/fd/{0,1,2}';
   const script = `const { runEntry } = await import(${JSON.stringify(new URL("./box.mjs", import.meta.url).href)}); console.log("written before");

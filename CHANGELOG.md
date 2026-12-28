@@ -39,6 +39,9 @@ Repairs to the box, one for each issue named. They are on the branch `dev`; `mai
   text, and `timeoutMs` a whole number of milliseconds from 1 to 2147483647: node's timer turned a longer one into one millisecond.
   What you gave is looked at before what the computer lacks. What your own `stepEnv` (`adds`) throws stays thrown. Taken away:
   a `timeoutMs` that is a text or not a whole number, and a word of `run` that is a number, ran before and are refused now (#8).
+- The Arabic letter mark (U+061C), a mark that turns the reading direction and cannot be seen, is taken out of what a step prints
+  and written out (`\u{61c}`) in the names of what a step left, like the marks beside it. It was missing from both lists. A test
+  now reads the marks from Unicode's own list (`Bidi_Control`).
 
 ## 2.2.2 (2026-12-28)
 
