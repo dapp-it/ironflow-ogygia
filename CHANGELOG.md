@@ -21,6 +21,10 @@ Repairs to the box, one for each issue named. They are on the branch `dev`; `mai
   does a terminal of the step's own. A program that makes a new name in `/dev` now fails. The texts name the third place a step
   can write: its shared memory (`/dev/shm`, 64 MB), which lies in memory and is held by its memory limit, not by its disk limit.
   docs/walls.md says when a step behind gVisor has a `/tmp` of its own, and when not (#16).
+- A closed step starts in a runtime that holds no `prlimit`. Until now the box started `prlimit` a second time inside the
+  wall, by its bare name, so a step whose files held none ended with "execvp prlimit: No such file or directory" and code 1.
+  That second one held nothing: the limits on a file's size and on core dumps are set outside the wall, by the box's own
+  `prlimit`, and the kernel hands them on (#5).
 
 ## 2.2.2 (2026-12-28)
 

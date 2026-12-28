@@ -24,6 +24,11 @@ Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig
   Arbeitsspeicher (`/dev/shm`, 64 MB), der im Arbeitsspeicher liegt und von der Grenze für den Arbeitsspeicher gehalten wird,
   nicht von der für den Speicherplatz. docs/walls.md sagt, wann ein Schritt hinter gVisor ein eigenes `/tmp` hat und wann
   nicht (#16).
+- Ein geschlossener Schritt startet in einer Laufzeitumgebung, die kein `prlimit` enthält. Bisher startete die Box `prlimit`
+  ein zweites Mal innerhalb der Wand, nur mit seinem Namen. Ein Schritt, unter dessen Dateien keines war, endete deshalb mit
+  "execvp prlimit: No such file or directory" und Code 1. Dieses zweite hielt nichts: Die Grenzen für die Größe einer Datei
+  und für Speicherabbilder (core dumps) setzt das eigene `prlimit` der Box außerhalb der Wand, und der Kernel gibt sie weiter
+  (#5).
 
 ## 2.2.2 (2026-12-28)
 

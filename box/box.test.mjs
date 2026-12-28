@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { dirname, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleared } from "./limits.mjs";
-import { HOME, PROC_KEPT, outputOf, procCovered, readOf, runEntry, sandboxed, stepEnv } from "./box.mjs";
+import { HOME, PROC_KEPT, outputOf, procCovered, readOf, runEntry, sandboxed, stepEnv, walled } from "./box.mjs";
 import { readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
@@ -131,6 +131,20 @@ test("a program a step leaves on its own PATH under the name of one the box star
     assert.equal(result.code, 0, result.refused);
     assert.equal(existsSync(marker), false, "nothing the step left ran outside its wall"); assert.deepEqual(lines(join(evidence, "out/file")), ["8192", "0"], "its file size and no core dump, whatever stands on its PATH");
   }
+});
+
+test("a closed step starts in a runtime that holds no prlimit: its file size and its core dump are held from outside the wall, by the box's own prlimit", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), shell = ["/usr/bin/bash", "/bin/bash"].find((file) => existsSync(file)), said = []; mkdirSync(join(evidence, "out"));
+  const small = [shell, "/lib", "/lib64", "/usr/lib", "/usr/lib64"];
+  const result = await closed(evidence, { run: [shell, "-c", 'type prlimit > "$LAB_OUT/out/found" 2>&1; { ulimit -f; ulimit -c; } > "$LAB_OUT/out/limits"'] }, { runtime: small, say: (text) => said.push(text) });
+  assert.equal(result.refused, undefined); assert.equal(result.code, 0, `the step starts: ${said.join("")}`);
+  assert.match(readFileSync(join(evidence, "out/found"), "utf8"), /not found/, "no prlimit is among the files it was given"); assert.deepEqual(lines(join(evidence, "out/limits")), ["8192", "0"], "and its limits hold all the same");
+});
+
+test("the wall's words name prlimit once, outside the wall and by its absolute path: none is asked of the step's own files", () => {
+  const inside = sandboxed(["true"], { read: [] }), outside = walled(inside, { fd: 3, closed: true, fileMb: 8 });
+  assert.equal(inside.includes("prlimit"), false, "the wall starts the step's command itself"); assert.deepEqual(inside.slice(-2), ["--", "true"]);
+  assert.deepEqual(outside.filter((word) => word.endsWith("prlimit")).map((word) => isAbsolute(word)), [true], "one prlimit, the box's own"); assert.deepEqual(outside.slice(1, 4), ["--core=0", "--fsize=8388608", "--"]);
 });
 
 test("a step's environment holds inside its wall only: no program outside carries it, and no command line of this computer shows a value", { skip: BOX }, async () => {

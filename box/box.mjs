@@ -124,7 +124,7 @@ const CLOSED = ["--unshare-all", "--unshare-user", "--disable-userns", "--die-wi
 /** What closes the box gVisor stands in: all of that but one word, since gVisor needs user namespaces of its own (calls.mjs, GVISOR_ASKS). It
  *  has no capability outside them. */
 const NESTED = CLOSED.filter((word) => word !== "--disable-userns");
-const SHARED_MEMORY = String(64 * 1024 * 1024), LIMITS = ["prlimit", "--core=0"];
+const SHARED_MEMORY = String(64 * 1024 * 1024), LIMITS = ["--core=0"];
 
 /** What stays of /proc for a closed step, each with its reason. bubblewrap gives the step a /proc of its own, which shows its own processes
  *  only; but the files there that describe the whole computer are the computer's. So every entry that is not named here is covered
@@ -178,10 +178,10 @@ const standing = (folder, seen) => seen.some((path) => existsSync(path) && (insi
 
 /** The wall's words (sandboxed) as the box starts them: the programs outside the wall by their absolute paths, the environment read
  *  from this descriptor (handed), and a closed step's limits (LIMITS, its file size) set out here, where nothing of the step's environment
- *  stands yet; the kernel hands them on, and no program inside can raise them. The prlimit sandboxed names inside the wall sets the same once
- *  more and holds nothing by itself: a step can put its own in its place. */
+ *  stands yet; the kernel hands them on, and no program inside can raise them. This is the only prlimit: inside the wall none is started,
+ *  so a step's runtime need not hold one (a second one there held nothing: a step could put its own in its place). */
 export function walled([, ...words], { fd, closed, fileMb = null }) {
-  const limits = closed ? [program("prlimit"), ...LIMITS.slice(1), ...(fileMb ? [`--fsize=${fileMb * 1024 * 1024}`] : []), "--"] : [];
+  const limits = closed ? [program("prlimit"), ...LIMITS, ...(fileMb ? [`--fsize=${fileMb * 1024 * 1024}`] : []), "--"] : [];
   return [...limits, program("bwrap"), "--args", String(fd), ...words];
 }
 
@@ -203,7 +203,7 @@ export function walled([, ...words], { fd, closed, fileMb = null }) {
  *  same view, put together in a folder of the box, and gVisor started, which serves it to the step; the command is in the declaration.
  *  covers: an empty file and an empty folder of the box, { none, nothing }: a closed step's /proc is covered with them (procCovered). The
  *  open wall is not covered, and behind gVisor the step reads gVisor's own /proc. */
-export function sandboxed(argv, { write = [], hide = [], own = null, read = null, fileMb = null, gvisor = null, covers = null, blank = null } = {}) {
+export function sandboxed(argv, { write = [], hide = [], own = null, read = null, gvisor = null, covers = null, blank = null } = {}) {
   const kinds = hide.flatMap((path) => { try { return [{ path, folder: statSync(path).isDirectory() }]; } catch { return []; } }), present = kinds.map((one) => one.path);
   const closed = read !== null, places = [...new Set([...write, ...write.flatMap((path) => between(path, [...write, ...present]))])].sort((a, b) => a.length - b.length);
   const covered = (at = "") => kinds.flatMap(({ path, folder }) => {
@@ -215,7 +215,7 @@ export function sandboxed(argv, { write = [], hide = [], own = null, read = null
     ...covered(STEP), ...(own ? ["--bind", own, `${STEP}${own}`] : []), "--remount-ro", "/", "--", ...START];
   return ["bwrap", ...(closed ? [...CLOSED, ...confined(read), "--dev", "/dev", "--size", SHARED_MEMORY, "--tmpfs", "/dev/shm"] : ["--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev"]), "--proc", "/proc", ...(closed && covers ? procCovered(covers) : []),
     ...places.flatMap((path) => ["--bind", path, path]), ...covered(),
-    ...(own ? ["--bind", own, own] : []), ...(closed ? ["--remount-ro", "/dev", "--remount-ro", "/", "--", ...LIMITS, ...(fileMb ? [`--fsize=${fileMb * 1024 * 1024}`] : []), "--"] : ["--"]), ...argv];
+    ...(own ? ["--bind", own, own] : []), ...(closed ? ["--remount-ro", "/dev", "--remount-ro", "/"] : []), "--", ...argv];
 }
 
 /** Where one output pattern points: a folder when it ends in /. made: the box makes it
@@ -396,7 +396,7 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
     // LAB_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
     Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { LAB_OUT: base } : {}) });
     const within = group ? (argv) => group.argv(argv, asking) : (argv) => argv, fileMb = group ? entry.limits.diskMb : null;
-    const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, fileMb, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
+    const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
     const part = itsOwn ? async (argv, ms) => {
       const before = group.used().cpuMs, step = declaration({ argv: words(argv), env, cwd: standing(tree, [...read, ...written, own]), writes: [...written, own].sort((a, b) => a.length - b.length), processes: entry.limits.processes, fileMb, sharedMemory: SHARED_MEMORY });
       // the file size is held by gVisor's kernel: its own memory is a file as well, larger than a step's may be
