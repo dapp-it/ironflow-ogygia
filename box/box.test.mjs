@@ -11,6 +11,7 @@ import { HOME, PROC_KEPT, hiddenOf, outputOf, procCovered, readOf, runEntry, san
 import { readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
+import { program } from "./walls.mjs";
 
 const RUNTIME = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
 const CLOSED = { room: "closed", lighterBecause: "a test of the box" };
@@ -292,7 +293,10 @@ test("a closed step starts in a runtime that holds no prlimit: its file size and
 test("the wall's words name prlimit once, outside the wall and by its absolute path: none is asked of the step's own files", () => {
   const inside = sandboxed(["true"], { read: [] }), outside = walled(inside, { fd: 3, closed: true, fileMb: 8 });
   assert.equal(inside.includes("prlimit"), false, "the wall starts the step's command itself"); assert.deepEqual(inside.slice(-2), ["--", "true"]);
-  assert.deepEqual(outside.filter((word) => word.endsWith("prlimit")).map((word) => isAbsolute(word)), [true], "one prlimit, the box's own"); assert.deepEqual(outside.slice(1, 4), ["--core=0", "--fsize=8388608", "--"]);
+  // the box's own prlimit, as it finds it in the system's folders; a computer that has none (and one without bubblewrap) still has the same words
+  const own = program("prlimit"), named = outside.filter((word) => typeof word === "string" && word.endsWith("prlimit"));
+  assert.equal(outside[0], own, "the first word is the box's own prlimit"); assert.deepEqual(named, own ? [own] : [], "it is named once"); assert.equal(named.every((word) => isAbsolute(word)), true, "and never by its bare name");
+  assert.deepEqual(outside.slice(1, 4), ["--core=0", "--fsize=8388608", "--"]);
 });
 
 test("a step's environment holds inside its wall only: no program outside carries it, and no command line of this computer shows a value", { skip: BOX }, async () => {
