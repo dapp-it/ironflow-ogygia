@@ -22,9 +22,16 @@ that need it are left out. The run's summary says which it was. Your own compute
 - **A weakness of the processor.** Neither wall closes that.
 - **What you hand it yourself.** It can read every file in the folders you let it read. If a service listens on a socket in one
   of them, Docker's for example, the program can talk to that service, network or not.
-- **What it writes.** The files it leaves are a stranger's files: look before you run or open one.
-- **A look at the computer.** It sees the path of its own folder and what kind of processor it runs on and, behind `closed`, the
-  computer's name and its kernel.
+- **What it writes.** The files it leaves are a stranger's files: look before you run or open one. One of them can be a link to
+  any file of your computer, or a pipe that never answers: `cat` on it would print that file, or wait for ever. The box names
+  these in the step's result and does not remove them; `box/result.mjs` reads a result without them.
+- **A look at the computer.** It sees the path of its own folder and what kind of processor it runs on. Behind `closed` it also
+  reads the computer's name, the kernel's version, the computer's memory and load, how long it has run, and a number that stays
+  the same until the computer starts again. So two steps can be recognised as running on the same computer, and a step can watch
+  how busy the computer is. What else `/proc` tells of the whole computer is covered.
+- **More than its disk, for a moment.** No limit of the kernel counts a folder here, so the box adds up what a step wrote from
+  outside. Until it has noticed and looked, the step can hold more than its `diskMb`. The disk limit is not a hard bound: if you
+  need one, give the step's outputs a disk or a quota of their own.
 - **A file it removed and still holds open.** That one is not counted against its disk limit.
 - **Two copies of the box at work on the same folders.** One does not see what the other changes.
 
@@ -50,7 +57,7 @@ const result = await run({
   limits: { memoryMb: 256, cpus: 1, processes: 32, diskMb: 50, printKb: 64 },
   wall: { room: "closed", lighterBecause: "gVisor, the stronger wall, is not installed here" },
 }, { timeoutMs: 10_000 });
-console.log(result);   // code, or why it did not run (refused) or was ended (over, timedOut)
+console.dir(result, { depth: 3 });   // code, or why it did not run (refused) or was ended (over, timedOut); notPlain: links and pipes it left
 process.exitCode = result.refused || result.over ? 1 : result.code ?? 1;
 ```
 
@@ -64,13 +71,20 @@ run() { systemd-run --user --scope -p Delegate=yes --quiet -- node box/delegated
 ```bash
 mkdir -p try/in && echo "one two three" > try/in/words
 run node box/example.mjs try sh -c 'wc -w < in/words > out/count'
-cat try/out/count                                # 3
+node box/result.mjs try/out count                # 3
 run node box/example.mjs try cat /etc/passwd     # No such file or directory: the program does not see it
 ```
 
 `reads`, `outputs` and `limits` are the declaration: what is not in it, the program does not get. It also reads the system's
 own programs and libraries (`runtime`); `/etc` is not among them, so add it if your program needs it. A test types these commands
 and holds this page to the file (`box/example.test.mjs`).
+
+Read what a step left with `node box/result.mjs FOLDER NAME`, or with `readResult` from that file, and not with `cat`. It takes
+a plain file only, follows no link in any part of the name, never waits, and reads at most 1 MB unless you name another size. The
+step's result says what it left in its outputs that is neither a plain file nor a folder, under `notPlain`: how many there are
+(`count`), and up to 32 of them by name, each with its kind and, for a link, where it points. The ones this step added come first;
+the ones that were there before it are marked `old`. `more` says how many names are left out, and `unfinished` is there when
+the look did not get through. A link can be an honest one, as in a git repository, so the step is not refused for it.
 
 The first argument of `runEntry` is the evidence folder, and the example names none (`null`). The evidence is a folder of yours
 for what steps leave behind: where you name one, `{evidence}/` in `reads` and `outputs` points into it, and the step finds its
@@ -84,15 +98,22 @@ not the one you declared, that step does not run and says why; no lighter wall t
 
 - **It closes.** No network but an empty loopback of its own; its own view of processes, IPC, host name and control groups;
   no capability, no new user namespace; a read-only root that holds only the runtime and the declared reads; writable only the
-  declared outputs and a temp folder of its own, removed afterwards. When the step ends, its programs are gone.
-- **It limits.** A control group for memory, processors and processes; the size of each file, held by the kernel; the sum of
-  what it writes, looked at four times a second, so a step can be past its limit for a moment before it is ended; the words it
-  prints.
+  declared outputs and a temp folder of its own, removed afterwards. Of `/proc` it has its own processes and a short list that
+  programs need; every other entry is covered and gives nothing. When the step ends, its programs are gone.
+- **It limits.** A control group for memory, processors and processes; the size of each file, held by the kernel; the words it
+  prints; and the sum of what it writes. That sum is taken from outside, by a watcher in a thread of the step's own: it reads the
+  free disk every 25 ms and adds up the step's files four times a second, and at once when the free disk fell. A step that is
+  over its disk is ended. So the disk limit is not a hard bound: a step holds its `diskMb` plus what the computer takes until one
+  look is done, and a faster disk takes more ([docs/walls.md](docs/walls.md), section 1). When a
+  step is ended for its disk, or because the computer's disk ran low, the box removes of what that step added until less than
+  half its limit is left: the largest files first, then folders. What was there before the step stays, and what could not be
+  removed is said in the result.
 - **It filters system calls.** Calls to steer another program, change the view of the files, reach the kernel's keys, modules
-  and clock, and large doors such as `bpf` and `io_uring` are refused with "not permitted", and the step goes on. A call newer
-  than the newest one reviewed (`REVIEWED` in `box/calls.mjs`) answers "not known".
-- **It refuses rather than guesses.** Without limits, with a path that leads elsewhere, or on a computer that lacks a part, the
-  step does not run, and the box says why.
+  and clock, and large doors such as `bpf` and `io_uring` are refused with "not permitted", and the step goes on. Disk cannot be
+  taken without being written: `fallocate` answers "not supported", as on a file system that cannot do it. A call newer than
+  the newest one reviewed (`REVIEWED` in `box/calls.mjs`) answers "not known".
+- **It refuses rather than guesses.** Without limits, with a path that leads elsewhere, with a read that lies in one of its own
+  outputs, or on a computer that lacks a part, the step does not run, and the box says why.
 
 **With gVisor inside it** the box does the same, and the program's calls go to gVisor's kernel. gVisor gets a little more of your
 kernel than a closed step does: six more calls and user namespaces of its own, each with its reason in `box/calls.mjs`

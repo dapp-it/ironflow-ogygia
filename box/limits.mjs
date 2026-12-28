@@ -66,6 +66,8 @@ export function grouped(limits, cgroups = CGROUPS, { swaps } = {}) {
     // what the whole group used so far: its processors' time, and the most memory it held at once where the kernel says it (memory.peak, Linux 5.19)
     used: () => ({ cpuMs: Math.round(Number(/^usage_usec (\d+)/m.exec(readFileSync(join(path, "cpu.stat"), "utf8"))[1]) / 1000), peakRssKb: existsSync(join(path, "memory.peak")) ? Math.round(Number(readFileSync(join(path, "memory.peak"), "utf8")) / 1024) : null }),
     end: () => writeFileSync(join(path, "cgroup.kill"), "1"),
+    // the file that ends the step when "1" is written into it: its watcher writes it from a thread of its own (room.mjs)
+    kills: join(path, "cgroup.kill"),
     close: () => removed(path),
   };
 }

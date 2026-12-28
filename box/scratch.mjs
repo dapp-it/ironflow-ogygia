@@ -1,6 +1,6 @@
 // The box's one maker of temp folders: a folder made here is removed when its process ends, a folder that a step or a test shut opened
 // first (room.mjs's emptied), so a full test run leaves the temp folder as it found it. No other file of the box makes one itself.
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { emptied } from "./room.mjs";
@@ -25,8 +25,12 @@ export function scratch(prefix, under = tmpdir()) {
  *  that runs step after step, a folder for each) does not keep every name it ever made. Throws when the folder cannot go. */
 export function drop(dir) {
   made.delete(dir);
-  if (existsSync(dir)) emptied(dir);   // opens what was shut, and leaves no path too long to be removed
-  rmSync(dir, { recursive: true, force: true });
+  // emptied() opens what was shut, leaves no path too long to be removed and follows no link; so the folder itself goes with one call,
+  // and nothing here walks a tree by its paths. A link or a file somebody put in the folder's place is removed itself.
+  // emptied() ends also when somebody keeps writing into the folder: then the folder stays, and that is thrown
+  try { if (!emptied(dir)) throw Object.assign(new Error(`${dir} is still not empty: something keeps writing into it`), { code: "ENOTEMPTY" }); rmdirSync(dir); } catch (error) {
+    if (error.code === "ENOTDIR") unlinkSync(dir); else if (error.code !== "ENOENT") throw error;
+  }
 }
 
 /** Removes every folder scratch made that is still there. One that cannot go is named on stderr, never passed over in silence. */

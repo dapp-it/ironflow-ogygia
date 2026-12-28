@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ARCHES, ARM_OWN, GVISOR_ASKS, REVIEWED, filter, judgedOn, refusedOn, requestsOn } from "./calls.mjs";
+import { ARCHES, ARM_OWN, GVISOR_ASKS, REVIEWED, filter, judgedOn, refusedOn, requestsOn, reservesOn } from "./calls.mjs";
 import { walled } from "./walls.fixture.mjs";
 import { runEntry as started, sandboxed } from "./box.mjs";
 import { scratch } from "./scratch.mjs";
@@ -12,7 +12,7 @@ import { BOX } from "./tiers.mjs";
 
 const runEntry = walled(started);
 
-const RUNTIME = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], ROOM = { memoryMb: 2048, cpus: 4, processes: 256, diskMb: 100, printKb: 100 }, EPERM = 1, ENOSYS = 38, MARK = 99;
+const RUNTIME = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], ROOM = { memoryMb: 2048, cpus: 4, processes: 256, diskMb: 100, printKb: 100 }, EPERM = 1, ENOSYS = 38, EOPNOTSUPP = 95, MARK = 99;
 const HERE = process.arch, LISTED = Object.hasOwn(ARCHES, HERE) ? false : `there is no list of system calls for ${HERE}`;
 
 // asks for its process number through the 32-bit door (int 0x80), which a 64-bit program may use too, in a process of its own; prints the
@@ -47,6 +47,32 @@ def ask(request, value):
 x = get(asks["FS_IOC_FSGETXATTR"], 28); out += [ask(asks["FS_IOC_FSSETXATTR"], struct.pack("I", struct.unpack_from("I", x)[0] ^ 0x80) + x[4:]), get(asks["FS_IOC_FSGETXATTR"], 28) != x]
 f = get(asks["FS_IOC_GETFLAGS"], 4); out += [ask(asks["FS_IOC_SETFLAGS"], struct.pack("I", struct.unpack("I", f)[0] ^ 0x40)), get(asks["FS_IOC_GETFLAGS"], 4) != f]
 print(json.dumps(out))`;
+// asks for 4 MB of disk without writing them, in a new file of the folder for each way: fallocate by its number with each mode, then each
+// ioctl request with a struct space_resv (l_whence 0, l_start 0, l_len); prints what each answered (0 or the error) and the bytes the
+// file takes on the disk afterwards. Last, a file of 1 MB that is written gets a hole punched into all of it (mode 3)
+const RESERVE = `import ctypes, fcntl, json, os, struct, sys
+c = ctypes.CDLL(None, use_errno=True); asks = json.loads(sys.argv[2]); out = []; SIZE = 4 * 1024 * 1024
+def fresh(name):
+  return os.open(os.path.join(sys.argv[1], name), os.O_CREAT | os.O_TRUNC | os.O_RDWR)
+def fallocate(fd, mode, size):
+  ctypes.set_errno(0); got = c.syscall(ctypes.c_long(asks["fallocate"]), ctypes.c_int(fd), ctypes.c_int(mode), *asks["wide"](size)); return ctypes.get_errno() if got == -1 else 0
+for mode in asks["modes"]:
+  fd = fresh("mode-%d" % mode); out.append([fallocate(fd, mode, SIZE), os.fstat(fd).st_blocks * 512]); os.close(fd)
+for name, request in asks["requests"]:
+  fd = fresh(name)
+  try: fcntl.ioctl(fd, request, struct.pack("hhxxxxqqiI16x", 0, 0, 0, SIZE, 0, 0)); said = 0
+  except OSError as error: said = error.errno
+  out.append([said, os.fstat(fd).st_blocks * 512]); os.close(fd)
+fd = fresh("hole"); os.write(fd, b"x" * 1024 * 1024); os.fsync(fd); full = os.fstat(fd).st_blocks * 512
+out.append([fallocate(fd, 3, 1024 * 1024), full, os.fstat(fd).st_blocks * 512]); os.close(fd)
+print(json.dumps(out))`;
+// how this processor hands a 64-bit offset and length to fallocate: one word each, or on 32-bit arm two words each (EABI), low first
+const WIDE = process.arch === "arm" ? "lambda size: [ctypes.c_long(0), ctypes.c_long(0), ctypes.c_long(size), ctypes.c_long(0)]" : "lambda size: [ctypes.c_long(0), ctypes.c_long(size)]";
+// fallocate's modes that take disk (linux/falloc.h): allocate, keep size, zero range, unshare range, write zeroes; and a punched hole (2)
+// without "keep size", which the kernel itself refuses. The requests are written here from the kernel's include/linux/falloc.h,
+// _IOW('X', 40 | 42 | 57, struct space_resv), 48 bytes on all three processors, and not read from calls.mjs; 41 and 43 give disk back
+const TAKING = [0, 1, 0x10, 0x11, 0x40, 0x80, 2], PUNCHED = 3, SPACE_RESV = 48;
+const RESERVING = { FS_IOC_RESVSP: 0x40305828, FS_IOC_RESVSP64: 0x4030582a, FS_IOC_ZERO_RANGE: 0x40305839 }, GIVING_BACK = { FS_IOC_UNRESVSP: 0x40305829, FS_IOC_UNRESVSP64: 0x4030582b };
 const answers = (calls, refusal) => asked([ASK, JSON.stringify(calls)], refusal);
 function asked(script, refusal, write = []) {
   const file = join(scratch("calls-"), "filter"); if (refusal) writeFileSync(file, filter({ refusal }));
@@ -119,6 +145,23 @@ test("each processor's filter, read as the kernel reads it: its refused calls, i
   assert.equal(verdict(filter({ arch: "x64", refusal: MARK }), { nr: 0x40000000 + 39, arch: ARCHES.x64.audit }), KILLED, "x32's numbers on x86_64");
 });
 
+test("disk is not taken without being written: fallocate, but for a punched hole, and each of its ioctl twins answer \"not supported\" on every processor", () => {
+  for (const [arch, { audit }] of Object.entries(ARCHES)) {
+    const { calls, requests } = reservesOn(arch), { ioctl } = judgedOn(arch);
+    assert.deepEqual(Object.keys(calls), ["fallocate"], arch); assert.deepEqual(requests, RESERVING, `${arch}: the twins are refused by these numbers`);
+    for (const [name, request] of Object.entries(RESERVING)) assert.equal(request, written("X", { FS_IOC_RESVSP: 40, FS_IOC_RESVSP64: 42, FS_IOC_ZERO_RANGE: 57 }[name], SPACE_RESV), name);
+    // the answer is "not supported" whatever a refused call answers, and for gVisor's own programs as for a closed step
+    for (const program of [filter({ arch }), filter({ arch, refusal: MARK }), filter({ arch, asks: GVISOR_ASKS })]) {
+      const ask = (nr, ...args) => verdict(program, { nr, arch: audit, args });
+      for (const mode of [...TAKING, 0x08, 0x20, 0x03 | 0x10, 0x04, 0xff, 2 ** 31]) assert.equal(ask(calls.fallocate, 3, mode, 0, 4096), ERRNO(EOPNOTSUPP), `${arch} fallocate mode 0x${mode.toString(16)}`);
+      // the kernel reads the mode as an int, so its high half changes nothing
+      for (const mode of [PUNCHED, 2 ** 32 + PUNCHED]) assert.equal(ask(calls.fallocate, 3, mode, 0, 4096), ALLOWED, `${arch}: a punched hole gives disk back`);
+      for (const [name, request] of Object.entries(RESERVING)) for (const sent of [request, 2 ** 32 + request]) assert.equal(ask(ioctl, 3, sent), ERRNO(EOPNOTSUPP), `${arch} ioctl ${name} 0x${sent.toString(16)}`);
+      for (const [name, request] of Object.entries(GIVING_BACK)) assert.equal(ask(ioctl, 3, request), ALLOWED, `${arch} ioctl ${name}`);
+    }
+  }
+});
+
 test("a call above the highest one reviewed answers \"not known\" on every processor, so a newer kernel's call opens nothing; ARM's own calls still pass", () => {
   for (const [arch, { audit }] of Object.entries(ARCHES)) {
     const program = filter({ arch, refusal: MARK }), ask = (nr) => verdict(program, { nr, arch: audit });
@@ -175,7 +218,7 @@ function numbersIn(file) {
   const found = file.endsWith(".go") ? [...text.matchAll(/\bSYS_(\w+)\s*=\s*(\d+)/g)] : [...text.matchAll(/#define __NR_(\w+)\s+(?:\(__NR_SYSCALL_BASE\s*\+\s*)?(\d+)\)?\s*$/gm)];
   return Object.fromEntries(found.map(([, name, number]) => [name.toLowerCase(), Number(number)]));
 }
-const ALL = (arch) => ({ ...refusedOn(arch), ...judgedOn(arch) }), NAMES = new Set(Object.keys(ARCHES).flatMap((arch) => Object.keys(ALL(arch))));
+const ALL = (arch) => ({ ...refusedOn(arch), ...judgedOn(arch), ...reservesOn(arch).calls }), NAMES = new Set(Object.keys(ARCHES).flatMap((arch) => Object.keys(ALL(arch))));
 
 for (const arch of Object.keys(ARCHES)) {
   test(`every call ${arch}'s source names from ${REVIEWED.from} to the highest reviewed is refused or allowed with its reason, and none lies above it`, { skip: source(arch).why ?? false }, () => {
@@ -340,6 +383,20 @@ test("a step cannot change its own file's flags by ioctl, file_setattr's twins: 
   const dir = scratch("flags-"), file = join(dir, "own"), asks = JSON.stringify({ ...FLAGS[HERE], ...FLAG_READS[HERE] }); writeFileSync(file, "mine");
   assert.deepEqual(asked([FLIP, file, asks], 0, [dir]), [0, true, 0, true], "without the filter both get through, or this test proves nothing");
   assert.deepEqual(asked([FLIP, file, asks], MARK, [dir]), [MARK, false, MARK, false]);
+});
+
+test("a step cannot take disk without writing it: fallocate and each ioctl twin answer \"not supported\" and the file takes nothing; without the filter each takes its 4 MB; a hole is still punched", { skip: LISTED || BOX }, () => {
+  const dir = scratch("reserve-"), names = Object.keys(RESERVING), MB4 = 4 * 1024 * 1024;
+  const asks = `{"fallocate": ${reservesOn(HERE).calls.fallocate}, "wide": ${WIDE}, "modes": ${JSON.stringify(TAKING)}, "requests": ${JSON.stringify(names.map((name) => [name, RESERVING[name]]))}}`;
+  const script = RESERVE.replace("json.loads(sys.argv[2])", "eval(sys.argv[2])"), ways = [...TAKING.map((mode) => `fallocate mode 0x${mode.toString(16)}`), ...names];
+  const open = asked([script, dir, asks], 0, [dir]), closed = asked([script, dir, asks], MARK, [dir]);
+  // without the filter: what this kernel and this file system take at all (a mode they do not know answers an error of their own)
+  const took = ways.filter((way, at) => open[at][0] === 0 && open[at][1] >= MB4);
+  assert.ok(took.includes("fallocate mode 0x0") && took.includes("fallocate mode 0x1"), `without the filter fallocate takes disk here, or this test proves nothing: ${JSON.stringify(open)}`);
+  for (const name of names) assert.ok(took.includes(name), `without the filter ${name} takes disk here, or this test proves nothing: ${JSON.stringify(open)}`);
+  assert.deepEqual(open.slice(0, ways.length).filter(([said, bytes]) => said !== 0 && bytes >= MB4), [], "what answers an error took nothing");
+  assert.deepEqual(closed.slice(0, ways.length), ways.map(() => [EOPNOTSUPP, 0]), "under the filter each way answers \"not supported\", and no file takes a block");
+  for (const [said, full, after] of [open.at(-1), closed.at(-1)]) { assert.equal(said, 0, "a punched hole"); assert.ok(full >= 1024 * 1024 && after < full / 2, `the hole gave disk back: ${full} then ${after}`); }
 });
 
 test("x86_64's other doors, the 32-bit one and x32's numbers, end the process that asks", { skip: HERE === "x64" ? BOX : `x86_64's doors; this processor is ${HERE}` }, () => {

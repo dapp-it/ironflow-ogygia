@@ -1,12 +1,13 @@
 // What a boxed step may not ask the kernel for: a seccomp filter of our own, handed to bubblewrap (--seccomp), which
 // sets it just before the step starts. The box closes files, network and processes; this closes doors of the host kernel no
 // step needs, since a hole in the kernel is the one way out of the box (the tiny VM will close that too).
-// A refused call answers "not permitted" and the step goes on. The list is what we refuse, not what we allow: node, python, git
+// A refused call answers "not permitted" and the step goes on; a call that would take disk without writing it answers "not supported"
+// (RESERVES). The list is what we refuse, not what we allow: node, python, git
 // and Java each need different calls, and a list of allowed ones would break with their next version.
 // One list for each processor named in ARCHES, x86_64, arm64 and 32-bit arm (EABI), each number read from its source. A call
 // that names another processor in the kernel's arch field (the 32-bit door of x86_64, AArch32 on an arm64 kernel), and x32's numbers,
 // end the process: their numbers name other calls, so nothing of this list would hold for them.
-const EPERM = 1, ENOSYS = 38, X32 = 0x40000000, KILL = 0x80000000;   // KILL: SECCOMP_RET_KILL_PROCESS (linux/seccomp.h)
+const EPERM = 1, ENOSYS = 38, EOPNOTSUPP = 95, X32 = 0x40000000, KILL = 0x80000000;   // KILL: SECCOMP_RET_KILL_PROCESS (linux/seccomp.h)
 
 /** The processors with a list, by node's name for them (process.arch): the arch the kernel names in each call (AUDIT_ARCH_* of
  *  linux/audit.h), the column of its numbers below and where they were read. calls.test.mjs holds each column against its source. */
@@ -75,6 +76,26 @@ const REQUESTS = {
   FS_IOC_FSSETXATTR: [0x401c5820, 0x401c5820, 0x401c5820], FS_IOC_SETFLAGS: [0x40086602, 0x40086602, 0x40046602], FS_IOC32_SETFLAGS: [0x40046602, 0x40046602, null],
 };
 
+/** Disk taken without being written. The sum of what a step writes is looked at from outside (room.mjs), and a look takes time: these
+ *  take any number of files of a step's full size in a few milliseconds, each at no cost, so between two looks a step held hundreds of
+ *  times its disk. They answer "not supported" (EOPNOTSUPP), the answer of a file system that cannot do it: the C library's
+ *  posix_fallocate then writes the blocks itself, as it does on such a file system, and what is written takes the disk's time, which a look
+ *  can follow. A program that asks the kernel directly and has no other way gets the error. By name: [x86_64, arm64, arm].
+ *  calls: fallocate, judged by its mode: every mode takes disk (allocate, keep size, zero range, unshare range, write zeroes) or moves a
+ *  file's blocks (collapse, insert), but for the one that gives disk back, a punched hole (PUNCH), which passes.
+ *  requests: fallocate's twins through ioctl, which fs/ioctl.c hands to the same code (ioctl_preallocate): each is
+ *  _IOW('X', number, struct space_resv) of the kernel's include/linux/falloc.h, 48 bytes on all three processors.
+ *    FS_IOC_RESVSP ('X', 40) and FS_IOC_RESVSP64 ('X', 42): fallocate with "keep size", XFS's old names for it, taken by every file system;
+ *    FS_IOC_ZERO_RANGE ('X', 57): fallocate with "zero range", which takes the blocks of the range too.
+ *  Their two others, FS_IOC_UNRESVSP ('X', 41) and FS_IOC_UNRESVSP64 ('X', 43), punch a hole and pass. The same requests of a 32-bit
+ *  program on x86_64 (44 bytes) come through the door that ends the process. io_uring's fallocate is refused with io_uring (CALLS). */
+const RESERVES = {
+  calls: { fallocate: [285, 47, 352] },
+  requests: { FS_IOC_RESVSP: [0x40305828, 0x40305828, 0x40305828], FS_IOC_RESVSP64: [0x4030582a, 0x4030582a, 0x4030582a], FS_IOC_ZERO_RANGE: [0x40305839, 0x40305839, 0x40305839] },
+};
+/** fallocate's one mode that passes: FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE (linux/falloc.h), the only one the kernel takes a hole in. */
+const PUNCH = 0x02 | 0x01;
+
 const column = (table, arch) => Object.fromEntries(Object.entries(table).map(([name, numbers]) => [name, numbers[ARCHES[arch].column]]).filter(([, number]) => number !== null));
 
 /** The refused calls of one processor, name: number, only the calls it has; throws for a processor without a list. */
@@ -86,6 +107,8 @@ export function refusedOn(arch) {
 export const judgedOn = (arch) => (refusedOn(arch), column(JUDGED, arch));
 /** The ioctl requests refused on one processor, name: request. */
 export const requestsOn = (arch) => (refusedOn(arch), column(REQUESTS, arch));
+/** What takes disk without writing it on one processor, answered "not supported": { calls: name: number, requests: name: request }. */
+export const reservesOn = (arch) => (refusedOn(arch), { calls: column(RESERVES.calls, arch), requests: column(RESERVES.requests, arch) });
 /** x86_64's list, under a name of its own. */
 export const REFUSED = refusedOn("x64");
 
@@ -107,8 +130,8 @@ export const GVISOR_ASKS = {
 /** The filter's program, as the kernel reads it, for one processor (this one unless another). refusal: the error a refused call answers.
  *  asks: what passes although it is on the list (GVISOR_ASKS); nothing unless it is handed in. */
 export function filter({ arch = process.arch, refusal = EPERM, asks = {} } = {}) {
-  const refused = refusedOn(arch), { clone, clone3, socket, ioctl } = judgedOn(arch), requests = requestsOn(arch), own = ARCHES[arch];
-  const no = 0x00050000 | refusal, unknown = 0x00050000 | ENOSYS, steps = [];
+  const refused = refusedOn(arch), { clone, clone3, socket, ioctl } = judgedOn(arch), requests = requestsOn(arch), reserves = reservesOn(arch), own = ARCHES[arch];
+  const no = 0x00050000 | refusal, unknown = 0x00050000 | ENOSYS, unsupported = 0x00050000 | EOPNOTSUPP, steps = [];
   // when: [kind, value]; the answer follows at once, otherwise the next step
   const say = (answer) => steps.push([ANSWER, 0, 0, answer]), load = (at) => steps.push([LOAD, 0, 0, at]);
   const when = (kind, value, answer) => { steps.push([kind, 0, 1, value]); say(answer); };
@@ -128,7 +151,9 @@ export function filter({ arch = process.arch, refusal = EPERM, asks = {} } = {})
     load(ARG(0)); for (const domain of DOMAINS) when(EQUAL, domain, ALLOW); say(no);
   });
   // the low half of the request is all the kernel reads of it (fs/ioctl.c: an unsigned int)
-  judged(ioctl, () => { load(ARG(1)); for (const request of Object.values(requests)) when(EQUAL, request, no); say(ALLOW); });
+  judged(ioctl, () => { load(ARG(1)); for (const request of Object.values(requests)) when(EQUAL, request, no); for (const request of Object.values(reserves.requests)) when(EQUAL, request, unsupported); say(ALLOW); });
+  // the mode is an int, the low half of its argument; gVisor's programs get the same answer: what a step behind gVisor asks its kernel for is asked of this one by them
+  judged(reserves.calls.fallocate, () => { load(ARG(1)); when(EQUAL, PUNCH, ALLOW); say(unsupported); });
   say(ALLOW);
   const program = Buffer.alloc(steps.length * 8);
   steps.forEach(([code, yes, other, value], at) => { program.writeUInt16LE(code, at * 8); program.writeUInt8(yes, at * 8 + 2); program.writeUInt8(other, at * 8 + 3); program.writeUInt32LE(value >>> 0, at * 8 + 4); });

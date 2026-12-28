@@ -5,7 +5,7 @@
 // group for the command (limits.mjs makes each step's group there) and ends with the command's exit code. A group it may not change is
 // named, and nothing runs.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +37,9 @@ export function delegate(group, pid = process.pid) {
   return group;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// started as a program, also where box/ is reached through a link
+const started = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
+if (started()) {
   const command = process.argv.slice(2);
   if (!command.length) { console.error(`usage: node box/delegated.mjs COMMAND...; ${HOW}`); process.exit(2); }
   let group;

@@ -1,10 +1,12 @@
 // node --test box/room.test.mjs - a boxed step writes and prints no more than its task declares, and never touches the log itself
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
-import { FLOOR, LEAVE_FREE_LEAST, claimed, leaveFree, printed, roomFault, watched } from "./room.mjs";
+import { CLEAN_MS, FLOOR, LEAVE_FREE_LEAST, claimed, emptied, leaveFree, notPlain, printed, roomFault, watched, watching } from "./room.mjs";
 import { walled } from "./walls.fixture.mjs";
 import { runEntry as started } from "./box.mjs";
 import { drop, scratch } from "./scratch.mjs";
@@ -235,4 +237,209 @@ test("outputs that cannot be watched are said before a step runs, and a folder i
   assert.equal(watched([join(scratch("gone-"), "no")], 8).fault, "its outputs cannot be watched (ENOENT)");
   const folder = scratch("deep-"), made = spawnSync("python3", ["-c", 'import os, sys\nos.chdir(sys.argv[1])\nfor _ in range(400): os.mkdir("n" * 200); os.chdir("n" * 200)\nopen(b"\\xff", "w").close(); os.chmod(".", 0)', folder]);
   assert.equal(made.status, 0, String(made.stderr)); drop(folder); assert.equal(existsSync(folder), false);
+});
+
+/** Runs `work` with `swap` called once, just before the box's `at`-th call into node's file functions; answers how many calls there were. */
+function swappedAt(at, swap, work) {
+  const names = Object.keys(fs).filter((name) => name.endsWith("Sync") && typeof fs[name] === "function"), real = Object.fromEntries(names.map((name) => [name, fs[name]]));
+  let calls = 0, inside = false;
+  for (const name of names) fs[name] = (...args) => {
+    if (inside) return real[name](...args);
+    if (calls++ === at) { inside = true; try { swap(real); } finally { inside = false; } }
+    return real[name](...args);
+  };
+  syncBuiltinESMExports();
+  try { work(); } catch { /* what it says is not the matter here: what it touched is */ } finally { Object.assign(fs, real); syncBuiltinESMExports(); }
+  return calls;
+}
+
+test("a folder that is swapped for a link while it is emptied, at any moment: nothing outside is read, changed or removed", () => {
+  const seen = (dir) => readdirSync(dir, { recursive: true }).sort().map((name) => { const kind = fs.lstatSync(join(dir, name)); return `${name} ${kind.mode.toString(8)} ${kind.isFile() ? readFileSync(join(dir, name), "utf8") : ""}`; });
+  for (const victim of ["a", "a/b"]) for (let at = 0, calls = 1; at < calls; at++) {
+    const root = scratch("swap-"), folder = join(root, "folder"), outside = join(root, "outside");
+    mkdirSync(join(folder, "a/b/c"), { recursive: true }); for (const name of ["one", "a/two", "a/b/three", "a/b/c/four"]) writeFileSync(join(folder, name), "the step's");
+    mkdirSync(join(outside, "sub/deeper"), { recursive: true }); writeFileSync(join(outside, "theirs"), "not the step's"); writeFileSync(join(outside, "sub/theirs"), "not the step's either");
+    chmodSync(join(outside, "sub"), 0o755); chmodSync(outside, 0o755);
+    const before = [seen(outside), statSync(outside).mode];
+    // the swap as a step that still runs on the same folder would make it; where the folder is gone already there is nothing to swap
+    const swap = (real) => { try { real.renameSync(join(folder, victim), join(folder, `${victim}-moved`)); real.symlinkSync(outside, join(folder, victim)); } catch { /* gone */ } };
+    calls = swappedAt(at, swap, () => emptied(folder));
+    assert.deepEqual([seen(outside), statSync(outside).mode], before, `${victim} swapped before call ${at} of ${calls}: what lies outside is as it was`);
+    assert.deepEqual(readdirSync(folder), [], `${victim} swapped before call ${at} of ${calls}: the folder is empty, the link gone with the rest`);
+  }
+});
+
+/** How much lies under a folder, as the watcher counts it: every name at least one entry of the disk's table. */
+const lying = (dir) => readdirSync(dir, { recursive: true }).reduce((all, name) => all + Math.max(4096, fs.lstatSync(join(dir, name)).blocks * 512), 0);
+
+test("a step that is ended because the computer's disk ran low leaves no more than its own disk, and what was there before stays", () => {
+  const folder = scratch("low-"); let low = false, ended = 0; writeFileSync(join(folder, "before"), Buffer.alloc(3 * MB));
+  const eye = watched([folder], 8, { free: () => (low ? 0 : Infinity), floor: 1, end: () => ended++ });
+  for (let at = 0; at < 30; at++) writeFileSync(join(folder, `added-${at}`), Buffer.alloc(MB));
+  low = true; assert.equal(eye.over(), "the disk of this computer is nearly full, so it was ended"); assert.equal(ended, 1); eye.close();
+  assert.equal(readFileSync(join(folder, "before")).length, 3 * MB, "what was there before is never removed");
+  assert.ok(lying(folder) - 3 * MB <= 8 * MB, `it added 30 MB and may leave 8: ${lying(folder) - 3 * MB} bytes of its own are left`);
+  const small = scratch("low-"), calm = watched([small], 8, { free: () => 0, floor: 1 }); writeFileSync(join(small, "little"), Buffer.alloc(MB));
+  assert.match(calm.over(), /nearly full/); calm.close(); assert.equal(existsSync(join(small, "little")), true, "a step far within its disk loses nothing when somebody else filled the computer's");
+});
+
+test("folders a step made are removed with its files when it wrote too much, the lower ones first, and never one that was there before", () => {
+  const folder = scratch("folders-"); mkdirSync(join(folder, "old/empty"), { recursive: true }); writeFileSync(join(folder, "old/kept"), "kept");
+  const eye = watched([folder], 8);
+  for (let at = 0; at < 3000; at++) mkdirSync(join(folder, at % 2 ? `old/new-${at}` : `new-${at}`));
+  let chain = join(folder, "chain"); for (let at = 0; at < 100; at++) { mkdirSync(chain); chain = join(chain, "c"); }
+  assert.match(eye.over(), /^it wrote more than its 8 MB/); eye.close();
+  assert.ok(lying(folder) <= 8 * MB, `3100 folders, 12 MB of the disk's table, and 8 MB may stay: ${lying(folder)} bytes are left`);
+  assert.equal(readFileSync(join(folder, "old/kept"), "utf8"), "kept"); assert.equal(existsSync(join(folder, "old/empty")), true, "an empty folder that was there before stays");
+});
+
+test("what lies in a step's outputs and is neither a plain file nor a folder is named: no link is followed, the names are cleaned, their number and length are bounded, and the count is always whole", async () => {
+  const folder = scratch("left-"), host = scratch("host-"), file = join(scratch("left-"), "single"), gone = join(scratch("left-"), "no"); writeFileSync(join(host, "secret"), "the computer's own"); writeFileSync(file, "plain");
+  mkdirSync(join(folder, "deep/er"), { recursive: true }); writeFileSync(join(folder, "plain"), "x"); writeFileSync(join(folder, "deep/er/plain"), "x");
+  const places = [{ pattern: "{evidence}/out/", path: folder }, { pattern: "one", path: file }];
+  assert.equal(notPlain(places), null, "plain files and folders only: nothing to name");
+  symlinkSync(join(host, "secret"), join(folder, "count")); symlinkSync(host, join(folder, "deep/er/dir")); symlinkSync("nowhere", join(folder, "deep/dangling"));
+  symlinkSync("x", join(folder, "bad\u001b[2J\nname\u202e")); symlinkSync("y".repeat(900), join(folder, "n".repeat(250)));
+  const server = createServer(); await new Promise((done) => server.listen(join(folder, "deep/socket"), done));
+  try {
+    const left = notPlain(places), by = Object.fromEntries(left.entries.map((one) => [one.path, one]));
+    assert.equal(left.count, 6); assert.equal(left.more, 0, "every one is named"); assert.equal(left.entries.length, 6); assert.equal("unfinished" in left, false);
+    assert.deepEqual(by["{evidence}/out/count"], { path: "{evidence}/out/count", kind: "link", to: join(host, "secret") });
+    assert.deepEqual(by["{evidence}/out/deep/er/dir"], { path: "{evidence}/out/deep/er/dir", kind: "link", to: host }, "a link to a folder is named and not entered: nothing below it is listed");
+    assert.equal(by["{evidence}/out/deep/dangling"].to, "nowhere"); assert.equal(by["{evidence}/out/deep/socket"].kind, "socket");
+    assert.deepEqual(by["{evidence}/out/bad\\u{1b}[2J\\u{a}name\\u{202e}"], { path: "{evidence}/out/bad\\u{1b}[2J\\u{a}name\\u{202e}", kind: "link", to: "x" }, "no control character and nothing that turns the reading direction");
+    const long = left.entries.find((one) => one.path.includes("nnnn")); assert.ok(long.path.length <= 163 && long.path.endsWith("..."), long.path); assert.ok(long.to.length <= 163 && long.to.endsWith("..."));
+    for (let at = 0; at < 100; at++) symlinkSync("z", join(folder, `more-${at}`));
+    const many = notPlain(places); assert.equal(many.count, 106, "the count is all of them"); assert.equal(many.entries.length, 32); assert.equal(many.more, 74, "32 are named, and it says how many are not");
+    // a look that cannot get through says so, with what it saw until then: it is never silent
+    const cut = notPlain(places, { lookMs: -1 }); assert.match(cut.unfinished, /^the look at its outputs was not done after -0\.001 s: there may be more than these$/); assert.equal(cut.count, 0); assert.deepEqual(cut.entries, []);
+    assert.equal(CLEAN_MS, 30000, "30 s unless another is named");
+  } finally { server.close(); }
+  assert.equal(notPlain([{ pattern: "gone/", path: gone }]), null, "an output that is not there is nothing a reader could meet");
+  assert.deepEqual(notPlain([{ pattern: "below/", path: join(folder, "plain/below") }]), { count: 1, entries: [{ path: "below/", kind: "cannot be looked at (ENOTDIR)" }], more: 0 }, "what cannot be looked at is said");
+});
+
+test("the links a step added are named first and those that were there before are marked old: one bad link is not hidden behind many old ones", () => {
+  const folder = scratch("old-"), places = [{ pattern: "out/", path: folder }]; mkdirSync(join(folder, "sub"));
+  for (let at = 0; at < 40; at++) symlinkSync("harmless", join(folder, `a-${at}`));
+  symlinkSync("first", join(folder, "sub/replaced")); writeFileSync(join(folder, "was-plain"), "x");
+  const eye = watched([folder], null);   // what is there before the step; a step without limits is noted as well
+  assert.equal(eye.over(), undefined, "without limits nothing is watched"); assert.equal(eye.fault, null);
+  assert.deepEqual(eye.left(places).entries.filter((one) => !one.old), [], "nothing was added yet: all 41 are old"); assert.equal(eye.left(places).count, 41);
+  // the step: one new link, one old link made again to point elsewhere, a plain file turned into a link
+  symlinkSync("/etc/passwd", join(folder, "sub/zz-bad")); rmSync(join(folder, "sub/replaced")); symlinkSync("/etc/shadow", join(folder, "sub/replaced"));
+  rmSync(join(folder, "was-plain")); symlinkSync("/etc/hostname", join(folder, "was-plain"));
+  const left = eye.left(places), fresh = left.entries.filter((one) => !one.old);
+  assert.equal(left.count, 43); assert.equal(left.entries.length, 32); assert.equal(left.more, 11);
+  assert.deepEqual(fresh.map((one) => [one.path, one.to]).sort(), [["out/sub/replaced", "/etc/shadow"], ["out/sub/zz-bad", "/etc/passwd"], ["out/was-plain", "/etc/hostname"]], "what the step made is new, also at a name that was there");
+  assert.deepEqual(left.entries.slice(0, 3).map((one) => one.old), [undefined, undefined, undefined], "the new ones come first"); assert.ok(left.entries.slice(3).every((one) => one.old === true && one.to === "harmless"));
+  assert.equal(eye.close(), null); assert.equal(eye.left(places).count, 43, "what was there before is still known once the watcher is closed");
+  assert.equal(notPlain(places).entries.some((one) => one.old), false, "without what was there before, none is called old");
+});
+
+test("a step's watcher looks in a thread of its own: it ends the step itself, and its walk does not hold up the loop that started it", async () => {
+  const folder = scratch("thread-"), own = scratch("own-"), kill = join(scratch("kill-"), "cgroup.kill"), ticked = (ms) => new Promise((next) => setTimeout(next, ms)); let ended = 0;
+  writeFileSync(join(folder, "before"), "kept"); mkdirSync(join(folder, "many")); for (let at = 0; at < 20000; at++) fs.closeSync(fs.openSync(join(folder, "many", String(at)), "w"));
+  writeFileSync(join(own, "temp"), "x"); writeFileSync(kill, "");
+  // while a thread walks 20,000 files, this loop's own clock goes on; on this loop (the way a test's own measure of the disk takes) it stands
+  const during = async (one) => { let ticks = 0; const clock = setInterval(() => ticks++, 2), started = Date.now(); const said = await one.over(); clearInterval(clock); await one.close(); return { ticks, ms: Date.now() - started, said }; };
+  const apart = await during(await watching([folder], 8)), together = await during(await watching([folder], 8, { free: () => Infinity }));
+  assert.equal(apart.said, undefined); assert.ok(apart.ticks >= 3, `this loop ticked ${apart.ticks} times in the ${apart.ms} ms of the thread's look`); assert.equal(together.ticks, 0, "a look on this loop holds it");
+  const eye = await watching([folder, own], 8, { kill, end: () => ended++ });
+  assert.equal(eye.fault, null);
+  writeFileSync(join(folder, "new"), Buffer.alloc(9 * MB)); symlinkSync("/etc/passwd", join(folder, "link"));
+  for (let waited = 0; readFileSync(kill, "utf8") !== "1" && waited < 5000; waited += 10) await ticked(10);
+  assert.equal(readFileSync(kill, "utf8"), "1", "the thread wrote into the file that ends the step, unasked"); await ticked(20); assert.equal(ended, 1, "and said so to this loop, once");
+  assert.match(await eye.over(), /^it wrote more than its 8 MB and was ended/);
+  const after = await eye.close([{ pattern: "out/", path: folder }], own);
+  assert.deepEqual(after, { stays: null, own: null, left: { count: 1, entries: [{ path: "out/link", kind: "link", to: "/etc/passwd" }], more: 0 } });
+  assert.equal(existsSync(join(folder, "new")), false, "what it wrote too much of is removed"); assert.equal(readFileSync(join(folder, "before"), "utf8"), "kept"); assert.equal(existsSync(own), false, "its own folder is gone");
+});
+
+test("a watcher's thread that fails ends the step, and every answer says that nobody watched: never silent", async () => {
+  const folder = scratch("lost-"); let ended = 0;
+  const eye = await watching([folder], 8n, { end: () => ended++ });   // a number its thread cannot count with
+  assert.match(eye.fault, /^its outputs cannot be watched \(its watcher failed: /); assert.equal(ended, 1);
+  assert.match(await eye.over(), /^what it wrote was not watched any more \(its watcher failed: .*\), so it was ended$/);
+  const after = await eye.close([{ pattern: "out/", path: folder }], null);
+  assert.match(after.stays, /^what it left was not looked through/); assert.match(after.left.unfinished, /^its outputs were not looked at/);
+});
+
+test("a clean-up ends although somebody keeps writing into the folder, and says what is left", () => {
+  // somebody writes a new file each time the clean-up lists the folder, so it never finds it empty
+  const folder = scratch("busy-"), list = fs.readdirSync; let written = 0; mkdirSync(join(folder, "sub")); writeFileSync(join(folder, "sub/file"), "x");
+  fs.readdirSync = (...asked) => { fs.writeFileSync(join(folder, `new-${written++}`), "x"); return list(...asked); }; syncBuiltinESMExports();
+  try {
+    const started = Date.now(), empty = emptied(folder, { cleanMs: 200 });
+    assert.equal(empty, false, "it is not empty, and says so"); assert.ok(Date.now() - started < 5000, "and it ended"); assert.ok(written > 10, `${written} files were written under it`);
+  } finally { fs.readdirSync = list; syncBuiltinESMExports(); }
+  assert.equal(emptied(folder), true, "with nobody writing it is emptied"); assert.deepEqual(readdirSync(folder), []);
+  // the same for what a step that was ended wrote too much of: what the bound left is said
+  const out = scratch("late-"), eye = watched([out], 8, { cleanMs: -1 }); writeFileSync(join(out, "big"), Buffer.alloc(9 * MB));
+  assert.match(eye.over(), /more than its 8 MB/); assert.equal(eye.close(), "what it added was not looked through and stays (not done after -0.001 s)");
+  // and when a file cannot be removed: how much stays, and why
+  const held = watched([out], 4), unlink = fs.unlinkSync; writeFileSync(join(out, "stuck"), Buffer.alloc(9 * MB)); assert.match(held.over(), /more than its 4 MB/);
+  fs.unlinkSync = () => { throw Object.assign(new Error("held"), { code: "EPERM" }); }; syncBuiltinESMExports();
+  try { assert.match(held.close(), /^of what it added, about (9|10) MB could not be removed, more than half its 4 MB \(EPERM\)$/); } finally { fs.unlinkSync = unlink; syncBuiltinESMExports(); }
+  const fine = watched([out], 4); writeFileSync(join(out, "more"), Buffer.alloc(5 * MB)); assert.match(fine.over(), /more than its 4 MB/); assert.equal(fine.close(), null, "all of it removed: nothing to say");
+  assert.deepEqual(readdirSync(out).sort(), ["big", "stuck"], "what was there before that watcher stays");
+});
+
+test("a step does not keep what it wrote too much of by shutting its folder against writing: the folder is opened, as its temp folder is", () => {
+  const folder = scratch("shut-"), eye = watched([folder], 8); mkdirSync(join(folder, "sub/deeper"), { recursive: true });
+  writeFileSync(join(folder, "sub/big"), Buffer.alloc(9 * MB)); writeFileSync(join(folder, "sub/deeper/big"), Buffer.alloc(9 * MB)); chmodSync(join(folder, "sub/deeper"), 0o555); chmodSync(join(folder, "sub"), 0o555);
+  assert.match(eye.over(), /more than its 8 MB/); assert.equal(eye.close(), null, "nothing stays");
+  assert.equal(existsSync(join(folder, "sub/big")), false); assert.equal(existsSync(join(folder, "sub/deeper/big")), false); assert.ok(lying(folder) < 4 * MB, `${lying(folder)} bytes are left`);
+});
+
+// Seen from outside the box while a step runs: the most its output folder held, the blocks of its files added up every millisecond or so by
+// a process of its own, which no loop of the box can hold up.
+const SEEN = 'const fs = require("node:fs"), dir = process.argv[1]; let most = 0; process.on("SIGTERM", () => { console.log(most); process.exit(0); });\n' +
+  'const look = () => { let sum = 0; try { for (const name of fs.readdirSync(dir)) { try { sum += fs.lstatSync(dir + "/" + name).blocks * 512; } catch { /* gone */ } } } catch { /* gone */ } most = Math.max(most, sum); setImmediate(look); }; look();';
+async function seenAtMost(folder, work) {
+  const eye = spawn(process.execPath, ["-e", SEEN, folder], { stdio: ["ignore", "pipe", "inherit"] }); let said = ""; eye.stdout.on("data", (chunk) => { said += chunk; });
+  await new Promise((next) => setTimeout(next, 200));
+  try { return { done: await work(), most: await new Promise((done) => { eye.on("close", () => done(Number(said))); eye.kill("SIGTERM"); }) }; } finally { eye.kill("SIGKILL"); }
+}
+
+test("a step that reserves many files, each just under its limit, never holds more than 32 times its disk, seen from outside while it runs; without writing them it gets none", { skip: BOX, timeout: 120000 }, async () => {
+  // 260 files of 8 MB less one block, 2 GB together: with the C library's way (posix_fallocate), and by asking the kernel itself, which a
+  // step with its disk of 8 MB held all of in 6 ms before fallocate and its twins answered "not supported". The 32 is this test's own margin.
+  const reserve = (how) => `python3 -c 'import os, sys, fcntl, struct
+d = os.environ["LAB_OUT"] + "/out/"; size = 8 * 1024 * 1024 - 4096; said = "all reserved"
+try:
+  for i in range(260):
+    fd = os.open(d + str(i), os.O_CREAT | os.O_WRONLY); ${how}; os.close(fd)
+except OSError as error: said = error.strerror
+print(said, flush=True)'; sleep 15`;
+  for (const [how, ends] of [["os.posix_fallocate(fd, 0, size)", "written"], ['fcntl.ioctl(fd, 0x4030582a, struct.pack("hhxxxxqqiI16x", 0, 0, 0, size, 0, 0))', "refused"]]) {
+    const evidence = scratch("ev-"), said = []; mkdirSync(join(evidence, "out"));
+    const { done: result, most } = await seenAtMost(join(evidence, "out"), () => runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, say: (text) => said.push(text) })(
+      { run: ["bash", "-c", reserve(how)], outputs: ["{evidence}/out/"], reads: [], limits: ROOM }, { timeoutMs: ends === "written" ? 20000 : 3000 }));
+    assert.ok(most <= 32 * ROOM.diskMb * MB, `${how}: it held ${Math.round(most / MB)} MB at most, with a disk of ${ROOM.diskMb} MB`);
+    if (ends === "written") { assert.match(result.over, /^it wrote more than its 8 MB and was ended/, said.join("")); assert.ok(most >= ROOM.diskMb * MB, "the C library wrote the blocks itself, so the look saw them"); }
+    else { assert.equal(said.join(""), "| Operation not supported\n"); assert.ok(most < MB, `asked of the kernel itself, nothing is taken: ${most} bytes`); }
+    assert.ok(lying(join(evidence, "out")) <= ROOM.diskMb * MB / 2 + MB, "and what it wrote too much of is removed");
+  }
+});
+
+test("the looks at one step do not hold up the time limit of another: three steps end at their limits while a step with 100,000 files is looked at", { skip: BOX, timeout: 120000 }, async () => {
+  const evidence = scratch("many-"), out = join(evidence, "out"); mkdirSync(out);
+  assert.equal(spawnSync("python3", ["-c", 'import os, sys\nfor i in range(100000): os.close(os.open(sys.argv[1] + "/%d" % i, os.O_CREAT | os.O_WRONLY))', out]).status, 0);
+  // one look at them on this loop, timed: what every look would cost the loop if it were made here
+  const here = watched([out], 8), started = Date.now(); here.over(); const look = Date.now() - started; here.close();
+  const run = (argv, timeoutMs, folder = scratch("ev-")) => runEntry(folder, ["PATH"], [], { runtime: RUNTIME, say: () => {} })({ run: argv, outputs: folder === evidence ? ["{evidence}/out/"] : [], reads: [], limits: ROOM }, { timeoutMs });
+  const watched100k = run(["sleep", "4"], 30000, evidence); await new Promise((next) => setTimeout(next, 500));
+  const limits = [700, 1000, 1300], timed = await Promise.all(limits.map((ms) => run(["sleep", "30"], ms)));
+  assert.equal((await watched100k).code, 0);
+  timed.forEach((one, at) => { assert.equal(one.timedOut, true); assert.ok(one.cost.wallMs - limits[at] < Math.max(150, look / 3), `a step with a limit of ${limits[at]} ms ended after ${one.cost.wallMs} ms; one look at the other step takes ${look} ms`); });
+});
+
+test("a clean-up that cannot finish in its time is said in the step's result: what stays of its outputs, its own folder, and that its outputs were not looked through", { skip: BOX }, async () => {
+  const { result, out, steps } = await step('head -c 6000000 /dev/zero > "$LAB_OUT/out/a"; head -c 6000000 /dev/zero > "$LAB_OUT/out/b"; ln -s / "$LAB_OUT/out/link"; echo x > "$TMPDIR/left"; sleep 15', { cleanMs: -1 });
+  assert.match(result.over, /^it wrote more than its 8 MB and was ended/);
+  assert.match(result.noted, /what it added was not looked through and stays \(not done after -0\.001 s\); its own folder \S+ stays: it is not empty after -0\.001 s: something keeps writing into it$/);
+  assert.match(result.notPlain.unfinished, /^the look at its outputs was not done after/); assert.equal(existsSync(join(out, "a")), true); assert.equal(readdirSync(steps).length, 1, "its own folder stays, as the result says");
+  const usual = await step('head -c 6000000 /dev/zero > "$LAB_OUT/out/a"; head -c 6000000 /dev/zero > "$LAB_OUT/out/b"; sleep 15');
+  assert.match(usual.result.over, /^it wrote more than its 8 MB/); assert.equal(usual.result.noted, undefined, "with its 30 s nothing stays, and nothing is said"); assert.deepEqual(readdirSync(usual.steps), []);
 });

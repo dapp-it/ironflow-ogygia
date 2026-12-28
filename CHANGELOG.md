@@ -3,6 +3,41 @@
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 2.2.2 (2026-12-28)
+
+Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and what it reads of the computer.
+
+- A step can no longer take disk without writing it. `fallocate` and its three twins through `ioctl` answer "not supported", as
+  on a file system that cannot do it; a punched hole, which gives disk back, still passes. Until now a step with a disk of
+  8 MB held 2,079 MB before it was ended. A program that asks the kernel directly to reserve disk and knows no other way now fails.
+- A step's watcher runs in a thread of its own and ends the step itself. A look at one step no longer holds up the time limit
+  of another. Between two looks it reads the free disk every 25 ms and looks at once when it fell.
+- The disk limit is not a hard bound: a step holds its `diskMb` plus what the computer takes until one look is done, and a faster
+  disk takes more. README.md and docs/walls.md say so, also for the free disk the box keeps, and what you can do where you need
+  a hard bound.
+- The clean-up after a step holds every folder by a descriptor and follows no link. A folder that is swapped for a link while it
+  is emptied no longer leads it out of that folder.
+- When a step is ended because the computer's disk ran low, what the step added is removed, as it is when the step wrote more
+  than its own disk. Folders the step made are removed too, and a folder the step shut against writing is opened first. What
+  was there before the step stays.
+- A clean-up ends after 30 s also when something keeps writing into the folder. The step's result says under `noted` what could
+  not be removed.
+- A read that lies in an output of the same step, or is that output, is refused by name. Until now the step could change what it
+  was only to read. The output `/` is the computer's root and is refused; until now it was taken as the caller's own tree.
+- A step's result says what the step left in its outputs that is neither a plain file nor a folder (`notPlain`): links, named
+  pipes, sockets, devices. It carries how many there are, names up to 32, the ones this step added first, marks the ones that
+  were there before as `old`, and says when the look did not get through. The step is not refused for them.
+- New: `box/result.mjs` reads one result of a step through no link, takes a plain file only, never waits, and reads at most 1 MB
+  unless you name another size. The README example reads its result this way.
+- A closed step's `/proc` is covered but for its own processes and a short list that programs need (`PROC_KEPT` in
+  `box/box.mjs`): the kernel's command line, its modules, the disks and every other entry give nothing. The program `vmstat`
+  does not work in the box any more. Two steps can still be recognised as running on the same computer. Behind gVisor nothing
+  changed. The covers cost a closed step about 12 ms at its start on our computer.
+- `box/doctor.mjs` and `box/delegated.mjs` do their work when `box/` is reached through a link. Until now they ended at once, with
+  nothing said and the exit code 0.
+- Not shown: no test behind gVisor has run with this version, since gVisor was not declared where the tests ran, and its own
+  programs now get "not supported" for `fallocate` too. Nothing here has run on ARM, and no independent expert has tested it.
+
 ## 2.2.1 (2026-12-28)
 
 The box itself is unchanged.

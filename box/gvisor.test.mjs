@@ -145,3 +145,10 @@ test("gVisor's files are looked at again before the second part of a step, and n
   gvisor.files[RUNTIME.runsc] = sum("another");
   assert.match((await running).refused, /^its then did not run: its wall gvisor is not here: .*runsc is not the file its checksum names$/); assert.equal(existsSync(join(evidence, "out/then")), false);
 });
+
+test("behind gVisor a read that lies in an output of the same step is refused by name, and nothing of it is changed", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(); mkdirSync(join(evidence, "out/in")); writeFileSync(join(evidence, "out/in/a"), "kept");
+  const result = await behind(evidence, { reads: ["{evidence}/out/in/"], run: bash('echo changed > "$LAB_OUT/out/in/a"; echo ran > "$LAB_OUT/out/ran"') });
+  assert.equal(result.refused, "its read {evidence}/out/in/ lies in its output {evidence}/out/, where the step could change it");
+  assert.equal(read(join(evidence, "out/in/a")), "kept"); assert.equal(existsSync(join(evidence, "out/ran")), false, "no step ran");
+});

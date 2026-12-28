@@ -199,7 +199,8 @@ Every command below is typed in the folder of the code (after a clone, `cd ironf
 
 **The disk.** The box ends every step while less than its floor is free where it makes its temp folders (`box/room.mjs`). The
 floor is 5 GB unless you declare another in `OGYGIA_LEAVE_FREE`, in bytes, at least 1073741824 (1 GiB; a step may write all of
-its own disk between two looks of the box). A value that is no such number refuses every step, by name; a step whose own disk
+its own disk, and for a moment more, before the box has looked: docs/walls.md, section 1, says why). A value that is
+no such number refuses every step, by name; a step whose own disk
 is more than half the floor is refused too, and so is one whose disk, with the disk of the steps every box of this user on
 this computer runs at that moment (two workers on one Pi count each other's), is more than half the least floor of them, since
 each of them may write all of its own at once. The boxes keep these claims in `~/.local/state/ogygia/` (or

@@ -3,14 +3,14 @@
 // step's reads, outputs and folder of its own; its measuring parent. It reads node's own library and these files, nothing else.
 // A program that runs steps through it may add its own to each (adds).
 import { spawn } from "node:child_process";
-import { closeSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, openSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GVISOR_ASKS, filter } from "./calls.mjs";
 import { RUNTIME, START, STEP, around, declaration, programsFor } from "./gvisor.mjs";
 import { CGROUPS, grouped, limitFault } from "./limits.mjs";
-import { CLAIMS, claimed, printed, roomFault, watched } from "./room.mjs";
+import { CLAIMS, claimed, printed, roomFault, warmed, watching } from "./room.mjs";
 import { FOLDERS, OURS, program, roomOf, wallFaults, wallMissing } from "./walls.mjs";
 import { drop, scratch as tempFolder } from "./scratch.mjs";
 
@@ -85,6 +85,16 @@ export function readsRefused(reads) {
   return null;
 }
 
+/** Why a step may not read what it also writes, or null. An output is laid over what lies in it, so a read that is an output, or lies in one,
+ *  would be writable there, whatever the declaration says of it. The other way round is the usual one: an output inside a read. */
+export function readsWritten(reads, outputs) {
+  for (const read of reads) {
+    const over = outputs.find((one) => (one.folder ? inside(read.path, one.path) : read.path === one.path));
+    if (over) return `its read ${read.pattern} lies in its output ${over.pattern}, where the step could change it`;
+  }
+  return null;
+}
+
 /** A pattern as it stands, or refused: .. leads out of the evidence, the checkout or the tree it is declared in. */
 const staying = (pattern) => { if (typeof pattern !== "string" || !pattern || pattern.includes("\0") || pattern.split("/").includes("..")) throw new Error(`${JSON.stringify(pattern)} is no path of a step: it is empty or has a .. part`); return pattern; };
 
@@ -93,9 +103,9 @@ const staying = (pattern) => { if (typeof pattern !== "string" || !pattern || pa
 export function readOf(pattern, { evidence, home = HOME, repo = null }) {
   const bare = staying(pattern).endsWith("/") && pattern.length > 1 ? pattern.slice(0, -1) : pattern, trim = (path) => path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (bare === ".") return trim(home);
-  if (bare.startsWith("{repo}/")) {
+  if (bare === "{repo}" || bare.startsWith("{repo}/")) {
     if (!repo) throw new Error(`${pattern}: no checkout is declared`);
-    return trim(join(repo, bare.slice("{repo}/".length)));
+    return trim(join(repo, bare.slice("{repo}".length)));
   }
   if (bare === "{evidence}" || bare.startsWith("{evidence}/")) {
     if (!evidence) throw new Error("no evidence folder is declared");
@@ -115,6 +125,45 @@ const CLOSED = ["--unshare-all", "--unshare-user", "--disable-userns", "--die-wi
  *  has no capability outside them. */
 const NESTED = CLOSED.filter((word) => word !== "--disable-userns");
 const SHARED_MEMORY = String(64 * 1024 * 1024), LIMITS = ["prlimit", "--core=0"];
+
+/** What stays of /proc for a closed step, each with its reason. bubblewrap gives the step a /proc of its own, which shows its own processes
+ *  only; but the files there that describe the whole computer are the computer's. So every entry that is not named here is covered
+ *  (procCovered): not by a list of what to hide, which a newer kernel's entry would not be on. Each of these was tried here with about
+ *  thirty ordinary programs; where one failed without it, the reason says so. What they tell, a step can ask the kernel for anyway
+ *  (sysinfo, uname), or read from the processor itself. */
+export const PROC_KEPT = {
+  meminfo: "the computer's memory: free ends with an error without it, and runtimes size themselves by it",
+  stat: "the processors' times: node ends at once without it",
+  uptime: "how long the computer has run: uptime ends with an error without it",
+  cpuinfo: "the processor's kind and number: compilers and numeric libraries read it to choose their code",
+  loadavg: "the load: make -l and the runtimes' own calls for it read it",
+  version: "the kernel's version, which uname tells as well: scripts read it here",
+  filesystems: "the file systems the kernel knows: the C library and mount's helpers ask it",
+  cgroups: "the kinds of control group the kernel knows: Java and other runtimes read it to find their limits",
+  sys: "the kernel's settings (/proc/sys): the C library and most runtimes read limits there, and random/uuid; with it random/boot_id, the same for every step until the computer starts again",
+  self: "the step's own process", "thread-self": "the step's own thread",
+};
+
+/** bubblewrap's words that cover what a closed step is not to read of /proc, to stand right after its --proc: every entry found there
+ *  now but the process folders, PROC_KEPT and the links that lead into the step's own entries (mounts, net). A file is covered by an empty
+ *  file and a folder by an empty folder (covers: { none, nothing }, the box's own, bound read-only), so the name is still there for a
+ *  program that looks for it, and gives nothing. A step cannot take a cover away: it has no capability, gets no new user namespace, and
+ *  mount and umount are refused (calls.mjs). proc: the box's own /proc, of the same kernel as the step's. A link that leads elsewhere cannot
+ *  be covered, and throws: the step does not run. */
+export function procCovered({ none, nothing }, proc = "/proc") {
+  const words = [];
+  for (const name of readdirSync(proc).sort()) {
+    if (/^[0-9]+$/.test(name) || Object.hasOwn(PROC_KEPT, name)) continue;
+    let kind; try { kind = lstatSync(join(proc, name)); } catch (error) { if (error.code === "ENOENT") continue; throw error; }   // gone since it was listed
+    if (kind.isSymbolicLink()) {
+      const to = readlinkSync(join(proc, name));
+      if (["self", "thread-self"].includes(to.split("/")[0])) continue;
+      throw new Error(`/proc/${name} is a link to ${to}, not into the step's own entries: the box cannot cover it`);
+    }
+    words.push("--ro-bind", kind.isDirectory() ? nothing : none, `/proc/${name}`);
+  }
+  return words;
+}
 
 /** The folders between an output and what else is bound or covered below it. Each is bound at its own place, which holds it there:
  *  a step cannot rename it, and so cannot carry a hidden path or another output of its own away and leave a link in its place. */
@@ -145,20 +194,23 @@ export function walled([, ...words], { fd, closed, fileMb = null }) {
  *  exist are covered: a missing one holds nothing, and bwrap would create it. A step WITHOUT declared reads is not closed: it
  *  has the box's devices, network and processes, and Docker still answers inside, so it can still reach every file; closing
  *  the rest while that socket is there would only look like safety. gvisor (its runtime, and the descriptor of the step's declaration): the
- *  same view, put together in a folder of the box, and gVisor started, which serves it to the step; the command is in the declaration. */
-export function sandboxed(argv, { write = [], hide = [], own = null, read = null, fileMb = null, gvisor = null } = {}) {
+ *  same view, put together in a folder of the box, and gVisor started, which serves it to the step; the command is in the declaration.
+ *  covers: an empty file and an empty folder of the box, { none, nothing }: a closed step's /proc is covered with them (procCovered). The
+ *  open wall is not covered, and behind gVisor the step reads gVisor's own /proc. */
+export function sandboxed(argv, { write = [], hide = [], own = null, read = null, fileMb = null, gvisor = null, covers = null } = {}) {
   const present = hide.filter((path) => existsSync(path)), closed = read !== null, places = [...new Set([...write, ...write.flatMap((path) => between(path, [...write, ...present]))])].sort((a, b) => a.length - b.length);
   if (gvisor) return ["bwrap", ...NESTED, "--proc", "/proc", ...around(gvisor.runtime, gvisor.fd), ...confined(read, STEP), ...places.flatMap((path) => ["--bind", path, `${STEP}${path}`]),
     ...present.flatMap((path) => ["--tmpfs", `${STEP}${path}`]), ...(own ? ["--bind", own, `${STEP}${own}`] : []), "--remount-ro", "/", "--", ...START];
-  return ["bwrap", ...(closed ? [...CLOSED, ...confined(read), "--dev", "/dev", "--size", SHARED_MEMORY, "--tmpfs", "/dev/shm"] : ["--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev"]), "--proc", "/proc",
+  return ["bwrap", ...(closed ? [...CLOSED, ...confined(read), "--dev", "/dev", "--size", SHARED_MEMORY, "--tmpfs", "/dev/shm"] : ["--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev"]), "--proc", "/proc", ...(closed && covers ? procCovered(covers) : []),
     ...places.flatMap((path) => ["--bind", path, path]), ...present.flatMap((path) => ["--tmpfs", path]),
     ...(own ? ["--bind", own, own] : []), ...(closed ? ["--remount-ro", "/", "--", ...LIMITS, ...(fileMb ? [`--fsize=${fileMb * 1024 * 1024}`] : []), "--"] : ["--"]), ...argv];
 }
 
 /** Where one output pattern points: a folder when it ends in /. made: the box makes it
- *  when it is missing, which it does only in the evidence and in the task's own tree, never at an absolute path. */
+ *  when it is missing, which it does only in the evidence and in the task's own tree, never at an absolute path. / is the computer's
+ *  root, which outputsRefused refuses, and never the tree: that one is named ./ */
 export function outputOf(pattern, { evidence, home = HOME }) {
-  const folder = staying(pattern).endsWith("/"), bare = folder ? pattern.slice(0, -1) : pattern;
+  const folder = staying(pattern).endsWith("/"), bare = folder && pattern.length > 1 ? pattern.slice(0, -1) : pattern;
   if (bare === "{evidence}" || bare.startsWith("{evidence}/")) {
     if (!evidence) throw new Error("no evidence folder is declared");
     return { pattern, path: join(evidence, bare.slice("{evidence}".length)), folder, made: true };
@@ -285,11 +337,12 @@ async function alone(mine, timeoutMs, run) {
 // declared outputs (entry.outputs) and that folder. repo: the checkout {repo}/ reads point into, when the caller has one. home: the
 // tree . and every other relative read and output point into, and where the step runs: this tree (HOME) unless the caller has its own.
 // gvisor: gVisor's runtime for the room gvisor (gvisor.mjs): the one OGYGIA_GVISOR declares, unless another.
+// cleanMs: the most the clean-up after a step, and the look at what it left, may take, each; 30 s unless another (room.mjs, CLEAN_MS).
 // adds: what a caller adds to every step:
 //   stepEnv(passEnv, declared)  the step's environment, refusing at least what this file's stepEnv refuses
 //   refused(entry)              why the step may not run, or null; asked before its limits are set
 //   enter(entry, own)           once its folder is made: {env, argv(argv), after(result) -> {result, noted}, close()}
-export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps = tempFolder("box-steps-"), runtime = [], repo = null, home = HOME, cgroups = CGROUPS, calls = filter, gvisor = RUNTIME, free, say = (text) => process.stdout.write(text), adds = {} } = {}) => async (entry, { timeoutMs }) => {
+export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps = tempFolder("box-steps-"), runtime = [], repo = null, home = HOME, cgroups = CGROUPS, calls = filter, gvisor = RUNTIME, free, cleanMs, say = (text) => process.stdout.write(text), adds = {} } = {}) => (warmed(), async (entry, { timeoutMs }) => {   // warmed: a watcher's thread starts now, before the first step asks for one
   let started = Date.now(); const env = (adds.stepEnv ?? stepEnv)(passEnv, entry.env ?? {});
   const not = (why) => ({ code: null, signal: null, timedOut: false, cost: { wallMs: Date.now() - started, cpuMs: null, peakRssKb: null }, refused: why });
   // the wall it declares, the strongest when it declares none; one that is not here is never replaced by a lighter one
@@ -308,7 +361,7 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
     started = Date.now();
     // asked before each part of the step, since its run may have moved what its then is bound to
     const moved = () => outputsRefused(outputs, [...hide, steps], ours) ?? readsRefused(reads ?? []) ?? missing();
-    const refused = moved() ?? adds.refused?.(entry) ?? null;
+    const refused = moved() ?? readsWritten(reads ?? [], outputs) ?? adds.refused?.(entry) ?? null;
     if (refused) return not(refused);
     // a boxed step has the limits its task declares, or it does not run
     let group = null, asked = null, room = null;
@@ -322,11 +375,14 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
     mkdirSync(scratch, { mode: 0o700 });
     // its system call filter lies beside its folder, never in it: the step could rewrite it there before its then
     const asking = `${own}.calls`; if (asked) writeFileSync(asking, asked, { mode: 0o600 });
+    // what covers a closed step's /proc lies beside its folder too: an empty file and an empty folder, read-only
+    const covers = asked && !itsOwn ? { none: `${own}.none`, nothing: `${own}.nothing` } : null;
+    if (covers) { writeFileSync(covers.none, "", { mode: 0o400 }); mkdirSync(covers.nothing, { mode: 0o500 }); }
     const opened = adds.enter ? await adds.enter(entry, own) : null;
     // LAB_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
     Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { LAB_OUT: base } : {}) });
     const within = group ? (argv) => group.argv(argv, asking) : (argv) => argv, fileMb = group ? entry.limits.diskMb : null;
-    const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, fileMb }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
+    const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, fileMb, covers }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
     const part = itsOwn ? async (argv, ms) => {
       const before = group.used().cpuMs, step = declaration({ argv: words(argv), env, cwd: standing(tree, [...read, ...written, own]), writes: [...written, own].sort((a, b) => a.length - b.length), processes: entry.limits.processes, fileMb, sharedMemory: SHARED_MEMORY });
       // the file size is held by gVisor's kernel: its own memory is a file as well, larger than a step's may be
@@ -335,26 +391,37 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
       if (!measure) return ran;
       const { cpuMs, peakRssKb } = group.used(); return { ...ran, cost: { ...ran.cost, cpuMs: cpuMs - before, peakRssKb } };
     } : (argv, ms) => runCommand(within(walled(sandboxed(words(argv), view), { fd, closed: read !== null, fileMb })), { ...how(ms), handed: handed(env) });
-    const prints = group && printed(entry.limits.printKb, say), eye = group && watched([...written, own], entry.limits.diskMb, { end: group.end, free });
+    // the step's watcher, in a thread of its own (room.mjs): no look at this step holds up another step's time limit. A step without
+    // limits is not watched; what lies in its outputs before it runs is still noted, for what it leaves
+    const prints = group && printed(entry.limits.printKb, say), eye = await watching([...written, own], group ? entry.limits.diskMb : null, { kill: group?.kills ?? null, end: group?.end, free, cleanMs });
+    let done, ran = false, after = null;
     try {
       // its disk is counted with the running steps' from here on; looked at again, since a caller's enter may have waited
-      room = group && claimed(entry.limits.diskMb); if (room?.fault ?? eye?.fault) return not(room.fault ?? eye.fault);
+      room = group && claimed(entry.limits.diskMb); if (room?.fault ?? (group && eye.fault)) return not(room.fault ?? eye.fault);
       const shifted = moved(); if (shifted) return not(shifted);   // looked at again: a caller's enter may have waited
+      ran = true;
       const first = await part(entry.run, timeoutMs);
       let result = first;
       if (first.code === 0 && !first.timedOut && entry.then) {
         const why = moved(), second = why ? null : await part(entry.then, Math.max(1, timeoutMs - (Date.now() - started)));
         result = why ? { ...not(`its then did not run: ${why}`), cost: first.cost } : { ...second, cost: summed(first.cost, second.cost) };
       }
-      const over = group?.over() ?? eye?.over(), kept = opened?.after ? opened.after(result) : { result, noted: null }, counted = { ...kept.result, ...(over ? { over } : {}) };
+      const over = group ? group.over() ?? await eye.over() : undefined, kept = opened?.after ? opened.after(result) : { result, noted: null }, counted = { ...kept.result, ...(over ? { over } : {}) };
       const noted = [counted.noted, prints?.noted(), kept.noted].filter(Boolean).join("; ");
-      return noted ? { ...counted, noted } : counted;
+      done = noted ? { ...counted, noted } : counted;
     } finally {
       opened?.close?.(); prints?.close(); room?.release?.();
       try { await group?.close(); } catch (error) { console.error(`a step's control group stays: ${error.message}`); }
-      eye?.close();
-      // a folder the step shut is opened and removed (scratch.mjs); one that still cannot go stays, said here; its result is still handed in
-      try { rmSync(asking, { force: true }); drop(own); } catch (error) { console.error(`a step's own folder ${own} stays: ${error.code ?? error.name}`); }
+      // its watcher's last work, in its thread, once the step's processes are gone: what a step that was ended wrote too much of is removed;
+      // the step's own folder goes, what the step shut in it opened first; and its outputs are looked through for what is no plain file and
+      // no folder (room.mjs: ended, notPlain). A folder that cannot go stays, said here and in the result
+      after = await eye.close(ran ? outputs.map(({ pattern, path }) => ({ pattern, path })) : null, own);
+      try { rmSync(asking, { force: true }); if (covers) { rmSync(covers.none, { force: true }); rmdirSync(covers.nothing); } if (!after.own) drop(own); } catch (error) { after.own ??= error.code ?? error.name; }
+      if (after.own) console.error(`a step's own folder ${own} stays: ${after.own}`);
     }
+    // what could not be removed is said in the result, and so is what the step left that is no plain file: named, never refused, since a
+    // link may be an honest one
+    const noted = [done.noted, after.stays, after.own && `its own folder ${own} stays: ${after.own}`].filter(Boolean).join("; ");
+    return { ...done, ...(noted ? { noted } : {}), ...(after.left ? { notPlain: after.left } : {}) };
   });
-};
+});

@@ -13,5 +13,5 @@ const result = await run({
   limits: { memoryMb: 256, cpus: 1, processes: 32, diskMb: 50, printKb: 64 },
   wall: { room: "closed", lighterBecause: "gVisor, the stronger wall, is not installed here" },
 }, { timeoutMs: 10_000 });
-console.log(result);   // code, or why it did not run (refused) or was ended (over, timedOut)
+console.dir(result, { depth: 3 });   // code, or why it did not run (refused) or was ended (over, timedOut); notPlain: links and pipes it left
 process.exitCode = result.refused || result.over ? 1 : result.code ?? 1;

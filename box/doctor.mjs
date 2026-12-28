@@ -4,7 +4,7 @@
 // no runtime is declared, and tries one step there where one is. It writes nothing but these steps' own
 // folders, which the box removes again, and their claims of disk in this user's state folder, given back again (room.mjs).
 import { spawnSync } from "node:child_process";
-import { accessSync, constants as fs, existsSync, mkdirSync, readFileSync, rmdirSync, statSync, statfsSync } from "node:fs";
+import { accessSync, constants as fs, existsSync, mkdirSync, readFileSync, realpathSync, rmdirSync, statSync, statfsSync } from "node:fs";
 import { machine, tmpdir, totalmem } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,7 +110,9 @@ export async function doctor(look = HERE, step = closedStep) {
   return { lines, good };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// started as a program, also where box/ is reached through a link
+const started = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
+if (started()) {
   const { lines, good } = await doctor();
   console.log(lines.join("\n")); process.exitCode = good ? 0 : 1;
 }

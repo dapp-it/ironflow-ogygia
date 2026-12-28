@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -162,6 +162,14 @@ test("OGYGIA_CGROUP names the group the box makes its steps' groups in, and with
   const ask = (env) => spawnSync(process.execPath, ["--input-type=module", "-e", `const { CGROUPS } = await import(${JSON.stringify(new URL("./limits.mjs", import.meta.url).href)}); console.log(CGROUPS)`], { encoding: "utf8", env }).stdout.trim();
   assert.equal(ask({ PATH: process.env.PATH, OGYGIA_CGROUP: "/sys/fs/cgroup/user.slice/x.scope" }), "/sys/fs/cgroup/user.slice/x.scope");
   assert.equal(ask({ PATH: process.env.PATH }), "/sys/fs/cgroup");
+});
+
+test("started through a link to box/, the doctor still looks and delegated.mjs still answers: neither ends at once with nothing said", () => {
+  const dir = scratch("linked-"); symlinkSync(HERE, join(dir, "box"));
+  const typed = (...argv) => spawnSync(process.execPath, argv, { cwd: dir, encoding: "utf8" });
+  const doctor = typed("box/doctor.mjs"), delegated = typed("box/delegated.mjs");
+  assert.match(doctor.stdout, /^the box (can|cannot) close a step here/m, doctor.stderr); assert.equal(doctor.status, doctor.stdout.includes("the box can close a step here") ? 0 : 1);
+  assert.match(delegated.stderr, /^usage: node box\/delegated\.mjs COMMAND\.\.\./); assert.equal(delegated.status, 2);
 });
 
 test("OGYGIA_TIER chooses the tests of tier 2: 2 runs them wherever, 1 leaves them out, unset asks the doctor; another value is refused", () => {
