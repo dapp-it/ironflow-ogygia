@@ -50,6 +50,10 @@ Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig
 - Das arabische Buchstabenzeichen (U+061C), ein Zeichen, das die Leserichtung ändert und nicht zu sehen ist, wird aus dem
   entfernt, was ein Schritt ausgibt, und in den Namen dessen, was ein Schritt hinterlässt, ausgeschrieben (`\u{61c}`), wie die
   Zeichen daneben. Es fehlte in beiden Listen. Ein Test liest die Zeichen jetzt aus der Liste von Unicode selbst (`Bidi_Control`).
+- Der Filter für Systemaufrufe lehnt einen Socket des alten Typs 10 (`SOCK_PACKET`) in jeder Domäne ab, so wie einen rohen
+  Socket (Typ 3). Der Kernel macht aus einem Socket des Typs 10 einen Paket-Socket, egal welche Domäne genannt ist. Bekommen
+  konnte ein Schritt ihn auch bisher nicht: Der Kernel lehnte ab, weil ein Schritt kein Sonderrecht (capability) hält, und
+  gVisor kennt den Typ nicht. Das ist also ein zweites Schloss.
 
 ## 2.2.2 (2026-12-28)
 

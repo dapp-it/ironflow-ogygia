@@ -42,6 +42,9 @@ Repairs to the box, one for each issue named. They are on the branch `dev`; `mai
 - The Arabic letter mark (U+061C), a mark that turns the reading direction and cannot be seen, is taken out of what a step prints
   and written out (`\u{61c}`) in the names of what a step left, like the marks beside it. It was missing from both lists. A test
   now reads the marks from Unicode's own list (`Bidi_Control`).
+- The filter for system calls refuses a socket of the old type 10 (`SOCK_PACKET`) in every domain, as it refuses a raw socket
+  (type 3). The kernel turns a socket of type 10 into a packet socket, whatever domain is named. A step could not get one before
+  either: the kernel refused it, because a step holds no capability, and gVisor does not know the type. So this is a second lock.
 
 ## 2.2.2 (2026-12-28)
 

@@ -372,6 +372,21 @@ test("every refused call is caught by its number on this processor: with a marke
   assert.deepEqual(names.filter((name, at) => plain[at] === MARK), []);
 });
 
+test("a socket of the old type 10 (SOCK_PACKET), which the kernel turns into a packet socket, is refused by every processor's filter, whatever flag stands beside it", () => {
+  const AF = { unix: 1, inet: 2, inet6: 10 }, STREAM = 1, DGRAM = 2, SEQPACKET = 5, PACKET = 10, CLOEXEC = 0o2000000, NONBLOCK = 0o4000;
+  for (const [arch, { audit }] of Object.entries(ARCHES)) {
+    const program = filter({ arch, refusal: MARK }), ask = (...args) => verdict(program, { nr: judgedOn(arch).socket, arch: audit, args });
+    for (const domain of Object.values(AF)) for (const flags of [0, CLOEXEC, NONBLOCK, CLOEXEC | NONBLOCK]) assert.equal(ask(domain, PACKET | flags, 0), ERRNO(MARK), `${arch} socket ${domain} ${PACKET | flags}`);
+    assert.equal(ask(AF.inet, PACKET, 0x0300), ERRNO(MARK), `${arch}: with the protocol "every packet"`);
+    for (const type of [STREAM, DGRAM, SEQPACKET, STREAM | CLOEXEC | NONBLOCK]) assert.equal(ask(AF.unix, type, 0), ALLOWED, `${arch}: the plain type ${type} passes as before`);
+  }
+});
+
+test("asked of this kernel, a socket of the old type 10 gets the filter's answer, not the kernel's own", { skip: LISTED || BOX }, () => {
+  const { socket } = judgedOn(HERE), AF = { unix: 1, inet: 2, inet6: 10 }, PACKET = 10, CLOEXEC = 0o2000000;
+  assert.deepEqual(answers([[socket, AF.inet, PACKET, 0], [socket, AF.inet, PACKET | CLOEXEC, 0x0300], [socket, AF.inet6, PACKET, 0], [socket, AF.unix, PACKET, 0]], MARK), [MARK, MARK, MARK, MARK]);
+});
+
 test("a new namespace, a raw or an odd socket and a pushed keystroke are refused by what is asked, the plain call is not", { skip: LISTED || BOX }, () => {
   const { clone, clone3, socket, ioctl } = judgedOn(HERE), USER = 0x10000000, SIGCHLD = 17, AF = { unix: 1, inet: 2, inet6: 10, netlink: 16, packet: 17, vsock: 40 }, STREAM = 1, DGRAM = 2, RAW = 3, CLOEXEC = 0o2000000;
   const odd = [[clone, USER | SIGCHLD, 0, 0, 0, 0], [clone3, 0, 0], [socket, AF.inet, RAW, 1], [socket, AF.inet, RAW | CLOEXEC, 1], [socket, AF.netlink, RAW, 0], [socket, AF.packet, DGRAM, 0], [socket, AF.vsock, STREAM, 0], [ioctl, 0, 0x5412, 0], [ioctl, 0, 0x541c, 0]];
