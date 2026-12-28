@@ -72,6 +72,10 @@ run node box/example.mjs try cat /etc/passwd     # No such file or directory: th
 own programs and libraries (`runtime`); `/etc` is not among them, so add it if your program needs it. A test types these commands
 and holds this page to the file (`box/example.test.mjs`).
 
+The first argument of `runEntry` is the evidence folder, and the example names none (`null`). The evidence is a folder of yours
+for what steps leave behind: where you name one, `{evidence}/` in `reads` and `outputs` points into it, and the step finds its
+path in the variable `LAB_OUT`.
+
 A step names its wall. One that names none asks for the strongest, `gvisor`. Where gVisor is not declared, or one of its files is
 not the one you declared, that step does not run and says why; no lighter wall takes its place. That is why the example names
 `closed` and gives a reason. With gVisor declared, take the `wall` line out and the same step runs behind gVisor.

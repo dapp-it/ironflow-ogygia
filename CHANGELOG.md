@@ -1,6 +1,7 @@
 # Changelog
 
-Every release of this repository, newest first. Each release is a signed tag `v<version>` in this repository.
+Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
+published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
 ## 2.2.1 (2026-12-28)
 
@@ -26,7 +27,7 @@ The wall `gvisor`: gVisor, a kernel of its own for the program, inside the close
 
 ## 2.1.0 (2026-12-27)
 
-The first release: a program you do not trust runs on Linux in a box of its own.
+The first version: a program you do not trust runs on Linux in a box of its own.
 
 - The wall `closed`: bubblewrap, control groups and a system call filter. The program gets the files you name, one folder to
   write to, no network, and limits on memory, processors, processes, disk and printed words.

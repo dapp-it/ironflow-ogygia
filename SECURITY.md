@@ -29,4 +29,5 @@ wall here is affected.
 
 ## Supported versions
 
-Security fixes go into the latest release. Until there is a first one, they go into the `main` branch.
+No release has been published yet. Until there is a first one, security fixes go into the `main` branch; after that they go
+into the latest release.

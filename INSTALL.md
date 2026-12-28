@@ -186,8 +186,8 @@ checked before they run; never pipe a downloaded script into a shell:
   32-bit arm was not checked here; its download folder lists the builds it has.
 
 **The code:** a clone, `git clone https://github.com/dapp-it/ironflow-ogygia.git` (as root, `apt install git` if it is
-missing). Once there is a release, its `ironflow-ogygia-<version>.tar.gz` and `SHA256SUMS` from the repository's Releases page
-do as well:
+missing). No release has been published yet. Once there is one, its `ironflow-ogygia-<version>.tar.gz` and `SHA256SUMS` from the
+repository's Releases page do as well:
 
 ```bash
 sha256sum -c SHA256SUMS                       # ironflow-ogygia-<version>.tar.gz: OK
