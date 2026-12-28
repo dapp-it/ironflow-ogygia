@@ -181,6 +181,30 @@ test("a step cannot carry a hidden path or an output of its own away inside anot
   assert.equal(nested.code, 0, nested.refused); assert.deepEqual(readdirSync(join(host, "b")), [], "nothing written where the link points"); assert.equal(existsSync(join(evidence, "out/x/b/mine")), true);
 });
 
+test("a hidden path that is a file is covered by an empty file, in a read, in an output and behind the open wall: the step runs, reads nothing of it and cannot change it or move it away", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), at = (name) => join(evidence, name); mkdirSync(at("in")); mkdirSync(at("out"));
+  writeFileSync(at("in/plain"), "plain words"); writeFileSync(at("in/secret"), "hidden words"); symlinkSync("secret", at("in/link")); writeFileSync(at("out/secret"), "hidden words");
+  const hide = [at("in/secret"), at("out/secret")], said = [];
+  const result = await closed(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$LAB_OUT"; cat in/plain > out/plain; cat in/secret in/link out/secret > out/got; echo mine > out/secret; mv out/secret out/away; true'), then: bash('cd "$LAB_OUT"; cat in/secret out/secret out/away >> out/got; true') }, { hide, say: (text) => said.push(text) });
+  assert.equal(result.refused, undefined); assert.equal(result.code, 0, `the step runs: ${said.join("")}`);
+  assert.equal(readFileSync(at("out/plain"), "utf8"), "plain words", "what is not hidden is read"); assert.equal(readFileSync(at("out/got"), "utf8"), "", "the hidden words stay hidden, also through a link to them");
+  assert.equal(readFileSync(at("out/secret"), "utf8"), "hidden words", "and are not changed"); assert.equal(existsSync(at("out/away")), false, "nor moved away");
+  // the open wall has the whole computer read-only: a file hidden there is covered the same way
+  const open = await runEntry(evidence, ["PATH"], hide, { say: () => {} })({ outputs: ["{evidence}/out/"], run: bash('cat "$LAB_OUT/in/secret" "$LAB_OUT/out/secret" > "$LAB_OUT/out/seen"; cat "$LAB_OUT/in/plain" > "$LAB_OUT/out/open"'), wall: { room: "open", lighterBecause: "a test of the box" } }, { timeoutMs: 20000 });
+  assert.equal(open.code, 0, open.refused); assert.equal(readFileSync(at("out/seen"), "utf8"), ""); assert.equal(readFileSync(at("out/open"), "utf8"), "plain words");
+});
+
+test("the wall's words cover a hidden folder with an empty folder and a hidden file with the box's empty file, and without that file no words are made", () => {
+  const folder = scratch("box-"), file = join(folder, "secret"), sub = join(folder, "sub"), blank = join(folder, "blank"); writeFileSync(file, "hidden words"); mkdirSync(sub); writeFileSync(blank, "");
+  const pairs = (words, word) => words.flatMap((one, at) => (one === word ? [words.slice(at + 1, word === "--tmpfs" ? at + 2 : at + 3).join(" ")] : []));
+  for (const read of [[folder], null]) {
+    const words = sandboxed(["true"], { read, hide: [file, sub, join(folder, "missing")], blank });
+    assert.equal(pairs(words, "--ro-bind").includes(`${blank} ${file}`), true, "the file is covered by the empty file"); assert.equal(pairs(words, "--tmpfs").includes(file), false, "and not by a folder, which bubblewrap cannot put there");
+    assert.equal(pairs(words, "--tmpfs").includes(sub), true, "the folder by an empty folder"); assert.equal(words.includes(join(folder, "missing")), false, "what is not there is not covered");
+    assert.throws(() => sandboxed(["true"], { read, hide: [file] }), /no folder/, "a hidden file is never left uncovered");
+  }
+});
+
 test("a step whose read lies below an output of a step that runs waits for it, so nobody moves the read after it was looked at", { skip: BOX }, async () => {
   const evidence = scratch("box-"), host = scratch("host-"); for (const name of ["out", "next"]) mkdirSync(join(evidence, name)); writeFileSync(join(host, "data.json"), "the host's own");
   const first = closed(evidence, { run: bash(`sleep 0.7; ln -s ${host} "$LAB_OUT/out/sub"`) });

@@ -9,6 +9,15 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 2.2.3 (not yet on main)
+
+Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig `dev`; `main` enthält 2.2.2.
+
+- Ein versteckter Pfad, der eine Datei ist, wird mit einer leeren Datei abgedeckt, so wie ein versteckter Ordner mit einem
+  leeren Ordner: in einem Lesepfad, in einer Ausgabe, hinter `gvisor` und hinter `open`. Der Schritt kann ihn nicht lesen,
+  nicht ändern und nicht wegbewegen. Bisher endete bubblewrap mit "Not a directory", nichts lief, und das Ergebnis war Code 1,
+  als wäre das Programm gescheitert. README.md sagt, wofür das dritte Argument von `runEntry` da ist (#15).
+
 ## 2.2.2 (2026-12-28)
 
 Reparaturen an der Box: die Grenze für den Speicherplatz, das Aufräumen, was ein Schritt hinterlässt und was er vom Computer

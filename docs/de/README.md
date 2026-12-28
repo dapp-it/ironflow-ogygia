@@ -163,6 +163,11 @@ Das erste Argument von `runEntry` ist der Beleg-Ordner, und das Beispiel nennt k
 Ordner von dir für das, was Schritte hinterlassen: Wo du einen nennst, zeigt `{evidence}/` in `reads` und `outputs` hinein,
 und der Schritt findet seinen Pfad in der Variablen `LAB_OUT`.
 
+Das dritte Argument von `runEntry` (im Beispiel `[]`) nennt Pfade, die kein Schritt sehen darf, was immer er angibt: zum
+Beispiel einen Schlüssel neben dem Code, den er liest. Ein Ordner wird mit einem leeren Ordner abgedeckt, eine Datei mit einer
+leeren Datei. Der Schritt kann das Abgedeckte weder lesen noch ändern noch wegbewegen. Ein Pfad, den es beim Start des
+Schritts nicht gibt, wird nicht abgedeckt.
+
 Ein Schritt nennt seine Wand. Einer, der keine nennt, verlangt die stärkste, `gvisor`. Wo gVisor nicht angegeben ist oder
 eine seiner Dateien nicht die ist, die du angegeben hast, läuft dieser Schritt nicht und sagt, warum; keine leichtere Wand
 tritt an ihre Stelle. Deshalb nennt das Beispiel `closed` und gibt einen Grund an. Ist gVisor angegeben, nimm die Zeile

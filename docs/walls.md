@@ -160,6 +160,7 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 |---|---|---|
 | a file the step was not given is not there | `example.test.mjs`: "the README's commands: the program reads in/" and "the example's program cannot change what it reads" | the runtime you hand it can be read, all of it |
 | a link leads a step to nothing it did not declare | `box.test.mjs`: "a read reached through a link an earlier step left" and "a step cannot carry a hidden path" | |
+| what the caller hides from every step stays hidden, a folder and a file, in a read and in an output: the step cannot read it, change it or move it away | `box.test.mjs`: "a hidden path that is a file is covered by an empty file", "the wall's words cover a hidden folder" and "a step cannot carry a hidden path" | a path that is not there when the step starts is not covered |
 | nothing is written outside the outputs and the step's own temp folder | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" | |
 | a link or a pipe a step leaves in its outputs is named, and the reader of results reads neither | `box.test.mjs`: "a link and a pipe a step leaves in its outputs"; `room.test.mjs`: "what lies in a step's outputs and is neither a plain file nor a folder"; `result.test.mjs` | only the first 32 are named; a program of yours that reads the outputs another way is not held |
 | a read that lies in an output of the same step is refused | `box.test.mjs`: "a read that lies in an output of the same step" and "the output / is the computer's root" | behind gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; it ran for the commit 2aed57a on one computer (below this table) |
@@ -230,7 +231,7 @@ that holds a hidden path, and the next step found what was hidden.
 | no step without gVisor's files, or with other ones | "without its runtime, or with one that is not what was declared", "a runtime with a file that is missing", "gVisor's files are looked at again" |
 | the step sees gVisor's kernel, not yours | "a step behind gVisor sees gVisor's kernel" |
 | no file it was not given, no service, no socket, nothing written outside its outputs | "behind gVisor a step finds only what it declared" |
-| a hidden path stays hidden | "behind gVisor a step cannot carry a hidden path" |
+| a hidden path stays hidden, a folder and a file | "behind gVisor a step cannot carry a hidden path" and "behind gVisor a hidden path that is a file" |
 | the environment stays inside | "the environment of a step behind gVisor" |
 | memory, processes, processors, disk, words | "a step behind gVisor is held to" and "the group of a step behind gVisor" |
 | its end at the time limit, and with the program that started it, measured or not (section 1) | "a step behind gVisor ends at its time limit" |

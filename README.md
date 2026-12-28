@@ -152,6 +152,10 @@ The first argument of `runEntry` is the evidence folder, and the example names n
 for what steps leave behind: where you name one, `{evidence}/` in `reads` and `outputs` points into it, and the step finds its
 path in the variable `LAB_OUT`.
 
+The third argument of `runEntry` (`[]` in the example) names paths that no step may see, whatever it declares: a key beside the
+code it reads, for example. A folder is covered by an empty folder, and a file by an empty file. The step can neither read what
+is covered, nor change it, nor move it away. A path that is not there when the step starts is not covered.
+
 A step names its wall. One that names none asks for the strongest, `gvisor`. Where gVisor is not declared, or one of its files is
 not the one you declared, that step does not run and says why; no lighter wall takes its place. That is why the example names
 `closed` and gives a reason. With gVisor declared, take the `wall` line out and the same step runs behind gVisor.

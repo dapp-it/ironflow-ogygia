@@ -8,6 +8,15 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 2.2.3 (not yet on main)
+
+Repairs to the box, one for each issue named. They are on the branch `dev`; `main` holds 2.2.2.
+
+- A hidden path that is a file is covered by an empty file, as a hidden folder is by an empty folder: in a read, in an output,
+  behind `gvisor` and behind `open`. The step cannot read it, change it or move it away. Until now bubblewrap ended with "Not a
+  directory", nothing ran, and the result was code 1 as if the program had failed. README.md says what the third argument of
+  `runEntry` is for (#15).
+
 ## 2.2.2 (2026-12-28)
 
 Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and what it reads of the computer.

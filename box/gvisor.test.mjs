@@ -91,6 +91,14 @@ test("behind gVisor a step cannot carry a hidden path or an output of its own aw
   assert.equal(result.code, 0, result.refused); assert.equal(read(join(out, "moved")), ""); assert.equal(read(join(out, "got")), ""); assert.equal(read(join(out, "deep/er/secret")), "hidden words"); assert.equal(read(join(out, "x/b/mine")), "mine\n");
 });
 
+test("behind gVisor a hidden path that is a file is covered by an empty file: the step runs, reads nothing of it and cannot change it or move it away", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), at = (name) => join(evidence, name); mkdirSync(at("in"));
+  writeFileSync(at("in/plain"), "plain words"); writeFileSync(at("in/secret"), "hidden words"); symlinkSync("secret", at("in/link")); writeFileSync(at("out/secret"), "hidden words");
+  const result = await behind(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$LAB_OUT"; cat in/plain > out/plain; cat in/secret in/link out/secret > out/got; echo mine > out/secret; mv out/secret out/away; true'), then: bash('cd "$LAB_OUT"; cat in/secret out/secret out/away >> out/got; true') }, { hide: [at("in/secret"), at("out/secret")] });
+  assert.equal(result.refused, undefined); assert.equal(result.code, 0, "the step runs");
+  assert.equal(read(at("out/plain")), "plain words"); assert.equal(read(at("out/got")), "", "the hidden words stay hidden"); assert.equal(read(at("out/secret")), "hidden words", "and are not changed"); assert.equal(existsSync(at("out/away")), false, "nor moved away");
+});
+
 test("the environment of a step behind gVisor stands on no command line, in no program outside the box and in no file outside it", { skip: GVISOR }, async () => {
   const evidence = evidenceFolder(), steps = scratch("steps-"), secret = `planted-${process.pid}-${Date.now()}`;
   const running = behind(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$LAB_OUT/out/seen"; sleep 1') }, { measure: true, steps });

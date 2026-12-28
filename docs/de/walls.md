@@ -185,6 +185,7 @@ er ausprobiert, auf dem Computer, auf dem er läuft, und nichts darüber hinaus.
 |---|---|---|
 | eine Datei, die der Schritt nicht bekommen hat, ist nicht da | `example.test.mjs`: "the README's commands: the program reads in/" und "the example's program cannot change what it reads" | die Laufzeitumgebung, die du ihm gibst, kann gelesen werden, und zwar ganz |
 | ein Link führt einen Schritt zu nichts, was er nicht angegeben hat | `box.test.mjs`: "a read reached through a link an earlier step left" und "a step cannot carry a hidden path" | |
+| was der Aufrufer vor jedem Schritt versteckt, bleibt versteckt, ein Ordner und eine Datei, in einem Lesepfad und in einer Ausgabe: Der Schritt kann es nicht lesen, nicht ändern und nicht wegbewegen | `box.test.mjs`: "a hidden path that is a file is covered by an empty file", "the wall's words cover a hidden folder" und "a step cannot carry a hidden path" | ein Pfad, den es beim Start des Schritts nicht gibt, wird nicht abgedeckt |
 | nichts wird außerhalb der Ausgaben und des eigenen temporären Ordners des Schritts geschrieben | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" | |
 | ein Link oder eine Pipe, die ein Schritt in seinen Ausgaben hinterlässt, wird genannt, und der Leser der Ergebnisse liest keines von beiden | `box.test.mjs`: "a link and a pipe a step leaves in its outputs"; `room.test.mjs`: "what lies in a step's outputs and is neither a plain file nor a folder"; `result.test.mjs` | nur die ersten 32 werden genannt; ein Programm von dir, das die Ausgaben auf andere Weise liest, wird nicht gehalten |
 | ein Lesepfad, der in einer Ausgabe desselben Schritts liegt, wird abgelehnt | `box.test.mjs`: "a read that lies in an output of the same step" und "the output / is the computer's root" | hinter gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; er ist für den Commit 2aed57a auf einem Computer gelaufen (unter dieser Tabelle) |
@@ -262,7 +263,7 @@ fände, was versteckt war.
 | kein Schritt ohne gVisors Dateien oder mit anderen | "without its runtime, or with one that is not what was declared", "a runtime with a file that is missing", "gVisor's files are looked at again" |
 | der Schritt sieht gVisors Kernel, nicht deinen | "a step behind gVisor sees gVisor's kernel" |
 | keine Datei, die er nicht bekommen hat, kein Dienst, kein Socket, nichts außerhalb seiner Ausgaben geschrieben | "behind gVisor a step finds only what it declared" |
-| ein versteckter Pfad bleibt versteckt | "behind gVisor a step cannot carry a hidden path" |
+| ein versteckter Pfad bleibt versteckt, ein Ordner und eine Datei | "behind gVisor a step cannot carry a hidden path" und "behind gVisor a hidden path that is a file" |
 | die Umgebung bleibt innen | "the environment of a step behind gVisor" |
 | Arbeitsspeicher, Prozesse, Prozessoren, Speicherplatz, Wörter | "a step behind gVisor is held to" und "the group of a step behind gVisor" |
 | sein Ende an der Zeitgrenze, und mit dem Programm, das ihn gestartet hat, ob gemessen oder nicht (Abschnitt 1) | "a step behind gVisor ends at its time limit" |

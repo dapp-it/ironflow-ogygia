@@ -3,7 +3,7 @@
 // step's reads, outputs and folder of its own; its measuring parent. It reads node's own library and these files, nothing else.
 // A program that runs steps through it may add its own to each (adds).
 import { spawn } from "node:child_process";
-import { closeSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { closeSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, realpathSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -189,20 +189,30 @@ export function walled([, ...words], { fd, closed, fileMb = null }) {
  *  with them, only the runtime and its reads (confined above), in a box closed by default (CLOSED above, its own /dev with
  *  64 MB of shared memory, a read-only root). Either way writable only its declared
  *  outputs (write) and its own folder (own: its temp folder and what the caller puts there), and /proc is its own.
- *  The hidden paths are covered by an empty tmpfs AFTER the outputs are bound, so an output that
- *  holds a hidden path never uncovers it; own is bound last, from inside the hidden steps folder. Only hidden paths that
+ *  The hidden paths are covered AFTER the outputs are bound, so an output that
+ *  holds a hidden path never uncovers it; own is bound last, from inside the hidden steps folder. A hidden folder is covered by an empty
+ *  tmpfs. What else is hidden, a file, a pipe or a socket, is covered by the box's empty file (blank), bound read-only: bubblewrap cannot put
+ *  a folder there, and ended with "Not a directory" before anything of the step ran. A link is covered where it points. A step can
+ *  neither read nor change what is covered, nor move it away. Without blank no words are made for a hidden path that is no folder: it is
+ *  never left uncovered. Only hidden paths that
  *  exist are covered: a missing one holds nothing, and bwrap would create it. A step WITHOUT declared reads is not closed: it
  *  has the box's devices, network and processes, and Docker still answers inside, so it can still reach every file; closing
  *  the rest while that socket is there would only look like safety. gvisor (its runtime, and the descriptor of the step's declaration): the
  *  same view, put together in a folder of the box, and gVisor started, which serves it to the step; the command is in the declaration.
  *  covers: an empty file and an empty folder of the box, { none, nothing }: a closed step's /proc is covered with them (procCovered). The
  *  open wall is not covered, and behind gVisor the step reads gVisor's own /proc. */
-export function sandboxed(argv, { write = [], hide = [], own = null, read = null, fileMb = null, gvisor = null, covers = null } = {}) {
-  const present = hide.filter((path) => existsSync(path)), closed = read !== null, places = [...new Set([...write, ...write.flatMap((path) => between(path, [...write, ...present]))])].sort((a, b) => a.length - b.length);
+export function sandboxed(argv, { write = [], hide = [], own = null, read = null, fileMb = null, gvisor = null, covers = null, blank = null } = {}) {
+  const kinds = hide.flatMap((path) => { try { return [{ path, folder: statSync(path).isDirectory() }]; } catch { return []; } }), present = kinds.map((one) => one.path);
+  const closed = read !== null, places = [...new Set([...write, ...write.flatMap((path) => between(path, [...write, ...present]))])].sort((a, b) => a.length - b.length);
+  const covered = (at = "") => kinds.flatMap(({ path, folder }) => {
+    if (folder) return ["--tmpfs", `${at}${path}`];
+    if (!blank) throw new Error(`the hidden path ${path} is no folder, and no empty file of the box is named to cover it with`);
+    return ["--ro-bind", blank, `${at}${path}`];
+  });
   if (gvisor) return ["bwrap", ...NESTED, "--proc", "/proc", ...around(gvisor.runtime, gvisor.fd), ...confined(read, STEP), ...places.flatMap((path) => ["--bind", path, `${STEP}${path}`]),
-    ...present.flatMap((path) => ["--tmpfs", `${STEP}${path}`]), ...(own ? ["--bind", own, `${STEP}${own}`] : []), "--remount-ro", "/", "--", ...START];
+    ...covered(STEP), ...(own ? ["--bind", own, `${STEP}${own}`] : []), "--remount-ro", "/", "--", ...START];
   return ["bwrap", ...(closed ? [...CLOSED, ...confined(read), "--dev", "/dev", "--size", SHARED_MEMORY, "--tmpfs", "/dev/shm"] : ["--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev"]), "--proc", "/proc", ...(closed && covers ? procCovered(covers) : []),
-    ...places.flatMap((path) => ["--bind", path, path]), ...present.flatMap((path) => ["--tmpfs", path]),
+    ...places.flatMap((path) => ["--bind", path, path]), ...covered(),
     ...(own ? ["--bind", own, own] : []), ...(closed ? ["--remount-ro", "/", "--", ...LIMITS, ...(fileMb ? [`--fsize=${fileMb * 1024 * 1024}`] : []), "--"] : ["--"]), ...argv];
 }
 
@@ -375,14 +385,16 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
     mkdirSync(scratch, { mode: 0o700 });
     // its system call filter lies beside its folder, never in it: the step could rewrite it there before its then
     const asking = `${own}.calls`; if (asked) writeFileSync(asking, asked, { mode: 0o600 });
-    // what covers a closed step's /proc lies beside its folder too: an empty file and an empty folder, read-only
-    const covers = asked && !itsOwn ? { none: `${own}.none`, nothing: `${own}.nothing` } : null;
-    if (covers) { writeFileSync(covers.none, "", { mode: 0o400 }); mkdirSync(covers.nothing, { mode: 0o500 }); }
+    // what covers lies beside its folder too, read-only: an empty file for every step, laid over a hidden path that is no folder (sandboxed),
+    // and for a closed step's /proc that file and an empty folder
+    const blank = `${own}.none`; writeFileSync(blank, "", { mode: 0o400 });
+    const covers = asked && !itsOwn ? { none: blank, nothing: `${own}.nothing` } : null;
+    if (covers) mkdirSync(covers.nothing, { mode: 0o500 });
     const opened = adds.enter ? await adds.enter(entry, own) : null;
     // LAB_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
     Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { LAB_OUT: base } : {}) });
     const within = group ? (argv) => group.argv(argv, asking) : (argv) => argv, fileMb = group ? entry.limits.diskMb : null;
-    const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, fileMb, covers }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
+    const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, fileMb, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
     const part = itsOwn ? async (argv, ms) => {
       const before = group.used().cpuMs, step = declaration({ argv: words(argv), env, cwd: standing(tree, [...read, ...written, own]), writes: [...written, own].sort((a, b) => a.length - b.length), processes: entry.limits.processes, fileMb, sharedMemory: SHARED_MEMORY });
       // the file size is held by gVisor's kernel: its own memory is a file as well, larger than a step's may be
@@ -416,7 +428,7 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps 
       // the step's own folder goes, what the step shut in it opened first; and its outputs are looked through for what is no plain file and
       // no folder (room.mjs: ended, notPlain). A folder that cannot go stays, said here and in the result
       after = await eye.close(ran ? outputs.map(({ pattern, path }) => ({ pattern, path })) : null, own);
-      try { rmSync(asking, { force: true }); if (covers) { rmSync(covers.none, { force: true }); rmdirSync(covers.nothing); } if (!after.own) drop(own); } catch (error) { after.own ??= error.code ?? error.name; }
+      try { rmSync(asking, { force: true }); rmSync(blank, { force: true }); if (covers) rmdirSync(covers.nothing); if (!after.own) drop(own); } catch (error) { after.own ??= error.code ?? error.name; }
       if (after.own) console.error(`a step's own folder ${own} stays: ${after.own}`);
     }
     // what could not be removed is said in the result, and so is what the step left that is no plain file: named, never refused, since a
