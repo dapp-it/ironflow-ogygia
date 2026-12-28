@@ -1,0 +1,26 @@
+# Where a family of the file registry may take its files from: one set of vectors for every check that holds a registry
+# to its rules. Iron-Flow's scripts/file-registry.mjs reads it before it judges a registry (the checker is checked first), and its
+# test reads it; a repository cut from Iron-Flow carries a byte-equal copy for its own guard. Neither keeps a list of its own. A change
+# of the rule starts in Iron-Flow, and every check follows.
+#
+# The rule (README.md: "A family names its folder and its kinds; a family that takes everything is refused"): a place that begins
+# with `*` names no folder, so it takes files from everywhere and is refused. The bare `*` is the top folder's own files, because
+# a `*` never crosses a `/`. Every place is quoted: a bare `*` is an alias in YAML.
+fault: "takes files from everywhere ({place}): a family names its folder"
+places:
+  - {place: "**", everywhere: true, why: "every file"}
+  - {place: "**/x/*", everywhere: true, why: "every folder x, wherever it lies"}
+  - {place: "**/*.md", everywhere: true, why: "every file of a kind, wherever it lies"}
+  - {place: "*.md", everywhere: true, why: "a kind is named in kinds, not in the place"}
+  - {place: "*-notes.md", everywhere: true, why: "begins with *, like *.md"}
+  - {place: "*/pom.xml", everywhere: true, why: "every folder at the top, so it names none"}
+  - {place: "*/src/main/**", everywhere: true, why: "every folder at the top, so it names none"}
+  - {place: "*", everywhere: false, why: "the top folder's own files: a * never crosses a /"}
+  - {place: "pom.xml", everywhere: false, why: "one file, named"}
+  - {place: "README.md", everywhere: false, why: "one file, named"}
+  - {place: "docs/**", everywhere: false, why: "one folder, named, and all below it"}
+  - {place: "docs/registry/*", everywhere: false, why: "one folder, named"}
+  - {place: ".github/workflows/*", everywhere: false, why: "one folder, named"}
+  - {place: "iron-open-guards/src/test/**", everywhere: false, why: "one folder, named"}
+  - {place: "{iron-open-bom,iron-open-guards}/pom.xml", everywhere: false, why: "folders named one by one"}
+  - {place: "iron-*/pom.xml", everywhere: false, why: "begins with a name: the folders it takes start with it"}
