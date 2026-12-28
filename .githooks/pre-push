@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# The three scans before every push of this repository, on the machine that pushes. Git runs this hook when
+# the clone says `git config core.hooksPath .githooks`, and the gate before a push runs it too. For every commit a push carries it
+# scans the BARE revision: everything that commit reaches, the root commit included, whatever the remote holds already.
+#   1. the secret scan in full: patterns, keys, paths, packed files, the local secret values and the private words;
+#   2. the third-party texts, over the tree of the pushed commit;
+#   3. the sealed texts, against the sealed reference set.
+# Three inputs lie on the machine only and are named in the environment of the push, never in this repository:
+#   WQ_SCAN_SECRETS   the folder of the local secret values
+#   WQ_PRIVATE_WORDS  the list of private words (a missing list is red here, never "not checked")
+#   WQ_SEALED_REFS    the folder of the sealed reference set
+# Without one of them, or with WQ_SCAN_CI set, the push is refused: a check that cannot run here is no check.
+# A file of judged places (WQ_SEALED_JUDGED) is not handed on: every place a sealed text repeats at refuses the push.
+set -uo pipefail
+
+refuse() { echo "pre-push: $*; the push is refused" >&2; exit 1; }
+root="$(git rev-parse --show-toplevel)" || refuse "not inside a checkout"
+# Git may hand a hook its own GIT_ variables; the scans build throwaway repositories of their own and read this one by its root.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR
+unset WQ_SEALED_JUDGED
+scanners="$root/.github/scanners"
+[[ -z "${WQ_SCAN_CI:-}" ]] || refuse "WQ_SCAN_CI is set: before a push the values and the private words are checked, not left out"
+[[ -n "${WQ_SCAN_SECRETS:-}" && -d "${WQ_SCAN_SECRETS:-}" ]] || refuse "WQ_SCAN_SECRETS names no folder of local secret values"
+[[ -n "${WQ_PRIVATE_WORDS:-}" && -f "${WQ_PRIVATE_WORDS:-}" ]] || refuse "WQ_PRIVATE_WORDS names no list of private words"
+[[ -n "${WQ_SEALED_REFS:-}" ]] || refuse "WQ_SEALED_REFS names no folder of the sealed reference set"
+for one in secret-scan.sh range_lines.py planted.py sealed-scan.py third-party-texts.test.mjs; do
+  [[ -f "$scanners/$one" ]] || refuse "the scanner .github/scanners/$one is missing"
+done
+command -v node >/dev/null || refuse "node is not on PATH, so the third-party texts cannot be checked"
+
+mapfile -t pushed   # "<local ref> <local sha> <remote ref> <remote sha>", one line per ref; read whole before any scan runs
+scanned=0
+for line in "${pushed[@]}"; do
+  read -r local_ref local_sha remote_ref _ <<<"$line"
+  [[ -n "${local_sha:-}" && ! "$local_sha" =~ ^0+$ ]] || continue   # a deleted ref publishes nothing
+  echo "pre-push: $local_ref -> $remote_ref: the three scans over everything $local_sha reaches"
+  WQ_SCAN_REPO="$root" WQ_SCAN_RANGE="$local_sha" bash "$scanners/secret-scan.sh" </dev/null \
+    || refuse "the secret scan of $local_sha did not end clean"
+  tree="$(mktemp -d)" || refuse "no temporary folder for the tree of $local_sha"
+  if git -C "$root" worktree add -q --detach "$tree/tree" "$local_sha" </dev/null; then
+    THIRD_PARTY_TEXTS_REPO="$tree/tree" node --test "$scanners/third-party-texts.test.mjs" </dev/null
+    texts=$?
+    git -C "$root" worktree remove --force "$tree/tree" </dev/null || texts=1
+  else
+    texts=1
+  fi
+  rm -rf "$tree"
+  (( texts == 0 )) || refuse "the third-party texts of $local_sha did not pass"
+  python3 -I "$scanners/sealed-scan.py" scan "$local_sha" "$root" </dev/null || refuse "the sealed scan of $local_sha did not end clean"
+  scanned=$((scanned + 1))
+done
+echo "pre-push: $scanned pushed commit(s), each through the three scans"
