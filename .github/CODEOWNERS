@@ -1,0 +1,5 @@
+# Who reviews what. The default branch's ruleset requires a code owner's review on every pull request.
+# dev is the organisation's team of maintainers. GitHub asks a team for that review only while the team is visible and holds write
+# access on this repository; without it, GitHub reports an error for this file and the code-owner review has no owner to ask.
+*           @dapp-it/dev
+/.github/   @dapp-it/dev
