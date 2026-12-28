@@ -17,6 +17,13 @@ Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig
   leeren Ordner: in einem Lesepfad, in einer Ausgabe, hinter `gvisor` und hinter `open`. Der Schritt kann ihn nicht lesen,
   nicht ändern und nicht wegbewegen. Bisher endete bubblewrap mit "Not a directory", nichts lief, und das Ergebnis war Code 1,
   als wäre das Programm gescheitert. README.md sagt, wofür das dritte Argument von `runEntry` da ist (#15).
+- Das `/dev` eines Schritts ist nur lesbar, hinter `closed` und hinter `gvisor`. Bisher konnte ein Schritt dort Dateien,
+  Ordner und Links anlegen, obwohl die Texte sagten, beschreibbar seien nur die angegebenen Ausgaben und ein eigener Ordner.
+  Die Geräte funktionieren weiter, und ein eigenes Terminal des Schritts auch. Ein Programm, das in `/dev` einen neuen Namen
+  anlegt, scheitert jetzt. Die Texte nennen den dritten Ort, an dem ein Schritt schreiben kann: seinen gemeinsam genutzten
+  Arbeitsspeicher (`/dev/shm`, 64 MB), der im Arbeitsspeicher liegt und von der Grenze für den Arbeitsspeicher gehalten wird,
+  nicht von der für den Speicherplatz. docs/walls.md sagt, wann ein Schritt hinter gVisor ein eigenes `/tmp` hat und wann
+  nicht (#16).
 
 ## 2.2.2 (2026-12-28)
 

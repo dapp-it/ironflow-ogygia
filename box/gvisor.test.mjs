@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runEntry } from "./box.mjs";
 import { GVISOR_ASKS, filter } from "./calls.mjs";
-import { RUNTIME, declaredRuntime, programsFor, runtimeFault, runtimeOf } from "./gvisor.mjs";
+import { RUNTIME, declaration, declaredRuntime, programsFor, runtimeFault, runtimeOf } from "./gvisor.mjs";
 import { CGROUPS, GROUP } from "./limits.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX, GVISOR } from "./tiers.mjs";
@@ -97,6 +97,14 @@ test("behind gVisor a hidden path that is a file is covered by an empty file: th
   const result = await behind(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$LAB_OUT"; cat in/plain > out/plain; cat in/secret in/link out/secret > out/got; echo mine > out/secret; mv out/secret out/away; true'), then: bash('cd "$LAB_OUT"; cat in/secret out/secret out/away >> out/got; true') }, { hide: [at("in/secret"), at("out/secret")] });
   assert.equal(result.refused, undefined); assert.equal(result.code, 0, "the step runs");
   assert.equal(read(at("out/plain")), "plain words"); assert.equal(read(at("out/got")), "", "the hidden words stay hidden"); assert.equal(read(at("out/secret")), "hidden words", "and are not changed"); assert.equal(existsSync(at("out/away")), false, "nor moved away");
+});
+
+test("behind gVisor a step writes its outputs, its own folder and its shared memory: /dev is read-only, and its devices still work", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), at = (name) => join(evidence, name);
+  const result = await behind(evidence, { run: bash('w() { [ -d "$2" ] && ( : > "$2/.written" ) 2>/dev/null && echo "$1"; }; { w / /; w /dev /dev; w /dev/shm /dev/shm; w /dev/pts /dev/pts; w /proc /proc; w /usr /usr; w /etc /etc; w evidence "$LAB_OUT"; w out "$LAB_OUT/out"; w TMPDIR "$TMPDIR"; } > "$LAB_OUT/out/writable"; mkdir /dev/mine 2>/dev/null; ln -s /etc/hostname /dev/link 2>/dev/null; ls /dev > "$LAB_OUT/out/dev"; { echo x > /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/zero | wc -c && python3 -c "import os, pty; a, b = pty.openpty(); print(os.ttyname(b)[:9])"; } > "$LAB_OUT/out/devices" 2>&1; true') });
+  assert.equal(result.code, 0, result.refused); assert.deepEqual(read(at("out/writable")).trim().split("\n"), ["/dev/shm", "out", "TMPDIR"], "the places a step can write");
+  assert.equal(read(at("out/dev")).split("\n").some((name) => ["mine", "link", ".written"].includes(name)), false, "nothing is made in /dev"); assert.deepEqual(read(at("out/devices")).trim().split("\n"), ["4", "4", "/dev/pts/"], "the devices and a terminal of its own still work");
+  assert.deepEqual(JSON.parse(declaration({ argv: ["true"], env: {}, cwd: "/", writes: [], processes: 4, fileMb: 1, sharedMemory: "1" })).mounts.find((one) => one.destination === "/dev").options, ["ro"], "its declaration says so");
 });
 
 test("the environment of a step behind gVisor stands on no command line, in no program outside the box and in no file outside it", { skip: GVISOR }, async () => {

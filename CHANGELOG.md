@@ -16,6 +16,11 @@ Repairs to the box, one for each issue named. They are on the branch `dev`; `mai
   behind `gvisor` and behind `open`. The step cannot read it, change it or move it away. Until now bubblewrap ended with "Not a
   directory", nothing ran, and the result was code 1 as if the program had failed. README.md says what the third argument of
   `runEntry` is for (#15).
+- A step's `/dev` is read-only, behind `closed` and behind `gvisor`. Until now a step could make files, folders and links
+  there, although the texts said "writable only the declared outputs and a folder of its own". The devices still work, and so
+  does a terminal of the step's own. A program that makes a new name in `/dev` now fails. The texts name the third place a step
+  can write: its shared memory (`/dev/shm`, 64 MB), which lies in memory and is held by its memory limit, not by its disk limit.
+  docs/walls.md says when a step behind gVisor has a `/tmp` of its own, and when not (#16).
 
 ## 2.2.2 (2026-12-28)
 

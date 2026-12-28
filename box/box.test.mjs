@@ -205,6 +205,23 @@ test("the wall's words cover a hidden folder with an empty folder and a hidden f
   }
 });
 
+test("a closed step writes its outputs, its own folder and its shared memory, and nothing else: /dev is read-only, its devices still work, and what fills /dev/shm counts against its memory", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), at = (name) => join(evidence, name); mkdirSync(at("out"));
+  const result = await closed(evidence, { run: bash('w() { [ -d "$2" ] && ( : > "$2/.written" ) 2>/dev/null && echo "$1"; }; { w / /; w /dev /dev; w /dev/shm /dev/shm; w /dev/pts /dev/pts; w /proc /proc; w /usr /usr; w /etc /etc; w evidence "$LAB_OUT"; w out "$LAB_OUT/out"; w TMPDIR "$TMPDIR"; } > "$LAB_OUT/out/writable"; mkdir /dev/mine 2>/dev/null; ln -s /etc/hostname /dev/link 2>/dev/null; ls /dev > "$LAB_OUT/out/dev"; { echo x > /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/zero | wc -c && python3 -c "import os, pty; a, b = pty.openpty(); print(os.ttyname(b)[:9])"; } > "$LAB_OUT/out/devices" 2>&1; true') });
+  assert.equal(result.code, 0, result.refused); assert.deepEqual(lines(at("out/writable")), ["/dev/shm", "out", "TMPDIR"], "the places a step can write");
+  assert.equal(lines(at("out/dev")).some((name) => ["mine", "link", ".written"].includes(name)), false, "nothing is made in /dev"); assert.deepEqual(lines(at("out/devices")), ["4", "4", "/dev/pts/"], "the devices and a terminal of its own still work");
+  // /dev/shm holds 64 MB and lies in memory: the step's memory limit holds it, its disk limit does not count it
+  const full = await closed(evidence, { limits: { ...LIMITS, memoryMb: 32 }, run: bash('i=0; while [ $i -lt 9 ]; do head -c 7000000 /dev/zero > /dev/shm/$i || break; i=$((i+1)); done; sleep 2') });
+  assert.match(full.over ?? "", /^it went over its memory limit of 32 MB/, "63 MB of shared memory under a memory limit of 32 MB");
+});
+
+test("the wall's words make a closed step's /dev read-only once everything is bound, and leave its shared memory beside it; behind gVisor its declaration says the same", () => {
+  const words = sandboxed(["true"], { read: [], write: ["/somewhere/out"], own: "/somewhere/own" }), ro = words.flatMap((word, at) => (word === "--remount-ro" ? [words[at + 1]] : []));
+  assert.deepEqual(ro, ["/dev", "/"], "/dev, then the root"); assert.equal(words.indexOf("--remount-ro") > words.lastIndexOf("--bind"), true, "after the last bind");
+  assert.equal(words.join(" ").includes("--tmpfs /dev/shm"), true, "its shared memory is a place of its own, and stays writable");
+  assert.equal(sandboxed(["true"], { read: null }).includes("--remount-ro"), false, "the open wall has the computer's /dev, read-only with the rest");
+});
+
 test("a step whose read lies below an output of a step that runs waits for it, so nobody moves the read after it was looked at", { skip: BOX }, async () => {
   const evidence = scratch("box-"), host = scratch("host-"); for (const name of ["out", "next"]) mkdirSync(join(evidence, name)); writeFileSync(join(host, "data.json"), "the host's own");
   const first = closed(evidence, { run: bash(`sleep 0.7; ln -s ${host} "$LAB_OUT/out/sub"`) });

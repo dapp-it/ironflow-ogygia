@@ -180,8 +180,10 @@ Die Box tut vier Dinge, und jedes hat seinen Grund.
 - **Sie schließt.** Warum: Was ein Programm nicht erreichen kann, kann es nicht lesen, ändern oder wegschicken. Kein
   Netzwerk außer einem leeren eigenen Loopback; seine eigene Sicht auf Prozesse, IPC, den Namen des Computers und
   Kontrollgruppen; kein Sonderrecht (capability), kein neuer Benutzer-Namensraum; ein nur lesbares Wurzelverzeichnis, das
-  nur die Laufzeitumgebung und die angegebenen Lesepfade enthält; beschreibbar sind nur die angegebenen Ausgaben und ein
-  eigener temporärer Ordner, der danach entfernt wird. Von `/proc` hat es seine eigenen Prozesse und eine kurze Liste, die
+  nur die Laufzeitumgebung und die angegebenen Lesepfade enthält; beschreibbar sind nur die angegebenen Ausgaben, ein
+  eigener temporärer Ordner, der danach entfernt wird, und 64 MB gemeinsam genutzter Arbeitsspeicher (`/dev/shm`), die auf
+  seine Grenze für den Arbeitsspeicher angerechnet werden und weg sind, wenn er endet. Sein `/dev` ist sein eigenes und nur
+  lesbar. Von `/proc` hat es seine eigenen Prozesse und eine kurze Liste, die
   Programme brauchen; jeder andere Eintrag ist abgedeckt und gibt nichts her. Wenn der Schritt endet, sind seine Programme
   weg.
 - **Sie begrenzt.** Warum: Damit ein Programm nicht den Computer für alle anderen aufbrauchen kann. Eine Kontrollgruppe für

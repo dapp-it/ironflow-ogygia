@@ -166,7 +166,8 @@ The box does four things, and each has its reason.
 
 - **It closes.** Why: what a program cannot reach, it cannot read, change or send away. No network but an empty loopback of its own; its own view of processes, IPC, host name and control groups;
   no capability, no new user namespace; a read-only root that holds only the runtime and the declared reads; writable only the
-  declared outputs and a temp folder of its own, removed afterwards. Of `/proc` it has its own processes and a short list that
+  declared outputs, a temp folder of its own, removed afterwards, and 64 MB of shared memory (`/dev/shm`), which count against
+  its memory limit and are gone when it ends. Its `/dev` is its own and read-only. Of `/proc` it has its own processes and a short list that
   programs need; every other entry is covered and gives nothing. When the step ends, its programs are gone.
 - **It limits.** Why: so that one program cannot use up the computer for everybody else. A control group for memory, processors and processes; the size of each file, held by the kernel; the words it
   prints; and the sum of what it writes. That sum is taken from outside, by a watcher in a thread of the step's own: it reads the

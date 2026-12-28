@@ -186,9 +186,11 @@ export function walled([, ...words], { fd, closed, fileMb = null }) {
 }
 
 /** The step's command inside a bubblewrap sandbox: with no declared reads (read null), the whole box READ-ONLY;
- *  with them, only the runtime and its reads (confined above), in a box closed by default (CLOSED above, its own /dev with
- *  64 MB of shared memory, a read-only root). Either way writable only its declared
- *  outputs (write) and its own folder (own: its temp folder and what the caller puts there), and /proc is its own.
+ *  with them, only the runtime and its reads (confined above), in a box closed by default (CLOSED above, its own /dev, read-only once
+ *  everything is bound, with 64 MB of shared memory, a read-only root). Either way writable only its declared
+ *  outputs (write) and its own folder (own: its temp folder and what the caller puts there), and for a closed step its shared memory
+ *  (/dev/shm): that lies in memory, so its memory limit holds it and its disk limit does not count it. A device can be written through a
+ *  read-only /dev, a new name there cannot be made. /proc is its own.
  *  The hidden paths are covered AFTER the outputs are bound, so an output that
  *  holds a hidden path never uncovers it; own is bound last, from inside the hidden steps folder. A hidden folder is covered by an empty
  *  tmpfs. What else is hidden, a file, a pipe or a socket, is covered by the box's empty file (blank), bound read-only: bubblewrap cannot put
@@ -213,7 +215,7 @@ export function sandboxed(argv, { write = [], hide = [], own = null, read = null
     ...covered(STEP), ...(own ? ["--bind", own, `${STEP}${own}`] : []), "--remount-ro", "/", "--", ...START];
   return ["bwrap", ...(closed ? [...CLOSED, ...confined(read), "--dev", "/dev", "--size", SHARED_MEMORY, "--tmpfs", "/dev/shm"] : ["--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev"]), "--proc", "/proc", ...(closed && covers ? procCovered(covers) : []),
     ...places.flatMap((path) => ["--bind", path, path]), ...covered(),
-    ...(own ? ["--bind", own, own] : []), ...(closed ? ["--remount-ro", "/", "--", ...LIMITS, ...(fileMb ? [`--fsize=${fileMb * 1024 * 1024}`] : []), "--"] : ["--"]), ...argv];
+    ...(own ? ["--bind", own, own] : []), ...(closed ? ["--remount-ro", "/dev", "--remount-ro", "/", "--", ...LIMITS, ...(fileMb ? [`--fsize=${fileMb * 1024 * 1024}`] : []), "--"] : ["--"]), ...argv];
 }
 
 /** Where one output pattern points: a folder when it ends in /. made: the box makes it
