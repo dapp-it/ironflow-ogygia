@@ -163,10 +163,11 @@ Das erste Argument von `runEntry` ist der Beleg-Ordner, und das Beispiel nennt k
 Ordner von dir für das, was Schritte hinterlassen: Wo du einen nennst, zeigt `{evidence}/` in `reads` und `outputs` hinein,
 und der Schritt findet seinen Pfad in der Variablen `LAB_OUT`.
 
-Das dritte Argument von `runEntry` (im Beispiel `[]`) nennt Pfade, die kein Schritt sehen darf, was immer er angibt: zum
-Beispiel einen Schlüssel neben dem Code, den er liest. Ein Ordner wird mit einem leeren Ordner abgedeckt, eine Datei mit einer
-leeren Datei. Der Schritt kann das Abgedeckte weder lesen noch ändern noch wegbewegen. Ein Pfad, den es beim Start des
-Schritts nicht gibt, wird nicht abgedeckt.
+Das dritte Argument von `runEntry` (im Beispiel `[]`) ist eine Liste von Pfaden, die kein Schritt sehen darf, was immer er
+angibt: zum Beispiel ein Schlüssel neben dem Code, den er liest. Jeder Pfad ist absolut. Ein Ordner wird mit einem leeren Ordner
+abgedeckt, eine Datei mit einer leeren Datei, und zwar dort, wo sie wirklich liegen: Ein Pfad, den du über einen Link nennst,
+wird dort abgedeckt, wohin der Link führt. Der Schritt kann das Abgedeckte weder lesen noch ändern noch wegbewegen. Ein Pfad,
+den es beim Start des Schritts nicht gibt, wird nicht abgedeckt, und ein zweiter Name derselben Datei (ein Hardlink) auch nicht.
 
 Ein Schritt nennt seine Wand. Einer, der keine nennt, verlangt die stärkste, `gvisor`. Wo gVisor nicht angegeben ist oder
 eine seiner Dateien nicht die ist, die du angegeben hast, läuft dieser Schritt nicht und sagt, warum; keine leichtere Wand
@@ -207,9 +208,9 @@ Die Box tut vier Dinge, und jedes hat seinen Grund.
   nicht kann. Ein Aufruf, der neuer ist als der neueste geprüfte (`REVIEWED` in `box/calls.mjs`), antwortet "not known"
   (nicht bekannt).
 - **Sie lehnt lieber ab, als zu raten.** Warum: Ein Programm, das nicht gelaufen ist, hat keinen Schaden angerichtet. Ohne
-  Grenzen, ohne Befehl oder ohne Zeitgrenze, mit einem Ordner, den es nicht gibt, mit einem Pfad, der woandershin führt, mit
-  einem Lesepfad, der in einer seiner eigenen Ausgaben liegt, oder auf einem Computer, dem ein Teil fehlt, läuft der Schritt
-  nicht, und die Box sagt, warum (`refused` im Ergebnis).
+  Grenzen, ohne Befehl oder ohne Zeitgrenze, mit einer Liste, die als Text geschrieben ist, mit einem Ordner, den es nicht
+  gibt, mit einem Pfad, der woandershin führt, mit einem Lesepfad, der in einer seiner eigenen Ausgaben liegt, oder auf einem
+  Computer, dem ein Teil fehlt, läuft der Schritt nicht, und die Box sagt, warum (`refused` im Ergebnis).
 
 **Mit gVisor darin** tut die Box dasselbe, und die Aufrufe des Programms gehen an den Kernel von gVisor. gVisor bekommt
 etwas mehr von deinem Kernel als ein geschlossener Schritt: sechs Aufrufe mehr und eigene Benutzer-Namensräume, jeder mit

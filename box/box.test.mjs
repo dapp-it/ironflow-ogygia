@@ -1,13 +1,13 @@
 // node --test box/box.test.mjs - the box alone: what closes one step, with nothing of a program that runs steps through it
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CGROUPS, GROUP, cleared } from "./limits.mjs";
-import { HOME, PROC_KEPT, outputOf, procCovered, readOf, runEntry, sandboxed, stepEnv, walled } from "./box.mjs";
+import { HOME, PROC_KEPT, hiddenOf, outputOf, procCovered, readOf, runEntry, sandboxed, stepEnv, walled } from "./box.mjs";
 import { readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
@@ -89,6 +89,128 @@ test("wrong input is refused with a sentence, never thrown and never run: no com
     assert.equal(result.thrown, undefined, `${name}: it is not thrown`); assert.match(result.refused ?? "", why, name); assert.deepEqual([result.code, result.signal, result.timedOut], [null, null, false], `${name}: it did not run`);
   }
   assert.deepEqual(readdirSync(steps), [], "no folder was made for any of them"); assert.deepEqual(mine(), before, "and no control group");
+});
+
+test("a list a caller gives that is written as a text, or holds something that is no text, is refused with a sentence, whatever the wall: reads, outputs, env, and the runner's runtime, passEnv and hide", async () => {
+  const base = scratch("box-"), evidence = join(base, "evidence"), steps = scratch("steps-"), secret = join(evidence, "in/secret"); mkdirSync(join(evidence, "out"), { recursive: true }); mkdirSync(join(evidence, "in")); writeFileSync(secret, "hidden words");
+  const walls = { closed: { reads: [], wall: CLOSED }, gvisor: { reads: [] }, open: { wall: { room: "open", lighterBecause: "a test of the box" } } }, time = { timeoutMs: 20000 };
+  const reads = /^its reads are no list of paths: each path is a text of its own in a list$/, outputs = /^its outputs are no list of paths: each path is a text of its own in a list$/, env = /^its env is no object of names and values$/;
+  const ofStep = [
+    ["reads that are a text", { reads: "/usr" }, reads], ["reads that are a text with a name in it", { reads: "{evidence}/in/" }, reads], ["reads that hold a list", { reads: [["/usr"]] }, reads], ["reads that hold a number", { reads: ["/usr", 5] }, reads],
+    ["reads that hold nothing where a path belongs", { reads: [undefined] }, reads], ["reads that are nothing", { reads: null }, reads],
+    ["outputs that are a text", { outputs: "{evidence}/out/" }, outputs], ["outputs that hold a list", { outputs: [["{evidence}/out/"]] }, outputs], ["outputs that hold a number", { outputs: ["{evidence}/out/", 5] }, outputs],
+    ["an environment that is a list", { env: ["A=1"] }, env], ["an environment that is a text", { env: "A=1" }, env],
+    ["an environment with a list as a value", { env: { A: ["1", "2"] } }, /^its env gives "A" a value that is no text and no number$/], ["an environment with an object as a value", { env: { A: "1", B: {} } }, /^its env gives "B" a value that is no text and no number$/],
+    ["an environment with nothing as a value", { env: { A: null } }, /^its env gives "A" a value that is no text and no number$/],
+  ];
+  const list = (name) => new RegExp(`^the runner's ${name} is no list of texts$`), absolute = /^the hidden path "[^"]*" is not absolute: the box does not guess the folder it would start from$/;
+  const ofRunner = [
+    ["a runtime that is a text", { runtime: "/usr" }, list("runtime")], ["a runtime that holds a list", { runtime: [RUNTIME] }, list("runtime")],
+    ["names to pass on that are a text", { passEnv: "PATH" }, list("passEnv")], ["names to pass on that hold a list", { passEnv: [["PATH"]] }, list("passEnv")], ["names to pass on that hold a number", { passEnv: ["PATH", 5] }, list("passEnv")],
+    ["hidden paths that are a text", { hide: secret }, list("hide")], ["hidden paths that are a relative text", { hide: "in/secret" }, list("hide")], ["hidden paths that hold a list", { hide: [[secret]] }, list("hide")],
+    ["hidden paths that hold nothing where a path belongs", { hide: [undefined, secret] }, list("hide")], ["hidden paths that hold a number", { hide: [5, secret] }, list("hide")],
+    ["hidden paths that hold bytes", { hide: [Buffer.from(secret)] }, list("hide")], ["hidden paths that hold a URL", { hide: [pathToFileURL(secret)] }, list("hide")],
+    ["a hidden path that is not absolute", { hide: ["in/secret"] }, absolute], ["a hidden path that is empty", { hide: ["", secret] }, absolute],
+    ["a hidden path that lies below a file", { hide: [`${secret}/below`] }, /^the hidden path .*\/in\/secret\/below cannot be looked at \(ENOTDIR\), so it cannot be covered$/],
+  ];
+  // the step would copy the hidden file into its output
+  const copy = bash(`cat ${secret} > ${join(evidence, "out/copy")}`);
+  for (const [room, declared] of Object.entries(walls)) {
+    const good = { run: copy, outputs: ["{evidence}/out/"], limits: LIMITS, ...declared };
+    const tried = [...ofStep.filter(([, part]) => room !== "open" || !("reads" in part)).map(([what, part, why]) => [what, {}, part, why]), ...ofRunner.map(([what, runner, why]) => [what, runner, {}, why])];
+    for (const [what, { passEnv = ["PATH"], hide = [], runtime = RUNTIME }, part, why] of tried) {
+      const result = await (async () => runEntry(evidence, passEnv, hide, { runtime, steps, say: () => {} })({ ...good, ...part }, time))().catch((error) => ({ thrown: String(error) }));
+      assert.equal(result.thrown, undefined, `${room}, ${what}: it is not thrown`); assert.match(result.refused ?? "", why, `${room}, ${what}`); assert.deepEqual([result.code, result.signal, result.timedOut], [null, null, false], `${room}, ${what}: it did not run`);
+    }
+  }
+  const theirs = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps, say: () => {}, adds: { stepEnv: () => "A=1" } })({ run: copy, outputs: ["{evidence}/out/"], limits: LIMITS, ...walls.closed }, time);
+  assert.match(theirs.refused ?? "", /^the caller's stepEnv gave no object of names and values$/);
+  assert.deepEqual(readdirSync(join(evidence, "out")), [], "no step ran"); assert.deepEqual(readdirSync(steps), [], "and no folder was made for any of them");
+  assert.throws(() => stepEnv("PATH", {}), /^Error: the names to pass on \(passEnv\) are no list of texts$/); assert.throws(() => stepEnv(["PATH"], ["A=1"]), /^Error: its env is no object of names and values$/);
+});
+
+test("what else a runner is given is looked at for every step: a folder that is no text, a runtime of gVisor that is none, something that is no function; each is refused with a sentence and nothing is thrown", async () => {
+  const evidence = scratch("box-"), steps = scratch("steps-"); mkdirSync(join(evidence, "out"));
+  const good = { run: ["true"], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, path = (name) => new RegExp(`^the runner's ${name} is no path written as a text$`), gvisor = /^the runner's gvisor is no runtime of gVisor as gvisor\.mjs reads it from a file of checksums$/;
+  const cases = [
+    ["an evidence folder that is a list", { evidence: [evidence] }, path("evidence")], ["an evidence folder that is a number", { evidence: 5 }, path("evidence")], ["a folder of the steps that is a list", { steps: [steps] }, path("steps")],
+    ["a checkout that is a number", { repo: 5 }, path("repo")], ["a tree that is a list", { home: [evidence] }, path("home")], ["a tree that is nothing", { home: null }, path("home")],
+    ["a tree of control groups that is a number", { cgroups: 5 }, path("cgroups")], ["a tree of control groups that is a list", { cgroups: [CGROUPS] }, path("cgroups")],
+    ["a runtime of gVisor that is a text", { gvisor: "/usr" }, gvisor], ["a runtime of gVisor that is a list", { gvisor: ["/usr"] }, gvisor], ["a runtime of gVisor whose runsc is a number", { gvisor: { runsc: 5, files: {} } }, gvisor],
+    ["a runtime of gVisor whose files are a list", { gvisor: { runsc: "/bin/true", files: [["/bin/true"]] } }, gvisor],
+    ["a say that is a text", { say: "aloud" }, /^the runner's say is no function$/], ["a free that is a text", { free: "lots" }, /^the runner's free is no function$/],
+    ["a cleanMs that is a text", { cleanMs: "soon" }, /^the runner's cleanMs is no number of milliseconds$/], ["a cleanMs that is no number", { cleanMs: NaN }, /^the runner's cleanMs is no number of milliseconds$/],
+    ["adds that are a text", { adds: "more" }, /^the runner's adds is no object of functions/], ["adds that are nothing", { adds: null }, /^the runner's adds is no object of functions/], ["an enter that is a text", { adds: { enter: "x" } }, /^the runner's adds is no object of functions/],
+  ];
+  for (const wall of [CLOSED, undefined, { room: "open", lighterBecause: "a test of the box" }]) for (const [what, { evidence: folder = evidence, ...options }, why] of cases) {
+    const entry = { ...good, wall, ...(wall?.room === "open" ? { reads: undefined } : {}) };
+    const result = await (async () => runEntry(folder, ["PATH"], [], { runtime: RUNTIME, steps, say: () => {}, ...options })(entry, { timeoutMs: 20000 }))().catch((error) => ({ thrown: String(error) }));
+    assert.equal(result.thrown, undefined, `${wall?.room ?? "gvisor"}, ${what}: it is not thrown`); assert.match(result.refused ?? "", why, `${wall?.room ?? "gvisor"}, ${what}`); assert.equal(result.code, null);
+  }
+  assert.deepEqual(readdirSync(steps), [], "no folder was made for any of them");
+});
+
+test("the hidden paths are covered where they really lie: each is resolved, one that is not there is left out, and one that is no absolute text or cannot be looked at is refused", () => {
+  const base = scratch("box-"), file = join(base, "secret"), sub = join(base, "sub"), link = join(base, "link"), blank = join(base, "blank"); writeFileSync(file, "hidden words"); mkdirSync(sub); symlinkSync(base, link); writeFileSync(blank, "");
+  assert.deepEqual(hiddenOf([join(link, "secret"), file, `${file}/`, `${base}/./sub/`, join(base, "missing"), join(link, "sub"), join(link, "missing/deeper")]), [file, sub], "each once, where it really lies");
+  assert.throws(() => hiddenOf(file), /^Error: hide is no list of paths$/); assert.throws(() => hiddenOf(["secret"]), /^Error: the hidden path "secret" is not absolute/); assert.throws(() => hiddenOf([[file]]), /^Error: hide holds what is no text \(a list\)$/);
+  assert.throws(() => hiddenOf([undefined]), /^Error: hide holds what is no text \(undefined\)$/); assert.throws(() => hiddenOf([`${file}/below`]), /cannot be looked at \(ENOTDIR\), so it cannot be covered$/);
+  symlinkSync("loop", join(base, "loop")); assert.throws(() => hiddenOf([join(base, "loop")]), /cannot be looked at \(ELOOP\), so it cannot be covered$/);
+  const pairs = (words, word) => words.flatMap((one, at) => (one === word ? [words.slice(at + 1, word === "--tmpfs" ? at + 2 : at + 3).join(" ")] : []));
+  for (const read of [[base], null]) {
+    const words = sandboxed(["true"], { read, hide: [join(link, "secret"), join(link, "sub")], blank });
+    assert.equal(pairs(words, "--ro-bind").includes(`${blank} ${file}`), true, "the file is covered at its real path"); assert.equal(pairs(words, "--tmpfs").includes(sub), true, "and so is the folder");
+    assert.equal(words.some((word) => word.startsWith(`${link}/`)), false, "no word names the path through the link");
+    assert.throws(() => sandboxed(["true"], { read, hide: file, blank }), /^Error: hide is no list of paths$/); assert.throws(() => sandboxed(["true"], { read, hide: ["secret"], blank }), /is not absolute/);
+  }
+});
+
+test("what the caller hides stays hidden however its path is written: through a linked folder, as a link that lies outside what the step sees, as a link beside the file, with dots, doubled slashes or a slash at its end; behind closed and behind open", { skip: BOX }, async () => {
+  const base = scratch("box-"), evidence = join(base, "evidence"), at = (name) => join(evidence, name); mkdirSync(at("out"), { recursive: true }); mkdirSync(at("in/dir"), { recursive: true });
+  writeFileSync(at("in/secret"), "hidden words"); writeFileSync(at("in/dir/inner"), "hidden words"); writeFileSync(at("in/plain"), "plain words");
+  symlinkSync(at("in"), join(base, "linked")); symlinkSync(at("in/secret"), join(base, "far")); symlinkSync(at("in/dir"), join(base, "far-dir")); symlinkSync("secret", at("in/alias"));
+  const written = { "through a linked folder": [join(base, "linked/secret"), join(base, "linked/dir")], "as links that lie outside what the step sees": [join(base, "far"), join(base, "far-dir")],
+    "as a link beside the file": [at("in/alias"), at("in/dir")], "with dots and doubled slashes": [`${evidence}/in/./secret`, `${evidence}//in/dir/../dir`], "with a slash at its end": [`${at("in/secret")}/`, `${at("in/dir")}/`] };
+  const look = bash('cd "$LAB_OUT"; cat in/secret in/alias in/dir/inner > out/got 2>/dev/null; cat in/plain > out/plain; true');
+  for (const [how, hide] of Object.entries(written)) for (const [room, declared] of [["closed", { reads: ["{evidence}/in/"], limits: LIMITS, wall: CLOSED }], ["open", { wall: { room: "open", lighterBecause: "a test of the box" } }]]) {
+    for (const name of readdirSync(at("out"))) rmSync(at(`out/${name}`));
+    const result = await runEntry(evidence, ["PATH"], hide, { runtime: RUNTIME, say: () => {} })({ run: look, outputs: ["{evidence}/out/"], ...declared }, { timeoutMs: 20000 });
+    assert.equal(result.code, 0, `${room}, ${how}: the step runs (${result.refused})`); assert.equal(readFileSync(at("out/plain"), "utf8"), "plain words", `${room}, ${how}: what is not hidden is read`);
+    assert.equal(readFileSync(at("out/got"), "utf8"), "", `${room}, ${how}: the hidden words stay hidden`);
+  }
+  assert.equal(readFileSync(at("in/secret"), "utf8"), "hidden words", "and are still there");
+});
+
+test("the folder of a runner's steps is hidden where it really lies, also when the caller names it through a link", { skip: BOX }, async () => {
+  const base = scratch("box-"), evidence = join(base, "evidence"), real = join(base, "steps"), link = join(scratch("link-"), "steps"); mkdirSync(join(evidence, "out"), { recursive: true }); mkdirSync(real); symlinkSync(real, link);
+  writeFileSync(join(real, "of-another-step"), "another step's words");
+  const result = await closed(evidence, { reads: [`${base}/`], run: bash(`cat ${join(real, "of-another-step")} > "$LAB_OUT/out/got" 2>/dev/null; ls ${real} > "$LAB_OUT/out/list"; echo mine > "$TMPDIR/mine" && echo own > "$LAB_OUT/out/own"`) }, { steps: link });
+  assert.equal(result.code, 0, result.refused); assert.equal(readFileSync(join(evidence, "out/got"), "utf8"), "", "another step's file is not read");
+  assert.equal(lines(join(evidence, "out/list")).includes("of-another-step"), false, "nor listed"); assert.deepEqual(lines(join(evidence, "out/own")), ["own"], "and the step's own folder is there for it");
+  assert.deepEqual(readdirSync(real), ["of-another-step"], "its own folder is gone again");
+});
+
+test("a step whose reads are written as a text sees nothing more than one that reads nothing: it does not run", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), beside = join(scratch("beside-"), "theirs"); mkdirSync(join(evidence, "out")); writeFileSync(beside, "not for the step\n");
+  const look = bash(`cat ${beside} > "$LAB_OUT/out/seen" 2>/dev/null; ls / > "$LAB_OUT/out/root"`);
+  const none = await closed(evidence, { run: look, reads: [] }); assert.equal(none.code, 0, none.refused);
+  assert.equal(readFileSync(join(evidence, "out/seen"), "utf8"), "", "a step that reads nothing does not see the file"); assert.ok(!lines(join(evidence, "out/root")).includes("home"));
+  rmSync(join(evidence, "out/seen")); rmSync(join(evidence, "out/root"));
+  for (const options of [{}, { runtime: "/usr" }]) {
+    const text = await closed(evidence, { run: look, reads: options.runtime ? [] : "/usr" }, options);
+    assert.match(text.refused ?? "", options.runtime ? /^the runner's runtime is no list of texts$/ : /^its reads are no list of paths/); assert.deepEqual(readdirSync(join(evidence, "out")), [], "and it did not run");
+  }
+});
+
+test("what a caller's enter() gives is looked at too: a command that is a text, or an environment that is no object, is refused, and nothing of the step runs or is left", { skip: BOX }, async () => {
+  const evidence = scratch("box-"), steps = scratch("steps-"), mine = () => readdirSync(CGROUPS).filter((name) => name.startsWith(`${GROUP}${process.pid}-`)), before = mine(); mkdirSync(join(evidence, "out"));
+  const command = /^what the caller's enter\(\) makes of a command is no list of at least one text$/;
+  for (const [what, opened, why] of [["a command that is a text", { argv: () => "true" }, command], ["a command with a number in it", { argv: (argv) => [...argv, 5] }, command], ["a command that is empty", { argv: () => [] }, command],
+    ["an environment that is a text", { env: "A=1" }, /^the env the caller's enter\(\) gives is no object of names and values$/], ["an environment with a list as a value", { env: { A: ["1"] } }, /^the caller's enter\(\) gives "A" a value that is no text and no number$/]]) {
+    const result = await closed(evidence, { run: bash('echo ran > "$LAB_OUT/out/ran"') }, { steps, adds: { enter: async () => opened } });
+    assert.match(result.refused ?? "", why, what); assert.deepEqual([result.code, result.signal], [null, null], `${what}: it did not run`);
+  }
+  assert.deepEqual(readdirSync(join(evidence, "out")), [], "nothing ran"); assert.deepEqual(readdirSync(steps), [], "no folder is left"); assert.deepEqual(mine(), before, "and no control group");
 });
 
 test("a read of the checkout or the evidence needs the one it names declared", () => {

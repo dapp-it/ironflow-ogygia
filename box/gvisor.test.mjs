@@ -1,7 +1,7 @@
 // node --test box/gvisor.test.mjs - the room gvisor: its runtime is declared and checked or the step does not run, and it holds what the closed room holds
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { release } from "node:os";
@@ -105,6 +105,29 @@ test("behind gVisor a step writes its outputs, its own folder and its shared mem
   assert.equal(result.code, 0, result.refused); assert.deepEqual(read(at("out/writable")).trim().split("\n"), ["/dev/shm", "out", "TMPDIR"], "the places a step can write");
   assert.equal(read(at("out/dev")).split("\n").some((name) => ["mine", "link", ".written"].includes(name)), false, "nothing is made in /dev"); assert.deepEqual(read(at("out/devices")).trim().split("\n"), ["4", "4", "/dev/pts/"], "the devices and a terminal of its own still work");
   assert.deepEqual(JSON.parse(declaration({ argv: ["true"], env: {}, cwd: "/", writes: [], processes: 4, fileMb: 1, sharedMemory: "1" })).mounts.find((one) => one.destination === "/dev").options, ["ro"], "its declaration says so");
+});
+
+test("behind gVisor what the caller hides stays hidden however its path is written: through a linked folder, as a link that lies outside what the step sees, as a link beside the file", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), base = scratch("gvisor-links-"), at = (name) => join(evidence, name); mkdirSync(at("in/dir"), { recursive: true });
+  writeFileSync(at("in/secret"), "hidden words"); writeFileSync(at("in/dir/inner"), "hidden words"); writeFileSync(at("in/plain"), "plain words");
+  symlinkSync(at("in"), join(base, "linked")); symlinkSync(at("in/secret"), join(base, "far")); symlinkSync(at("in/dir"), join(base, "far-dir")); symlinkSync("secret", at("in/alias"));
+  const written = { "through a linked folder": [join(base, "linked/secret"), join(base, "linked/dir")], "as links that lie outside what the step sees": [join(base, "far"), join(base, "far-dir")], "as a link beside the file": [at("in/alias"), at("in/dir")] };
+  for (const [how, hide] of Object.entries(written)) {
+    for (const name of readdirSync(at("out"))) rmSync(at(`out/${name}`));
+    const result = await behind(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$LAB_OUT"; cat in/secret in/alias in/dir/inner > out/got 2>/dev/null; cat in/plain > out/plain; true') }, { hide });
+    assert.equal(result.code, 0, `${how}: the step runs (${result.refused})`); assert.equal(read(at("out/plain")), "plain words", `${how}: what is not hidden is read`); assert.equal(read(at("out/got")), "", `${how}: the hidden words stay hidden`);
+  }
+});
+
+test("behind gVisor a list that is written as a text is refused and nothing runs: reads, the runner's runtime and hide", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), beside = join(scratch("gvisor-beside-"), "theirs"); writeFileSync(beside, "not for the step\n");
+  const look = bash(`cat ${beside} > "$LAB_OUT/out/seen" 2>/dev/null; ls / > "$LAB_OUT/out/root"`);
+  const none = await behind(evidence, { run: look }); assert.equal(none.code, 0, none.refused); assert.equal(read(join(evidence, "out/seen")), "", "a step that reads nothing does not see the file");
+  for (const name of readdirSync(join(evidence, "out"))) rmSync(join(evidence, "out", name));
+  for (const [what, entry, options, why] of [["reads", { reads: "/usr" }, {}, /^its reads are no list of paths/], ["runtime", {}, { runtime: "/usr" }, /^the runner's runtime is no list of texts$/], ["hide", {}, { hide: beside }, /^the runner's hide is no list of texts$/]]) {
+    const result = await behind(evidence, { run: look, ...entry }, options);
+    assert.match(result.refused ?? "", why, what); assert.deepEqual(readdirSync(join(evidence, "out")), [], `${what}: it did not run`);
+  }
 });
 
 test("the environment of a step behind gVisor stands on no command line, in no program outside the box and in no file outside it", { skip: GVISOR }, async () => {

@@ -18,10 +18,22 @@ export const HOME = fileURLToPath(new URL("..", import.meta.url));   // this tre
 /** What the box sets for a step itself: its temp folder, and the evidence folder its outputs lie in. */
 export const SET_BY_BOX = ["TMPDIR", "LAB_OUT"];
 
+// A list of texts, and an object of names. A text is no list: spread, it would give its letters, and "/" is one letter of every path.
+const texts = (list) => Array.isArray(list) && list.every((one) => typeof one === "string");
+const named = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+// The name in an environment whose value is no text and no number, or undefined: a list or an object there is never turned into a text.
+const unvalued = (env) => Object.keys(env).find((name) => env[name] !== undefined && typeof env[name] !== "string" && !(typeof env[name] === "number" && Number.isFinite(env[name])));
+const valueFault = (env, whose) => { const name = unvalued(env); return name === undefined ? null : `${whose} gives ${JSON.stringify(name)} a value that is no text and no number`; };
+// A command: a list of at least one text, the command itself not empty, no word with a NUL in it.
+const command = (argv) => texts(argv) && argv.length > 0 && argv[0] !== "" && argv.every((word) => !word.includes("\0"));
+
 /** A step's whole environment: the names passed (passEnv) that are set here, then the entry's own env. Nothing else of the
  *  caller's reaches it. TMPDIR and LAB_OUT are set by the box alone: passing or declaring one is refused, so no step names a temp
  *  folder outside its own or an evidence folder its outputs do not cover. A caller that sets more (adds.stepEnv) refuses more. */
 export function stepEnv(passEnv, declared, from = process.env) {
+  if (!texts(passEnv)) throw new Error("the names to pass on (passEnv) are no list of texts");
+  if (!named(declared)) throw new Error("its env is no object of names and values");
+  if (valueFault(declared, "its env")) throw new Error(valueFault(declared, "its env"));
   for (const name of [...passEnv, ...Object.keys(declared)]) if (SET_BY_BOX.includes(name)) throw new Error(`${name} is the box's own and never reaches a step`);
   const env = {};
   for (const name of passEnv) if (from[name] !== undefined) env[name] = from[name];
@@ -185,6 +197,22 @@ export function walled([, ...words], { fd, closed, fileMb = null }) {
   return [...limits, program("bwrap"), "--args", String(fd), ...words];
 }
 
+/** The hidden paths where they really lie, each once: the wall covers a path there, and nowhere else. A path named through a link, or one
+ *  that is a link, is covered where it leads; so the step does not find it under its real name. One that is not there holds nothing and is
+ *  left out. Refused with a sentence, never guessed: a hide that is no list, something in it that is no text, a path that is not
+ *  absolute (the box does not guess the folder it would start from), and a path that cannot be looked at, since it could not be covered. */
+export function hiddenOf(hide) {
+  if (!Array.isArray(hide)) throw new Error("hide is no list of paths");
+  return [...new Set(hide.flatMap((path) => {
+    if (typeof path !== "string") throw new Error(`hide holds what is no text (${Array.isArray(path) ? "a list" : path === null ? "null" : typeof path})`);
+    if (!isAbsolute(path)) throw new Error(`the hidden path ${JSON.stringify(path)} is not absolute: the box does not guess the folder it would start from`);
+    try { return [realpathSync(path)]; } catch (error) {
+      if (error.code === "ENOENT") return [];
+      throw new Error(`the hidden path ${path} cannot be looked at (${error.code ?? error.message}), so it cannot be covered`);
+    }
+  }))];
+}
+
 /** The step's command inside a bubblewrap sandbox: with no declared reads (read null), the whole box READ-ONLY;
  *  with them, only the runtime and its reads (confined above), in a box closed by default (CLOSED above, its own /dev, read-only once
  *  everything is bound, with 64 MB of shared memory, a read-only root). Either way writable only its declared
@@ -196,7 +224,8 @@ export function walled([, ...words], { fd, closed, fileMb = null }) {
  *  tmpfs. What else is hidden, a file, a pipe or a socket, is covered by the box's empty file (blank), bound read-only: bubblewrap cannot put
  *  a folder there, and ended with "Not a directory" before anything of the step ran. A link is covered where it points. A step can
  *  neither read nor change what is covered, nor move it away. Without blank no words are made for a hidden path that is no folder: it is
- *  never left uncovered. Only hidden paths that
+ *  never left uncovered. Each hidden path is covered where it really lies (hiddenOf): a cover put at a link's own path would leave the
+ *  file under its real name. Only hidden paths that
  *  exist are covered: a missing one holds nothing, and bwrap would create it. A step WITHOUT declared reads is not closed: it
  *  has the box's devices, network and processes, and Docker still answers inside, so it can still reach every file; closing
  *  the rest while that socket is there would only look like safety. gvisor (its runtime, and the descriptor of the step's declaration): the
@@ -204,7 +233,8 @@ export function walled([, ...words], { fd, closed, fileMb = null }) {
  *  covers: an empty file and an empty folder of the box, { none, nothing }: a closed step's /proc is covered with them (procCovered). The
  *  open wall is not covered, and behind gVisor the step reads gVisor's own /proc. */
 export function sandboxed(argv, { write = [], hide = [], own = null, read = null, gvisor = null, covers = null, blank = null } = {}) {
-  const kinds = hide.flatMap((path) => { try { return [{ path, folder: statSync(path).isDirectory() }]; } catch { return []; } }), present = kinds.map((one) => one.path);
+  if (!texts(write) || (read !== null && !texts(read))) throw new Error("what a step reads and writes are lists of paths");
+  const kinds = hiddenOf(hide).flatMap((path) => { try { return [{ path, folder: statSync(path).isDirectory() }]; } catch { return []; } }), present = kinds.map((one) => one.path);
   const closed = read !== null, places = [...new Set([...write, ...write.flatMap((path) => between(path, [...write, ...present]))])].sort((a, b) => a.length - b.length);
   const covered = (at = "") => kinds.flatMap(({ path, folder }) => {
     if (folder) return ["--tmpfs", `${at}${path}`];
@@ -240,7 +270,7 @@ const OWN = [join(HOME, "box"), dirname(process.execPath), ...FOLDERS.folders, C
 export function outputsRefused(outputs, hide, own = OWN) {
   const there = (path) => { try { lstatSync(path); return true; } catch { return false; } };
   const real = (path) => { try { return realpathSync(path); } catch { return null; } };
-  const hidden = hide.filter((path) => existsSync(path)).map((path) => realpathSync(path));
+  let hidden; try { hidden = hiddenOf(hide); } catch (error) { return error.message; }
   const ours = own.map((path) => real(path) ?? path);
   for (const one of outputs) {
     if (SYSTEM.some((folder) => inside(one.path, folder)) || ours.some((path) => inside(one.path, path) || inside(path, one.path))) return `its output ${one.pattern} holds, or lies in, what the box itself is made of`;
@@ -360,13 +390,35 @@ const TIMER = 2 ** 31 - 1;
 
 /** Why this is no step the box can run, or null. Its command (run), and what follows it (then) when there is one, are each a list of at
  *  least one text: the command, not empty, then its words, none with a NUL in it. Its time limit (timeoutMs) is a whole number of
- *  milliseconds from 1 to what a timer holds. Nothing here is guessed: a text is not cut into letters, a missing limit is not "at once". */
+ *  milliseconds from 1 to what a timer holds. Its outputs and its reads are lists of texts, its env an object. Nothing here is guessed: a
+ *  text is not cut into letters, a missing limit is not "at once". */
 export function stepFault(entry, timeoutMs) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return "a step is declared as an object: its run, outputs, reads, limits and wall";
-  const words = (argv) => Array.isArray(argv) && argv.length > 0 && argv[0] !== "" && argv.every((word) => typeof word === "string" && !word.includes("\0"));
-  if (!words(entry.run)) return "its run is no list of at least one text: the command, then its words";
-  if (entry.then !== undefined && entry.then !== null && !words(entry.then)) return "its then is no list of at least one text: the command, then its words";
+  // a list that is written as a text is no list: its letters are never taken as paths, of which "/" would be one
+  if (entry.outputs !== undefined && entry.outputs !== null && !texts(entry.outputs)) return "its outputs are no list of paths: each path is a text of its own in a list";
+  if (entry.reads !== undefined && !texts(entry.reads)) return "its reads are no list of paths: each path is a text of its own in a list";
+  if (entry.env !== undefined && entry.env !== null && !named(entry.env)) return "its env is no object of names and values";
+  if (entry.env && valueFault(entry.env, "its env")) return valueFault(entry.env, "its env");
+  if (!command(entry.run)) return "its run is no list of at least one text: the command, then its words";
+  if (entry.then !== undefined && entry.then !== null && !command(entry.then)) return "its then is no list of at least one text: the command, then its words";
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > TIMER) return `it names no time limit: timeoutMs must be a whole number of milliseconds from 1 to ${TIMER}`;
+  return null;
+}
+
+/** Why a runner that was given this runs no step, or null. Its lists (passEnv, hide, runtime) are lists of texts; its folders are paths
+ *  written as texts; gVisor's runtime is what gvisor.mjs reads from a file of checksums; what it calls is a function. Looked at for every
+ *  step, so a runner that was made wrong refuses each one with a sentence and throws nothing. */
+function runnerFault({ evidence, passEnv, hide, steps, runtime, repo, home, cgroups, gvisor, free, cleanMs, say, adds }) {
+  const list = [["passEnv", passEnv], ["hide", hide], ["runtime", runtime]].find(([, one]) => !texts(one));
+  if (list) return `the runner's ${list[0]} is no list of texts`;
+  const none = (one) => one === null || one === undefined;
+  const path = [["evidence", evidence, true], ["steps", steps, true], ["repo", repo, true], ["home", home, false], ["cgroups", cgroups, false]].find(([, one, may]) => !(typeof one === "string" || (may && none(one))));
+  if (path) return `the runner's ${path[0]} is no path written as a text`;
+  const runtimeOfGvisor = (one) => named(one) && (typeof one.fault === "string" || (typeof one.runsc === "string" && named(one.files) && Object.values(one.files).every((sum) => typeof sum === "string")));
+  if (!none(gvisor) && !runtimeOfGvisor(gvisor)) return "the runner's gvisor is no runtime of gVisor as gvisor.mjs reads it from a file of checksums";
+  if (!named(adds) || ["stepEnv", "refused", "enter"].some((name) => adds[name] !== undefined && typeof adds[name] !== "function")) return "the runner's adds is no object of functions (stepEnv, refused, enter)";
+  if (typeof say !== "function" || (free !== undefined && typeof free !== "function")) return `the runner's ${typeof say !== "function" ? "say" : "free"} is no function`;
+  if (cleanMs !== undefined && !(typeof cleanMs === "number" && !Number.isNaN(cleanMs))) return "the runner's cleanMs is no number of milliseconds";
   return null;
 }
 
@@ -377,20 +429,21 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps:
   // what ends the process ends its steps and removes their groups first (Ctrl-C, SIGTERM, a closed terminal: scratch.mjs)
   atEnd(closedNow);
   // what a worker that is gone left in this tree of control groups: its empty groups go, once for each tree, and nothing is ended
-  if (!CLEARED.has(cgroups)) { CLEARED.add(cgroups); cleared(cgroups, { kill: false }).catch(() => {}); }
+  if (typeof cgroups === "string" && !CLEARED.has(cgroups)) { CLEARED.add(cgroups); cleared(cgroups, { kill: false }).catch(() => {}); }
   // the folder of this runner's steps: the caller's, or its own, which is there only while one of its steps runs
   let mine = null, busy = 0;
-  const entered = () => { busy++; return given ?? (mine ??= tempFolder("box-steps-")); };
+  const entered = (at) => { busy++; return at ?? (mine ??= tempFolder("box-steps-")); };
   const left = () => { if (--busy || !mine) return; const folder = mine; mine = null; try { drop(folder); } catch (error) { console.error(`the folder of a runner's steps ${folder} stays: ${error.code ?? error.message}`); } };
   return async (entry, how) => {
   let started = Date.now(); const timeoutMs = how?.timeoutMs;
   const not = (why) => ({ code: null, signal: null, timedOut: false, cost: { wallMs: Date.now() - started, cpuMs: null, peakRssKb: null }, refused: why });
   // what is no step at all is refused first: nothing of it is run, and nothing is made for it
-  const unfit = stepFault(entry, timeoutMs);
+  // and so is every step of a runner that was given something else than it takes: a text for passEnv, hide or runtime is never cut into letters
+  const unfit = stepFault(entry, timeoutMs) ?? runnerFault({ evidence, passEnv, hide, steps: given, runtime, repo, home, cgroups, gvisor, free, cleanMs, say, adds });
   if (unfit) return not(unfit);
   // the box's own word on the environment is a refusal; what a caller's own stepEnv throws is the caller's, and stays thrown
   let env;
-  if (adds.stepEnv) env = adds.stepEnv(passEnv, entry.env ?? {});
+  if (adds.stepEnv) { env = adds.stepEnv(passEnv, entry.env ?? {}); if (!named(env)) return not("the caller's stepEnv gave no object of names and values"); if (valueFault(env, "the caller's stepEnv")) return not(valueFault(env, "the caller's stepEnv")); }
   else try { env = stepEnv(passEnv, entry.env ?? {}); } catch (error) { return not(error.message); }
   // the wall it declares, the strongest when it declares none; one that is not here is never replaced by a lighter one
   const missing = () => wallMissing(entry, undefined, gvisor), unwalled = wallFaults(entry)[0];
@@ -398,9 +451,12 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps:
   // a folder of the caller that is not there is a refusal like a path that leads elsewhere
   const real = (path, what) => { try { return path ? realpathSync(path) : path; } catch (error) { throw new Error(`the ${what} ${path} cannot be used (${error.code ?? error.message})`); } };
   const itsOwn = roomOf(entry) === "gvisor", ours = [...OWN, cgroups, ...(gvisor?.runsc ? [dirname(gvisor.runsc)] : [])];
-  let base, tree, checkout, outputs, reads = null;
+  let base, tree, checkout, stepsAt = null, outputs, reads = null;
   try {
     base = real(evidence, "evidence folder"); tree = real(home, "tree"); checkout = real(repo, "checkout");
+    // the folder of the steps where it really lies, since it is hidden there; and every hidden path can be covered, or the step does not run
+    if (given !== null && given !== undefined) stepsAt = real(given, "folder of the steps");
+    hiddenOf(hide);
     handed(env); outputs = (entry.outputs ?? []).map((pattern) => outputOf(pattern, { evidence: base, home: tree }));
     if (entry.reads !== undefined) reads = [...runtime, ...entry.reads].map((pattern) => ({ pattern, path: readOf(pattern, { evidence: base, home: tree, repo: checkout }) }));
   } catch (error) { return not(error.message); }
@@ -436,10 +492,14 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps:
       covers = asked && !itsOwn ? { none: blank, nothing: `${own}.nothing` } : null;
       if (covers) mkdirSync(covers.nothing, { mode: 0o500 });
       opened = adds.enter ? await adds.enter(entry, own) : null;
+      // what a caller's enter gives is looked at like the step itself: its env, and what it makes of each command
+      if (opened?.env !== undefined && opened.env !== null && !named(opened.env)) return not("the env the caller's enter() gives is no object of names and values");
+      if (opened?.env && valueFault(opened.env, "the caller's enter()")) return not(valueFault(opened.env, "the caller's enter()"));
+      if (opened?.argv && ![entry.run, ...(entry.then ? [entry.then] : [])].every((argv) => command(opened.argv(argv)))) return not("what the caller's enter() makes of a command is no list of at least one text");
       // LAB_OUT is the evidence where it really lies, where its outputs are bound: a path through a link is no folder inside the box
       Object.assign(env, { ...opened?.env, TMPDIR: scratch, ...(evidence ? { LAB_OUT: base } : {}) });
       const within = group ? (argv) => group.argv(argv, asking) : (argv) => argv, fileMb = group ? entry.limits.diskMb : null;
-      const words = opened?.argv ?? ((argv) => argv), view = { write: written, hide: [...hide, steps], own, read, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
+      const words = opened?.argv ? (argv) => { const made = opened.argv(argv); if (!command(made)) throw new Error("what the caller's enter() makes of a command is no list of at least one text"); return made; } : (argv) => argv, view = { write: written, hide: [...hide, steps], own, read, covers, blank }, fd = handedTo(measure), how = (ms) => ({ cwd: tree, env: OURS, timeoutMs: ms, measure, prints });
       const part = itsOwn ? async (argv, ms) => {
         const before = group.used().cpuMs, step = declaration({ argv: words(argv), env, cwd: standing(tree, [...read, ...written, own]), writes: [...written, own].sort((a, b) => a.length - b.length), processes: entry.limits.processes, fileMb, sharedMemory: SHARED_MEMORY });
         // the file size is held by gVisor's kernel: its own memory is a file as well, larger than a step's may be
@@ -480,6 +540,6 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps:
     const noted = [done.noted, after.stays, after.own && `its own folder ${own} stays: ${after.own}`].filter(Boolean).join("; ");
     return { ...done, ...(noted ? { noted } : {}), ...(after.left ? { notPlain: after.left } : {}) };
   };
-  return alone({ outputs: outputs.filter((one) => one.folder).map((one) => one.path), paths: [...written, ...(read ?? [])] }, timeoutMs, async (crossed) => { const steps = entered(); try { return await one(crossed, steps); } finally { left(); } });
+  return alone({ outputs: outputs.filter((one) => one.folder).map((one) => one.path), paths: [...written, ...(read ?? [])] }, timeoutMs, async (crossed) => { const steps = entered(stepsAt); try { return await one(crossed, steps); } finally { left(); } });
   };
 };

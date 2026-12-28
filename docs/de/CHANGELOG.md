@@ -9,9 +9,61 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
-## 2.2.3 (not yet on main)
+## 2.2.3 (2026-12-28)
 
-Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig `dev`; `main` enthält 2.2.2.
+Zuerst eine Reparatur für die Sicherheit. Dann Reparaturen an der Box, eine für jedes genannte Issue.
+
+**Sicherheit: Eine falsch geschriebene Angabe gab einem Schritt mehr zu lesen, als sie sagte.** Das gilt für jede Version bis
+2.2.2. Nimm 2.2.3.
+
+Was falsch war:
+
+- Die `reads` eines Schritts oder die `runtime` des Runners, als ein Text geschrieben (`reads: "/usr"` statt
+  `reads: ["/usr"]`), wurden nicht abgelehnt. Die Box nahm jeden Buchstaben als eigenen Pfad, und `/` ist ein Buchstabe jedes
+  Pfads. Der Schritt lief also und konnte den ganzen Computer lesen: jede Datei, die der Benutzer lesen darf, der die Box
+  laufen lässt. Das galt hinter `closed` und hinter `gvisor`.
+- Ein versteckter Pfad (das dritte Argument von `runEntry`) blieb unbedeckt, und der Schritt konnte ihn lesen, wenn er auf
+  eine dieser Arten geschrieben war: als relativer Pfad; über einen verlinkten Ordner; als Link, der außerhalb dessen liegt,
+  was der Schritt liest; als Datei mit einem Schrägstrich am Ende; oder als Liste in der Liste. Auch das galt hinter `closed`
+  und hinter `gvisor`.
+- Der Ordner für die Schritte eines Runners (`steps`), über einen Link genannt, war nicht versteckt. Ein Schritt, der den Ort
+  lesen konnte, an dem dieser Ordner wirklich liegt, konnte den Ordner eines anderen Schritts lesen.
+
+Wer betroffen ist: Du bist es, wenn ein Programm, dem du nicht vertraust, in einem Schritt lief, der auf eine dieser Arten
+angegeben war. Das Programm im Schritt kann das nicht herbeiführen; nur die Angabe kann es. Ein solcher Schritt konnte mehr
+lesen und sonst nichts: Er schrieb nichts außerhalb seiner Ausgaben, er hatte kein Netzwerk, und seine Grenzen hielten. Aber er
+konnte das Gelesene in seine Ausgaben kopieren und ausgeben.
+
+Was zu tun ist:
+
+- Nimm 2.2.3. Es lehnt jede dieser Angaben mit einem Satz ab (`refused` im Ergebnis) oder deckt den versteckten Pfad dort ab,
+  wo er wirklich liegt. Lass also deine Schritte einmal laufen und lies, was abgelehnt wird.
+- Sieh deine Angaben durch: `reads`, `outputs`, `runtime`, `passEnv` und `hide` sind Listen aus Texten, und ein versteckter
+  Pfad ist absolut.
+- Wenn ein Programm, dem du nicht vertraust, in einem solchen Schritt lief, behandle jeden Schlüssel und jedes Token, das
+  dieser Benutzer lesen konnte, als gelesen, und ersetze es.
+
+Was sich mit der Reparatur geändert hat:
+
+- Eine Liste, die als Text geschrieben ist oder etwas enthält, das kein Text ist, wird abgelehnt, und nichts vom Schritt läuft:
+  `reads`, `outputs`, `run` und `then` eines Schritts und `runtime`, `passEnv` und `hide` des Runners. Das `env` eines Schritts
+  muss ein Objekt sein und jeder Wert darin ein Text oder eine Zahl. Was ein Runner sonst bekommt, wird für jeden Schritt
+  geprüft und mit einem Satz abgelehnt, wo bisher ein Fehler geworfen oder es in einen Text verwandelt wurde: ein Ordner, der
+  kein Text ist, ein `gvisor`, das
+  keine Laufzeitumgebung von gVisor ist, ein `say`, das keine Funktion ist. Was das `enter()` eines Aufrufers liefert, sein
+  `env` und was es aus einem Befehl macht, wird genauso geprüft.
+- Ein versteckter Pfad wird dort abgedeckt, wo er wirklich liegt; ein Pfad, der über einen Link genannt ist, wird also dort
+  abgedeckt, wohin der Link führt. Ein versteckter Pfad, der nicht absolut ist, wird abgelehnt: Die Box rät nicht, von welchem
+  Ordner sie ausgehen würde. Einer, der sich nicht ansehen lässt, wird abgelehnt, weil er nicht abgedeckt werden könnte.
+  Weiterhin nicht abgedeckt: ein Pfad, den es beim Start des Schritts nicht gibt, und ein zweiter Name derselben Datei (ein
+  Hardlink).
+- Weggefallen: Ein relativer versteckter Pfad wurde bisher angenommen und deckte hinter `closed` und `gvisor` nichts ab; jetzt
+  wird er abgelehnt. Ein Wert in `env`, der eine Liste, ein Objekt oder `null` ist, wurde bisher in einen Text verwandelt; jetzt
+  wird er abgelehnt.
+- Eine Liste, die richtig geschrieben ist und zu viel nennt, fällt nicht auf: `reads: ["/"]` gibt einem Schritt weiterhin den
+  ganzen Computer zu lesen.
+
+Die Reparaturen an der Box:
 
 - Ein versteckter Pfad, der eine Datei ist, wird mit einer leeren Datei abgedeckt, so wie ein versteckter Ordner mit einem
   leeren Ordner: in einem Lesepfad, in einer Ausgabe, hinter `gvisor` und hinter `open`. Der Schritt kann ihn nicht lesen,
