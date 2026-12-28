@@ -8,7 +8,7 @@ on memory, processors, processes, disk and printed words.
 
 ## In simple words
 
-### What is it?
+### What is Ogygia?
 
 ogygia is a closed box for programs. You put a program into the box and say three things:
 
@@ -23,7 +23,7 @@ Think of a guest who works in one room of your house. He gets the papers you lay
 The door to the other rooms is locked, the room has no telephone, and when the agreed time is over he has to leave. ogygia is
 that room, for a program.
 
-### When do you need it?
+### When do you need Ogygia?
 
 When you want to run a program that you did not write and cannot check line by line:
 

@@ -9,7 +9,7 @@ die Wörter, die es ausgibt.
 
 ## In einfachen Worten
 
-### Was ist das?
+### Was ist Ogygia?
 
 ogygia ist eine geschlossene Box für Programme. Du legst ein Programm in die Box und sagst drei Dinge:
 
@@ -24,7 +24,7 @@ Denk an einen Gast, der in einem Raum deines Hauses arbeitet. Er bekommt die Pap
 Heft zum Schreiben. Die Tür zu den anderen Räumen ist abgeschlossen, der Raum hat kein Telefon, und wenn die vereinbarte
 Zeit um ist, muss er gehen. ogygia ist dieser Raum, für ein Programm.
 
-### Wann brauchst du es?
+### Wann brauchst du Ogygia?
 
 Wenn du ein Programm ausführen willst, das du nicht geschrieben hast und nicht Zeile für Zeile prüfen kannst:
 
