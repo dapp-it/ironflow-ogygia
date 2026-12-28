@@ -392,6 +392,70 @@ test("a step does not keep what it wrote too much of by shutting its folder agai
   assert.equal(existsSync(join(folder, "sub/big")), false); assert.equal(existsSync(join(folder, "sub/deeper/big")), false); assert.ok(lying(folder) < 4 * MB, `${lying(folder)} bytes are left`);
 });
 
+// The disk's clock ticks every few milliseconds, and a file's birth time is read from it: a file made in a later tick has another one.
+const tick = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+
+test("a file that was there before a step is never removed by the clean-up, whatever its name is now: it is known by the file itself, not by its path", () => {
+  const out = scratch("renamed-"); writeFileSync(join(out, "one"), Buffer.alloc(3 * MB)); mkdirSync(join(out, "dir")); writeFileSync(join(out, "dir/inner"), Buffer.alloc(2 * MB)); tick();
+  const eye = watched([out], 5);
+  // the step: the old file gets another name, a new and larger one its old name; an old folder is moved with what lies in it
+  renameSync(join(out, "one"), join(out, "kept")); writeFileSync(join(out, "one"), Buffer.alloc(9 * MB)); writeFileSync(join(out, "x"), Buffer.alloc(MB)); renameSync(join(out, "dir"), join(out, "moved"));
+  assert.match(eye.over(), /^it wrote more than its 5 MB and was ended/); assert.equal(eye.close(), null, "what it added too much of is removed, and nothing is left to say");
+  assert.equal(readFileSync(join(out, "kept")).length, 3 * MB, "the old file stays under its new name"); assert.equal(readFileSync(join(out, "moved/inner")).length, 2 * MB, "and so does the one in the folder that was moved");
+  assert.equal(existsSync(join(out, "one")), false, "the new file at the old name is the step's own, and its largest: it goes"); assert.equal(existsSync(join(out, "x")), true, "less than half its disk may stay");
+});
+
+test("a file that was there before and that a step made larger is not shortened, counts by what it grew, and the result says how much stays in it", () => {
+  const out = scratch("grown-"); writeFileSync(join(out, "log"), Buffer.alloc(2 * MB)); writeFileSync(join(out, "calm"), Buffer.alloc(3 * MB)); tick();
+  const eye = watched([out], 5);
+  fs.appendFileSync(join(out, "log"), Buffer.alloc(3 * MB)); assert.equal(eye.over(), undefined, "3 MB more in an old file are within its 5 MB: what the file held before does not count");
+  fs.appendFileSync(join(out, "log"), Buffer.alloc(3 * MB)); writeFileSync(join(out, "new"), Buffer.alloc(MB));
+  assert.match(eye.over(), /^it wrote more than its 5 MB and was ended/);
+  assert.match(eye.close(), /^about (6|7) MB of what it added stay in files that were there before, which are not shortened$/);
+  assert.equal(statSync(join(out, "log")).size, 8 * MB, "the old file keeps all of it"); assert.equal(statSync(join(out, "calm")).size, 3 * MB); assert.equal(existsSync(join(out, "new")), false, "what it added beside goes, since more than half its disk stays anyway");
+});
+
+test("a new file at the name of one that was there before counts as new, in full, and can be removed; where no birth time is told, a file with an old file's number is never removed", (t) => {
+  const out = scratch("again-"), data = join(out, "data"); writeFileSync(data, Buffer.alloc(4 * MB)); tick();
+  const eye = watched([out], 5);
+  rmSync(data); writeFileSync(data, Buffer.alloc(4 * MB + 4096)); assert.equal(eye.over(), undefined, "a new file of 4 MB is within its 5 MB");
+  writeFileSync(join(out, "more"), Buffer.alloc(2 * MB));
+  assert.match(eye.over(), /^it wrote more than its 5 MB and was ended/, "4 MB and 2 MB of its own: the new file counts in full, not by what it holds more than the old one did");
+  assert.equal(eye.close(), null); assert.equal(existsSync(data), false, "it is the step's own and its largest, so it goes"); assert.equal(existsSync(join(out, "more")), true);
+  // without a birth time the number alone says which file it is: a new file that got an old file's number is taken for the old one
+  const dark = scratch("dark-"), old = join(dark, "data"); writeFileSync(old, Buffer.alloc(4 * MB)); const number = statSync(old).ino; tick();
+  const blind = watched([dark], 5, { births: false });
+  renameSync(old, join(dark, "kept")); assert.equal(blind.over(), undefined); rmSync(join(dark, "kept")); writeFileSync(old, Buffer.alloc(6 * MB)); writeFileSync(join(dark, "more"), Buffer.alloc(4 * MB));
+  assert.match(blind.over(), /^it wrote more than its 5 MB and was ended/); const said = blind.close();
+  if (statSync(old, { throwIfNoEntry: false })?.ino !== number) return t.diagnostic("this file system gave the new file another number, so it was known as new without a birth time");
+  assert.equal(statSync(old).size, 6 * MB, "taken for the old file, it is never removed"); assert.match(said, /^about [23] MB of what it added stay in files that were there before, which are not shortened$/, "and the result says what stays in it");
+  assert.equal(existsSync(join(dark, "more")), false);
+});
+
+test("further names of a file that was there before are that file: they are never removed, count once, and its last name is not taken away", () => {
+  const out = scratch("names-"); writeFileSync(join(out, "one"), Buffer.alloc(3 * MB)); tick();
+  const eye = watched([out], 5);
+  for (const name of ["two", "three", "four"]) fs.linkSync(join(out, "one"), join(out, name));
+  assert.equal(eye.over(), undefined, "four names of one old file of 3 MB add nothing");
+  fs.unlinkSync(join(out, "one")); fs.unlinkSync(join(out, "two")); writeFileSync(join(out, "big"), Buffer.alloc(9 * MB));
+  assert.match(eye.over(), /^it wrote more than its 5 MB and was ended/); assert.equal(eye.close(), null);
+  assert.equal(existsSync(join(out, "big")), false); assert.deepEqual(readdirSync(out).sort(), ["four", "three"], "the names the old file has now stay");
+  assert.equal(readFileSync(join(out, "three")).length, 3 * MB);
+});
+
+test("what cannot be measured goes whole only where nothing that was there before can lie in it; else it stays, and the result says so", () => {
+  const deep = (root) => { let at = root; for (let level = 0; level < 258; level++) { at = join(at, "d"); mkdirSync(at); } return join(root, ...Array(256).fill("d")); };
+  const out = scratch("hidden-"); writeFileSync(join(out, "one"), Buffer.alloc(MB)); tick();
+  const eye = watched([out], 5), far = deep(out); renameSync(join(out, "one"), join(far, "one"));   // the old file now lies where no look reaches
+  assert.match(eye.over(), /^what it wrote cannot be measured \(more than 256 folders deep\), so it was ended$/);
+  assert.match(eye.close(), /could not be removed \(more than 256 folders deep, and what was there before may lie in it\)$/);
+  assert.equal(readFileSync(join(far, "one")).length, MB, "the old file is still there");
+  // with every old file in its place, what cannot be measured goes whole, as before
+  const plain = scratch("deep-"); writeFileSync(join(plain, "one"), Buffer.alloc(MB)); tick();
+  const other = watched([plain], 5), hole = deep(plain); writeFileSync(join(hole, "hidden"), Buffer.alloc(MB));
+  assert.match(other.over(), /cannot be measured/); assert.equal(other.close(), null); assert.equal(existsSync(hole), false, "it went whole"); assert.equal(existsSync(join(plain, "one")), true);
+});
+
 // Seen from outside the box while a step runs: the most its output folder held, the blocks of its files added up every millisecond or so by
 // a process of its own, which no loop of the box can hold up.
 const SEEN = 'const fs = require("node:fs"), dir = process.argv[1]; let most = 0; process.on("SIGTERM", () => { console.log(most); process.exit(0); });\n' +

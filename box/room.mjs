@@ -3,8 +3,8 @@
 // file is added up four times a second and at once when the free disk fell (watched). So the true bound of a step's disk is its diskMb plus
 // what the computer takes until one look is done. That is no hard bound, and a faster disk takes more (docs/walls.md, section 1).
 // Disk cannot be taken without being written (calls.mjs: RESERVES).
-// What cannot be measured ends the step. Not seen: a file the step removed while it still holds it open; for that and for everybody else
-// the disk keeps a floor (docs/walls.md says it).
+// What cannot be measured ends the step. Not seen: a file the step removed while it still holds it open, and one that never had a name
+// (O_TMPFILE); for those and for everybody else the disk keeps a floor (docs/walls.md says it).
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { accessSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmdirSync, statSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
@@ -185,27 +185,44 @@ export function emptied(folder, { cleanMs = CLEAN_MS } = {}) {
   } finally { closeSync(top); }
 }
 const freeAt = (path) => { const { bavail, bsize } = statfsSync(path); return bavail * bsize; };
+/** Whether this computer tells when a file was made. /proc keeps no such time: where node shows 0 for it, the kernel was asked, and 0 means
+ *  "none"; where node shows another number, it has put the time of the last change in its place, which says nothing of a file's birth. */
+const BIRTHS = (() => { try { return statSync("/proc/self").birthtimeMs === 0; } catch { return false; } })();
+/** A file itself, whatever its names: its device and its number there. */
+const itself = (kind) => `${kind.dev}:${kind.ino}`;
 
 /** Watches what a step adds under these paths; end is called once when it is more than diskMb, or cannot be measured, or the computer's disk
  *  is below the floor. fault: why they cannot be watched at all, before a step runs, or null. over(): why it was ended, or undefined, looked at
  *  once more at the call. close(): stops; when the watcher ended the step, for any of the three reasons, what was not there before is removed
  *  until what the step added is less than half its diskMb: its files, the largest first, then the folders it made that are empty by then, the
- *  lower ones first; what could not be measured goes whole. Nothing that was there before the step is removed. It answers what could not be
- *  removed, in words, or null. left(places): notPlain() of these places, which knows what was there before the step.
+ *  lower ones first. It answers what could not be removed, in words, or null. left(places): notPlain() of these places, which knows what
+ *  was there before the step.
+ *  What was there before is known by the file itself and not by its path: its device, its number and the time it was made, so that a new
+ *  file that got the number of a removed one is not taken for it. It is never removed and never shortened, under any name, and further
+ *  names of it (hard links) are that file. A new file at an old name is the step's own, counted in full. What an old file grew by counts
+ *  towards the step's disk, once; it stays, and close() says how much. Where no time of making is told (births false, or none on this
+ *  file system), the number alone says which file it is, on the side that never removes: a new file with an old file's number is then taken
+ *  for the old one, counts by what it holds more, and stays. What could not be measured goes whole only where nothing that was there
+ *  before can lie in it, that is, when every file and folder known from before was met elsewhere; else it stays, and close() says so.
  *  A look walks every file, four times a second (EVERY_MS). Between two looks the free disk is read every GLANCE_MS, one call for each
  *  place and far cheaper than a look: when it fell by half of what the step may still add (at least 1 MB) since the last look, a look is
  *  made at once. A glance ends no step by itself, since other programs write, too.
  *  diskMb null: a step without limits. Nothing is watched; only what was there before is noted, for left().
  *  This is the watcher itself, and it looks on the loop of whoever calls it: watching() runs it in a thread of the step's own. */
-export function watched(paths, diskMb, { end = () => {}, free = freeAt, floor = FLOOR.bytes ?? Infinity, glanceMs = GLANCE_MS, cleanMs = CLEAN_MS } = {}) {   // a floor at fault ends every step
-  const before = new Map(), was = new Map(), roots = [], limited = diskMb !== null, limit = limited ? diskMb * MB : Infinity; let why, fault = null, seen = null, room = limit;
+export function watched(paths, diskMb, { end = () => {}, free = freeAt, floor = FLOOR.bytes ?? Infinity, glanceMs = GLANCE_MS, cleanMs = CLEAN_MS, births = BIRTHS } = {}) {   // a floor at fault ends every step
+  const old = new Map(), was = new Map(), roots = [], limited = diskMb !== null, limit = limited ? diskMb * MB : Infinity; let why, fault = null, seen = null, room = limit;
+  const born = (kind) => (births && kind.birthtimeMs > 0 ? kind.birthtimeMs : null);
+  /** What is noted of this file from before the step, or undefined for one the step made. */
+  const known = (kind) => { const one = old.get(itself(kind)); return one && (one.born === null || one.born === kind.birthtimeMs) ? one : undefined; };
   const shut = () => { for (const { fd } of roots.splice(0)) closeSync(fd); }, frees = () => roots.map(({ fd }) => free(by(fd)));
   try {
     // without limits an output that is not there yet is only not noted
     for (const path of paths) try { roots.push({ fd: openSync(path, HOLD), key: path }); } catch (error) { if (limited) throw error; }
     for (const one of held(roots)) {
       if (one.fault) fault ??= `what lies in its outputs already cannot be measured (${one.fault})`;
-      before.set(one.key, one.size ?? before.get(one.key)); if (one.kind && whatIs(one.kind)) was.set(one.key, same(one.kind));
+      if (!one.kind) continue;
+      const id = itself(one.kind); old.set(id, { born: born(one.kind), size: Math.max(one.size, old.get(id)?.size ?? 0) });
+      if (whatIs(one.kind)) was.set(one.key, same(one.kind));
     }
     if (limited) seen = frees();
   } catch (error) { fault = `its outputs cannot be watched (${error.code ?? error.message})`; }
@@ -213,12 +230,15 @@ export function watched(paths, diskMb, { end = () => {}, free = freeAt, floor = 
     if (why || fault || !limited) return;
     const now = frees(), full = "the disk of this computer is nearly full, so it was ended";
     if (now.some((one) => one < floor)) why = full;
-    let added = 0, walked = 0;
-    if (!why) for (const { key, size, fault: unmeasured } of held(roots)) {
+    let added = 0, walked = 0; const met = new Set();
+    if (!why) for (const { size, kind, fault: unmeasured } of held(roots)) {
       // a long walk does not make the floor late: the free disk is read again every WALKED entries of it
       if (++walked % WALKED === 0 && frees().some((one) => one < floor)) { why = full; break; }
       if (unmeasured) { why = `what it wrote cannot be measured (${unmeasured}), so it was ended`; break; }
-      if ((added += Math.max(0, size - (before.get(key) ?? 0))) >= limit) { why = `it wrote more than its ${diskMb} MB and was ended`; break; }
+      // what was there before counts by what it grew, once under however many names; everything else is the step's own, in full
+      const before = known(kind), id = before && itself(kind);
+      if (!before) added += size; else if (!met.has(id)) { met.add(id); added += Math.max(0, size - before.size); }
+      if (added >= limit) { why = `it wrote more than its ${diskMb} MB and was ended`; break; }
     }
     seen = now; room = Math.max(0, limit - added);
     if (why) end();
@@ -231,19 +251,21 @@ export function watched(paths, diskMb, { end = () => {}, free = freeAt, floor = 
   const lighten = () => {
     const until = Date.now() + cleanMs, added = new Map(), faults = new Set(), stays = (error) => faults.add(error.code ?? error.message);
     const late = () => Date.now() > until && Boolean(faults.add(`not done after ${cleanMs / 1000} s`));
-    let cut = false;
-    for (const { key, at, size, folder, fault: unmeasured } of held(roots)) {
+    let cut = false, grew = 0, odd = false; const met = new Set();
+    // added: what the step made, by its place. met: what was there before and is still found. grew: what the old files hold more than before
+    for (const { key, size, folder, kind, fault: unmeasured } of held(roots)) {
       if (late()) { cut = true; break; }
-      if (before.has(key)) continue;
-      if (!unmeasured) added.set(key, { size, folder });
-      else try { if (emptied(at, { cleanMs: Math.max(0, until - Date.now()) })) rmdirSync(at); else late(); } catch (error) { stays(error); }
+      if (unmeasured) { odd = true; continue; }
+      const before = known(kind), id = before && itself(kind);
+      if (!before) added.set(key, { size, folder }); else if (!met.has(id)) { met.add(id); if (!folder) grew += Math.max(0, size - before.size); }
     }
-    // sum: what stays if every removal that is meant works, which decides what goes; real: what was not removed in fact, which is said
+    // sum: what stays if every removal that is meant works, which decides what goes; real: what was not removed in fact, which is said.
+    // What the old files grew by stays in any case, so it is part of what must come below half the step's disk
     if (cut) return `what it added was not looked through and stays (${[...faults].join(", ")})`;
     let sum = 0; for (const { size } of added.values()) sum += size;
-    let real = sum; const enough = () => sum < limit / 2, go = new Set();
+    let real = sum; const enough = () => sum + grew < limit / 2, go = new Set();
     for (const [key, one] of [...added].filter(([, one]) => !one.folder).sort((a, b) => b[1].size - a[1].size)) { if (enough()) break; go.add(key); sum -= one.size; }
-    if (go.size || !enough()) {
+    if (go.size || odd || !enough()) {
       // each name is reached through the descriptor that holds its folder, and neither call follows a link: what changed since the look stays
       // a folder the step shut against writing is opened for this user, as emptied() opens one, through the descriptor that holds it
       const open = (at) => { try { const folder = at.subarray(0, at.lastIndexOf("/")); chmodSync(folder, (statSync(folder).mode & 0o7777) | 0o700); return true; } catch { return false; } };
@@ -255,14 +277,22 @@ export function watched(paths, diskMb, { end = () => {}, free = freeAt, floor = 
           return false;
         }
       };
-      for (const { key, at, after } of held(roots, true)) {
+      // every file and folder known from before was met where it could be measured: then none of them lies in what could not be
+      const apart = met.size === old.size;
+      for (const { key, at, after, fault: unmeasured } of held(roots, true)) {
         if (late()) break;
-        if (!after) { if (go.has(key) && gone(unlinkSync, at)) real -= added.get(key).size; }
+        if (unmeasured) {
+          // a folder the step made that cannot be measured goes whole, but never with something in it that was there before
+          if (apart && added.get(key)?.folder) try { if (emptied(at, { cleanMs: Math.max(0, until - Date.now()) })) rmdirSync(at); else late(); } catch (error) { stays(error); }
+          else faults.add(apart ? unmeasured : `${unmeasured}, and what was there before may lie in it`);
+        } else if (!after) { if (go.has(key) && gone(unlinkSync, at)) real -= added.get(key).size; }
         else if (!enough() && added.get(key)?.folder && gone(rmdirSync, at)) { sum -= added.get(key).size; real -= added.get(key).size; }
       }
     }
-    if (real < limit / 2 && !faults.size) return null;
-    return `of what it added, about ${Math.ceil(real / MB)} MB could not be removed${real < limit / 2 ? "" : `, more than half its ${diskMb} MB`}${faults.size ? ` (${[...faults].join(", ")})` : ""}`;
+    const said = [];
+    if (real >= limit / 2 || faults.size) said.push(`of what it added, about ${Math.ceil(real / MB)} MB could not be removed${real < limit / 2 ? "" : `, more than half its ${diskMb} MB`}${faults.size ? ` (${[...faults].join(", ")})` : ""}`);
+    if (grew) said.push(`about ${Math.ceil(grew / MB)} MB of what it added stay in files that were there before, which are not shortened`);
+    return said.length ? said.join("; ") : null;
   };
   return {
     get fault() { return fault; },

@@ -28,11 +28,14 @@ that need it are left out. The run's summary says which it was. Your own compute
 - **A look at the computer.** It sees the path of its own folder and what kind of processor it runs on. Behind `closed` it also
   reads the computer's name, the kernel's version, the computer's memory and load, how long it has run, and a number that stays
   the same until the computer starts again. So two steps can be recognised as running on the same computer, and a step can watch
-  how busy the computer is. What else `/proc` tells of the whole computer is covered.
+  how busy the computer is. `/proc/stat` also tells when the computer started and how many processes it has started since, and
+  the kernel's settings under `/proc/sys` stay readable as a whole, read-only. What else `/proc` tells of the whole computer is
+  covered.
 - **More than its disk, for a moment.** No limit of the kernel counts a folder here, so the box adds up what a step wrote from
   outside. Until it has noticed and looked, the step can hold more than its `diskMb`. The disk limit is not a hard bound: if you
   need one, give the step's outputs a disk or a quota of their own.
-- **A file it removed and still holds open.** That one is not counted against its disk limit.
+- **A file it removed and still holds open, or one that never had a name.** Neither is counted against its disk limit
+  (`O_TMPFILE` makes a file without a name).
 - **Two copies of the box at work on the same folders.** One does not see what the other changes.
 
 [docs/walls.md](docs/walls.md), section 1, says more about each.
@@ -106,8 +109,10 @@ not the one you declared, that step does not run and says why; no lighter wall t
   over its disk is ended. So the disk limit is not a hard bound: a step holds its `diskMb` plus what the computer takes until one
   look is done, and a faster disk takes more ([docs/walls.md](docs/walls.md), section 1). When a
   step is ended for its disk, or because the computer's disk ran low, the box removes of what that step added until less than
-  half its limit is left: the largest files first, then folders. What was there before the step stays, and what could not be
-  removed is said in the result.
+  half its limit is left: the largest files first, then folders. A file that was there before the step is never removed and
+  never shortened, whatever name it has now: the box knows it by the file itself, not by its path. A new file at an old name is
+  the step's own and counts in full. What the step added to a file that was there before stays, and the result says how much;
+  it also says what could not be removed.
 - **It filters system calls.** Calls to steer another program, change the view of the files, reach the kernel's keys, modules
   and clock, and large doors such as `bpf` and `io_uring` are refused with "not permitted", and the step goes on. Disk cannot be
   taken without being written: `fallocate` answers "not supported", as on a file system that cannot do it. A call newer than

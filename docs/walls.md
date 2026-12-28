@@ -60,10 +60,20 @@ What else it does not close, so that whoever declares a step knows it:
   run at once declare half the floor at most; the other half is for what they hold beyond their disk and for everybody else. On
   the one computer we measured, the free disk stayed within that other half of the least floor; a computer with a faster disk or
   more steps at once may not. If other programs need their disk for certain, give the box a disk of its own.
-- **A file removed while it is still open.** The sum of what a step writes is measured in its folders. A file the step
-  removed and still holds open is in none of them and is not counted. It goes when the step ends; until then the size of
-  one file, the step's time limit and the floor of free disk (`OGYGIA_LEAVE_FREE`) are what hold it. Everything else is
-  counted, and what cannot be measured ends the step.
+- **A file removed while it is still open, or one without a name.** The sum of what a step writes is measured in its folders.
+  A file the step removed and still holds open is in none of them and is not counted, and neither is a file that never had a
+  name (`O_TMPFILE`). They go when the step ends; until then the size of one file, the step's time limit and the floor of free
+  disk (`OGYGIA_LEAVE_FREE`) are what hold them. Everything else is counted, and what cannot be measured ends the step.
+- **What was there before a step, when the box cleans up.** When the watcher ended a step, the box removes of what the step
+  added until less than half its `diskMb` is left. It knows what was there before by the file itself and not by its path: its
+  device, its number there and the time it was made (`watched` in `box/room.mjs`). So a file that was there before is never
+  removed and never shortened, whatever name it has now, and further names of it (hard links) are that file. A new file at an
+  old name is the step's own: it counts in full, also where it took the place of an old file of the same size, and it can be
+  removed. What a step added to a file that was there before counts towards its disk and can end it; it stays, and the result
+  says about how many MB (`noted`). Where the file system tells no time of making, the number alone says which file it is, and
+  the box takes the side that never removes: where it cannot tell, a file counts as one that was there before, and it stays.
+  What cannot be measured goes whole only when every file and folder known from before was found elsewhere; else it stays, and
+  the result says so. A step itself may remove or change what lies in its outputs: this is about what the box removes.
 - **The computer's name and kind.** A step has a host name of its own and cannot change yours, but it starts with yours and can
   read it. It can read the kernel's version, the processor and the names of the folders that lead to its own, and every file
   your user may read in the runtime it is given (`/usr`, and `/etc` where the caller names it).
@@ -73,7 +83,9 @@ What else it does not close, so that whoever declares a step knows it:
   list of names, so an entry a newer kernel adds is covered too. The kernel's command line, its modules, the disks, the
   interrupts and the like give nothing. What stays is a short list that programs need, each with its reason in the code
   (`PROC_KEPT`): `meminfo`, `stat`, `uptime`, `cpuinfo`, `loadavg`, `version`, `filesystems`, `cgroups` and `sys/`, beside the
-  step's own processes and the links into them (`self`, `thread-self`, `mounts`, `net`). So a closed step still reads the
+  step's own processes and the links into them (`self`, `thread-self`, `mounts`, `net`). `/proc/sys` stays readable as a whole,
+  read-only: the box does not choose among the kernel's settings. `/proc/stat` also tells when the computer started and how
+  many processes it has started since. So a closed step still reads the
   computer's memory (not the step's limit), its load, how long it has run and, in `/proc/sys/kernel/random/boot_id`, a number that
   is the same for every step until the computer starts again: two steps can be recognised as running on the same computer, and
   the kernel tells the start time through its clocks as well. In `/proc/self/mountinfo` a step reads the disk and the folder of
@@ -127,7 +139,7 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 | a link leads a step to nothing it did not declare | `box.test.mjs`: "a read reached through a link an earlier step left" and "a step cannot carry a hidden path" | |
 | nothing is written outside the outputs and the step's own temp folder | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" | |
 | a link or a pipe a step leaves in its outputs is named, and the reader of results reads neither | `box.test.mjs`: "a link and a pipe a step leaves in its outputs"; `room.test.mjs`: "what lies in a step's outputs and is neither a plain file nor a folder"; `result.test.mjs` | only the first 32 are named; a program of yours that reads the outputs another way is not held |
-| a read that lies in an output of the same step is refused | `box.test.mjs`: "a read that lies in an output of the same step" and "the output / is the computer's root" | behind gVisor a test is written (`gvisor.test.mjs`: "behind gVisor a read that lies in an output"); it has not run, since gVisor is not declared on the computer of section 3 |
+| a read that lies in an output of the same step is refused | `box.test.mjs`: "a read that lies in an output of the same step" and "the output / is the computer's root" | behind gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; it ran for the commit 1e2987b on another computer (below this table) |
 | of `/proc` a closed step reads its own processes and the short list; every other entry gives nothing, one no list knows too, and the step cannot take a cover away | `example.test.mjs`: "of /proc a closed step reads its own processes and a short list" and "node, python3 and sh run in the closed box"; `box.test.mjs`: "what a closed step is not to read of /proc is covered by what is found there" | what the short list itself tells (section 1); the covers are made once, from what `/proc` holds when the step is prepared |
 | a program the step leaves behind is never started by the box | `box.test.mjs`: "a program a step leaves on its own PATH" | what you start yourself |
 | its own network, processes, IPC, host name and control group view, and no capability | `example.test.mjs`: "a closed step has its own processes, network, IPC" | it shows that each view is the step's own; no test here calls a service of the computer, ends a program of it, or starts one that runs with the power of root |
@@ -140,6 +152,7 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 | disk is not taken without being written, and a step that reserves many files holds no more than 32 times its disk | `calls.test.mjs`: "disk is not taken without being written" and "a step cannot take disk without writing it"; `room.test.mjs`: "a step that reserves many files" | the 32 is the test's own margin for a slower or busier computer, not a bound the box promises; only ext4 was tried (section 1) |
 | the watcher looks in a thread of its own, ends the step itself, and no look holds up another step's time limit | `room.test.mjs`: "a step's watcher looks in a thread of its own", "a watcher's thread that fails ends the step" and "the looks at one step do not hold up the time limit of another" | |
 | what a step added is removed when it was ended for its disk or for the computer's, folders too, and what was there before stays | `room.test.mjs`: "a step that is ended because the computer's disk ran low" and "folders a step made are removed with its files" | it removes until less than half the step's limit is left, not everything; a step that ended within its limit keeps all it wrote |
+| a file that was there before a step is never removed or shortened by the clean-up, under any name; a new file at an old name counts in full | `room.test.mjs`: "a file that was there before a step is never removed", "a file that was there before and that a step made larger", "a new file at the name of one that was there before", "further names of a file that was there before" and "what cannot be measured goes whole only" | tried on ext4, which tells a file's time of making; a file system that tells none was not tried, only the box's rule for it |
 | the clean-up follows no link out of the folder it empties | `room.test.mjs`: "a folder that is swapped for a link while it is emptied" | the test makes one swap in each clean-up, before each of its file calls in turn; other changes during a clean-up are not tried |
 | the clean-up ends although somebody keeps writing, and the result says what stays | `room.test.mjs`: "a clean-up ends although somebody keeps writing", "a clean-up that cannot finish in its time is said in the step's result" and "a step does not keep what it wrote too much of by shutting its folder" | it ends after 30 s, so a folder with very many files can stay as well; then the result says so |
 | printed words | `room.test.mjs`: "a step prints up to its limit" | |
@@ -149,7 +162,8 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 
 On 2026-12-25 these tests passed on one computer: x86_64 with Linux 6.8 and Node.js 24.22.2. They have not run on ARM. On
 2026-12-28 the tests as they stand in 2.2.2 passed on one computer, x86_64 with 2 processors, Linux 6.8 and Node.js 24.22.2; no
-gVisor was declared there, so the tests behind gVisor did not run, the new one among them.
+gVisor was declared there, so the tests behind gVisor did not run there. They ran for the commit 1e2987b of 2.2.2 on another
+computer (x86_64, Linux 6.8, ext4): 14 of 14 passed. For what was changed after that commit they have not run.
 
 No test here shows what these hold: `open`, and the tiny VM (section 5).
 
@@ -173,8 +187,9 @@ computer's, and a socket in a folder it reads does not answer it.
   adds up what is written (section 1), and the control group, which allows gVisor twice the declared processes and 64 more,
   since gVisor needs that many programs and threads to run them.
 - Since 2.2.2 `fallocate` and its twins answer "not supported" to gVisor's own programs as well, but for a punched hole: what a
-  step behind gVisor asks gVisor's kernel to reserve would be asked of your kernel by them. This has not run: no gVisor was
-  declared where 2.2.2 was tested. Run `box/gvisor.test.mjs` where gVisor is declared before you rely on this wall with 2.2.2.
+  step behind gVisor asks gVisor's kernel to reserve would be asked of your kernel by them. The tests behind gVisor ran with
+  this for the commit 1e2987b on another computer, and passed (section 3). For a later change, run `box/gvisor.test.mjs` where
+  gVisor is declared before you rely on this wall.
 - The step's `/proc` is gVisor's own. The covers of section 1 are for the closed wall only; behind gVisor nothing changed.
 
 **How it is started.** As your user, without root, without a setuid program and without `/dev/kvm`, on gVisor's platform `systrap`,

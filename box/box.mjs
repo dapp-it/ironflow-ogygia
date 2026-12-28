@@ -133,14 +133,14 @@ const SHARED_MEMORY = String(64 * 1024 * 1024), LIMITS = ["prlimit", "--core=0"]
  *  (sysinfo, uname), or read from the processor itself. */
 export const PROC_KEPT = {
   meminfo: "the computer's memory: free ends with an error without it, and runtimes size themselves by it",
-  stat: "the processors' times: node ends at once without it",
+  stat: "the processors' times: node ends at once without it; it also tells when the computer started and how many processes it has started",
   uptime: "how long the computer has run: uptime ends with an error without it",
   cpuinfo: "the processor's kind and number: compilers and numeric libraries read it to choose their code",
   loadavg: "the load: make -l and the runtimes' own calls for it read it",
   version: "the kernel's version, which uname tells as well: scripts read it here",
   filesystems: "the file systems the kernel knows: the C library and mount's helpers ask it",
   cgroups: "the kinds of control group the kernel knows: Java and other runtimes read it to find their limits",
-  sys: "the kernel's settings (/proc/sys): the C library and most runtimes read limits there, and random/uuid; with it random/boot_id, the same for every step until the computer starts again",
+  sys: "the kernel's settings (/proc/sys), as a whole and read-only: the C library and most runtimes read limits there, and random/uuid; with it random/boot_id, the same for every step until the computer starts again",
   self: "the step's own process", "thread-self": "the step's own thread",
 };
 

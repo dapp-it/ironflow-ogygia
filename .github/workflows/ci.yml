@@ -62,7 +62,7 @@ jobs:
           # the tests of tier 1 that need Node.js only (one also util-linux's flock, as the box does), all of them: every other
           # test needs a kernel header, Go's tables, the box or another processor, so a runner with none of those passes exactly
           # these, and one of them lost is red
-          FLOOR: '54'
+          FLOOR: '59'
         run: |
           case "$FLOOR" in ''|*[!0-9]*) echo "the floor '$FLOOR' is no number of tests"; exit 1;; esac
           [ "$FLOOR" -ge 1 ] || { echo "a floor below one proves nothing"; exit 1; }

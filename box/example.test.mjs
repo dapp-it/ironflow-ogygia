@@ -36,10 +36,13 @@ test("the README's commands: the program reads in/, writes out/, and does not se
 });
 
 test("the example's program cannot change what it reads or see a file beside its folders, and is ended over its disk", { skip: BOX }, () => {
+  // over its disk by names: 14,000 empty files, each a place in the disk's table that the box counts as 4 KB, 55 MB together. They are made
+  // without writing data, so how fast the disk is, or how busy, does not decide whether the step gets there within the example's 10 s.
+  // That bytes written end a step as well: room.test.mjs, "one file without end, many files"
   const beside = scratch("beside-"); writeFileSync(join(beside, "mine"), "not for the program");
   const { dir, stdout } = typed(`echo kept > try/in/words; echo beside > try/secret
 run node box/example.mjs try sh -c 'echo changed > in/words; cat ${beside}/mine secret; ls'
-run node box/example.mjs try sh -c 'head -c 90000000 /dev/zero > out/1; head -c 90000000 /dev/zero > out/2; sleep 5'; echo "exit $?"`);
+run node box/example.mjs try sh -c 'i=0; while [ $i -lt 14000 ]; do : > out/$i; i=$((i+1)); done; sleep 5'; echo "exit $?"`);
   assert.equal(readFileSync(join(dir, "try/in/words"), "utf8"), "kept\n"); assert.match(stdout, /in\/words: Read-only file system/);
   assert.ok(!stdout.includes("not for the program") && !/^\| beside$/m.test(stdout)); assert.match(stdout, /^\| in\n\| out$/m, "its folder holds in/ and out/ only");
   assert.match(stdout, /over: 'it wrote more than its 50 MB and was ended'/); assert.match(stdout, /^exit 1$/m);

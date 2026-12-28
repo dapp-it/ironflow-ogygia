@@ -20,6 +20,10 @@ Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and
 - When a step is ended because the computer's disk ran low, what the step added is removed, as it is when the step wrote more
   than its own disk. Folders the step made are removed too, and a folder the step shut against writing is opened first. What
   was there before the step stays.
+- The clean-up knows a file that was there before the step by the file itself, not by its path: its device, its number there
+  and the time it was made. Such a file is never removed and never shortened, whatever its name is now, and further names of it
+  are that file. A new file at an old name is the step's own and counts in full. What a step added to a file that was there
+  before stays, and the result says under `noted` about how many MB.
 - A clean-up ends after 30 s also when something keeps writing into the folder. The step's result says under `noted` what could
   not be removed.
 - A read that lies in an output of the same step, or is that output, is refused by name. Until now the step could change what it
@@ -31,12 +35,18 @@ Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and
   unless you name another size. The README example reads its result this way.
 - A closed step's `/proc` is covered but for its own processes and a short list that programs need (`PROC_KEPT` in
   `box/box.mjs`): the kernel's command line, its modules, the disks and every other entry give nothing. The program `vmstat`
-  does not work in the box any more. Two steps can still be recognised as running on the same computer. Behind gVisor nothing
-  changed. The covers cost a closed step about 12 ms at its start on our computer.
+  does not work in the box any more. The kernel's settings under `/proc/sys` stay readable as a whole, read-only, and
+  `/proc/stat` also tells when the computer started and how many processes it has started. Two steps can still be recognised
+  as running on the same computer. Behind gVisor nothing changed. The covers cost a closed step about 12 ms at its start on
+  our computer.
 - `box/doctor.mjs` and `box/delegated.mjs` do their work when `box/` is reached through a link. Until now they ended at once, with
   nothing said and the exit code 0.
-- Not shown: no test behind gVisor has run with this version, since gVisor was not declared where the tests ran, and its own
-  programs now get "not supported" for `fallocate` too. Nothing here has run on ARM, and no independent expert has tested it.
+- The texts say that a file which never had a name is not counted against a step's disk either, like one it removed and still
+  holds open.
+- The tests behind gVisor ran for the commit 1e2987b of this version on another computer (x86_64, Linux 6.8, ext4): 14 of 14
+  passed. gVisor's own programs get "not supported" for `fallocate` too. For what was changed after that commit, the tests
+  behind gVisor have not run.
+- Not shown: nothing here has run on ARM, and no independent expert has tested it.
 
 ## 2.2.1 (2026-12-28)
 
