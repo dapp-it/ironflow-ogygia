@@ -1,0 +1,32 @@
+# The file registry of this repository. Every file git holds has exactly one entry: a family here, or a line of its own below.
+# This repository's own check, .github/registry/check.mjs, holds the files to it in the tests workflow, with the rules of Iron-Flow's file
+# registry and the vectors of docs/registry/places.yaml; Node.js alone runs it.
+# Size, history and digest of a file in a family are git's and are not repeated here. The code's two families take their files at the cut,
+# when box/ and vm/ are copied in from Iron-Flow, byte for byte.
+
+makers:
+  a person or an agent: "written by hand, by a person or by an agent a person answers for"
+  somebody else: "made outside this project; its entry says by whom and under which licence"
+
+licences:
+  Apache-2.0: {means: "open source", models: "yes"}
+
+# Each file of these kinds can hide something or belongs to somebody: it is looked into and gets a line of its own with its digest.
+of_its_own: [zip, gz, tgz, tar, "7z", jar, bin, pdf, epub, doc, docx, xls, xlsx, ppt, pptx, crt, cer, pem, key, p12, pfx, jks, jwt, woff, woff2, ttf, otf, ico, jpg, jpeg, webp, gif, mp4, mp3, wav,
+  avro, parquet, db, sqlite, pkl, onnx, gguf, safetensors, url, log, geojson]
+
+families:
+  - {id: workflows, is: "this repository's tests by tier, scans, human dignity's scan (its own until omphalos has a release) and the draft of a release on a signed tag", in: [".github/workflows/*"], kinds: [yml], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: front page and policy, is: "what the repository is and is not, how to build it, how to install and test it on a PC and on a Raspberry Pi 2, how to report a vulnerability, and what each release brought", in: ["README.md", "SECURITY.md", "CHANGELOG.md", "INSTALL.md"], kinds: [md], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: scanners, is: "the scans of every push: byte-equal copies of Iron-Flow's scanners; a fix lands there and is copied again", in: [".github/scanners/*"], kinds: [sh, py, mjs], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: licence, is: "the Apache License 2.0 and the notices of this repository, byte for byte Iron-Flow's texts for a library under this licence", in: ["LICENSE", "NOTICE"], kinds: [LICENSE, NOTICE], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: registry check, is: "the check of this registry in the tests workflow, with no package: every file git holds has one entry, held to the rules of Iron-Flow's file registry; and its tests", in: [".github/registry/*"], kinds: [mjs], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: hooks, is: "the pre-push hook: the three scans in full before every push, on the machine; a clone runs it after git config core.hooksPath .githooks", in: [".githooks/*"], kinds: [pre-push], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: code owners, is: "who reviews: the default branch's ruleset asks them on every pull request", in: [".github/CODEOWNERS"], kinds: [CODEOWNERS], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: the box, is: "what closes one step of code we did not write without a VM: its walls, limits, system call filter, disk and words, the README's example and their tests, and scratch.mjs, the one maker of temp folders", in: ["box/*"], kinds: [mjs], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: the tiny VM, is: "the planned tiny VM, a Firecracker microVM: a README and no code yet", in: ["vm/*"], kinds: [md], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: the guides, is: "how to start the tiny VM on Debian without root and test its walls by hand, and what each wall holds and why Firecracker", in: ["docs/*"], kinds: [md], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+  - {id: this registry, is: "this list", in: ["docs/registry/*"], kinds: [yaml], by: a person or an agent, licence: Apache-2.0, answers: the maintainers}
+
+# Looked into one by one, each with its sha256.
+own: []
