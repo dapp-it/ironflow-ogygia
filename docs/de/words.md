@@ -111,7 +111,7 @@ für einen geschlossenen Schritt ab.
 
 ### Lesepfad
 
-Eine Datei oder ein Ordner, die ein Schritt lesen und nicht ändern darf. Warum das hier wichtig ist: Ein Schritt kann jede
+Eine Datei oder ein Ordner, den ein Schritt lesen und nicht ändern darf. Warum das hier wichtig ist: Ein Schritt kann jede
 Datei darin lesen, nenne also nur, was das Programm braucht.
 
 ### Veröffentlichung (Release), Tag
