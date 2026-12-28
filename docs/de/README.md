@@ -36,10 +36,10 @@ Wenn du ein Programm ausführen willst, das du nicht geschrieben hast und nicht 
 Die meisten solchen Programme sind harmlos. Manche haben Fehler, und einige wenige sind gemacht, um Schaden anzurichten. Am
 Namen kannst du nicht erkennen, welche es sind.
 
-Für ein Programm, dem du vertraust, brauchst du Ogygia nicht. Es ist auch das falsche Werkzeug für ein Programm, das das
+Für ein Programm, dem du vertraust, brauchst du Ogygia nicht. Ogygia ist auch das falsche Werkzeug für ein Programm, das das
 Internet oder ein Fenster auf dem Bildschirm braucht: Die Box hat keins von beiden.
 
-### Warum ist es so gebaut?
+### Warum ist Ogygia so gebaut?
 
 - **Ein Programm tut, was sein Code sagt, nicht, was sein Name verspricht.** Auf die übliche Art gestartet, darf es alles,
   was du darfst: deine Fotos, deine Passwörter und deine Schlüssel lesen und sie wegschicken. Deshalb gibt ihm die Box nur
@@ -50,8 +50,8 @@ Internet oder ein Fenster auf dem Bildschirm braucht: Die Box hat keins von beid
   warum. Ein Programm, das nicht gelaufen ist, hat keinen Schaden angerichtet.
 - **Du sollst uns nicht glauben müssen.** Was die Box halten soll, steht neben dem Test, der es zeigt, und du kannst diese
   Tests auf deinem eigenen Computer ausführen. Die Texte sagen auch, was kein Test zeigt.
-- **Keine Box ist vollkommen.** Der Abschnitt [Wovor sie nicht schützt](#wovor-sie-nicht-schützt) nennt, wo diese endet,
-  damit du entscheiden kannst, ob sie für das reicht, was du tun willst.
+- **Keine Box ist vollkommen.** Der Abschnitt [Wovor Ogygia nicht schützt](#wovor-ogygia-nicht-schützt) nennt, wo diese
+  endet, damit du entscheiden kannst, ob sie für das reicht, was du tun willst.
 
 Wörter wie Kernel, Systemaufruf und Kontrollgruppe sind in [words.md](words.md) erklärt.
 
@@ -71,7 +71,7 @@ Ein grüner Testlauf auf GitHub bedeutet nicht immer, dass eine Wand getestet wu
 bauen kann, werden die Tests weggelassen, die sie brauchen. Die Zusammenfassung des Laufs sagt, welcher Fall es war. Dein
 eigener Computer ist der Ort, um sie zu testen (unten).
 
-## Wovor sie nicht schützt
+## Wovor Ogygia nicht schützt
 
 Warum diese Liste hier steht: Eine Box, die behauptet, alles aufzuhalten, würde nicht die Wahrheit sagen. Jeder Punkt nennt
 eine Sache, die diese Box nicht aufhält, und was daraus für dich folgt.
@@ -224,9 +224,9 @@ ab, selbst Dateien zu schreiben, und von wenig anderem.
 eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)), und diese Anleitung ist nicht von Anfang bis
 Ende ausgeführt worden.
 
-## Teste sie selbst
+## Teste Ogygia selbst
 
-Warum du sie selbst testen solltest: Computer sind verschieden, und was auf unserem gehalten hat, hält auf deinem vielleicht
+Warum du Ogygia selbst testen solltest: Computer sind verschieden, und was auf unserem gehalten hat, hält auf deinem vielleicht
 nicht. Zuerst sieht der Doktor nach, was dein Computer der Box bietet. Dann probieren die Tests die Box darauf aus.
 
 Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (die Tests liefen nur auf 24), bubblewrap 0.8.0 oder neuer,
@@ -264,7 +264,7 @@ Test, der nicht sagt, warum. Kein Workflow holt gVisor, deshalb laufen die Tests
 entwirft eine Veröffentlichung (Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action ist
 an genau einen Commit gebunden, und nur der Job für die Veröffentlichung darf schreiben.
 
-## Woher sie kommt
+## Woher Ogygia kommt
 
 Die Box war Teil eines größeren Projekts, Iron-Flow; du brauchst nichts von diesem Projekt, um sie zu benutzen.
 

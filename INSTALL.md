@@ -135,7 +135,7 @@ forbids that to everybody (`kernel.yama.ptrace_scope` set to 3) should stop it; 
 
 A step behind gVisor needs more room than a closed one: its memory limit holds gVisor too, about 16 MB here.
 
-### Take it away again
+### Take Ogygia away again
 
 The box installs nothing itself, so taking it away is deleting up to three folders.
 

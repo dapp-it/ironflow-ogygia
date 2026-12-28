@@ -28,7 +28,7 @@ die Box in `box/`.
 Zum Testen auf einem eigenen Computer, auf dem Debian 12 oder 13 (x86_64) installiert ist. Es ist Firecracker ohne seinen
 jailer: Sobald Teil A erledigt ist, benutzt hier kein Befehl root oder sudo, außer für Wand 5 von Teil F und für das
 Aufräumen, die das eine Recht wieder wegnehmen. Dieses Recht ist ein ACL-Eintrag für einen Benutzer auf einem Pfad. Auf
-welchen Computern die kleine VM überhaupt laufen könnte: [unten](#auf-welchen-computern-sie-laufen-könnte). Was jede Wand
+welchen Computern die kleine VM überhaupt laufen könnte: [unten](#auf-welchen-computern-die-kleine-vm-laufen-könnte). Was jede Wand
 hält und warum Firecracker: `docs/walls.md`. Auf einem Raspberry Pi 2 teste stattdessen die Box: `INSTALL.md`.
 
 **Zwei Benutzer:**
@@ -55,7 +55,7 @@ dort.
 Jeder Teil ab C setzt zuerst seine eigenen Pfade. So klappt er auch in einer neuen Shell (nach `su -` oder nach einem Schritt
 als root in F).
 
-## Auf welchen Computern sie laufen könnte
+## Auf welchen Computern die kleine VM laufen könnte
 
 | Computer | Die kleine VM | Warum |
 |---|---|---|
@@ -319,7 +319,7 @@ Als root, wenn du den Computer wieder so haben willst, wie er war: `setfacl -x u
 - Ein neueres Firecracker oder ein neuerer Kernel ist ein neuer Download: dein Ja, Teil C noch einmal, mit neuen Größen und
   Prüfsummen.
 
-## Was sie noch nicht tut
+## Was die kleine VM noch nicht tut
 
 Jeder dieser Punkte ist offen:
 

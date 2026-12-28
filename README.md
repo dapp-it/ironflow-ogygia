@@ -34,10 +34,10 @@ When you want to run a program that you did not write and cannot check line by l
 
 Most such programs are harmless. Some have mistakes, and a few are made to do harm. You cannot tell which by the name.
 
-You do not need Ogygia for a program you trust. It is also the wrong tool for a program that needs the internet or a window
+You do not need Ogygia for a program you trust. Ogygia is also the wrong tool for a program that needs the internet or a window
 on the screen: the box has neither.
 
-### Why is it built this way?
+### Why is Ogygia built this way?
 
 - **A program does what its code says, not what its name promises.** Started the usual way, it may do everything you may do:
   read your photos, your passwords and your keys, and send them away. So the box gives it only the files you named, and no
@@ -48,8 +48,8 @@ on the screen: the box has neither.
   program that did not run has done no harm.
 - **You should not have to believe us.** What the box is meant to hold is listed beside the test that shows it, and you can run
   those tests on your own computer. The texts also say what no test shows.
-- **No box is perfect.** The section [What it does not protect against](#what-it-does-not-protect-against) lists where this
-  one ends, so that you can decide whether it is enough for what you want to do.
+- **No box is perfect.** The section [What Ogygia does not protect against](#what-ogygia-does-not-protect-against) lists
+  where this one ends, so that you can decide whether it is enough for what you want to do.
 
 Words such as kernel, system call and control group are explained in [docs/words.md](docs/words.md).
 
@@ -67,7 +67,7 @@ so not on a Raspberry Pi either.
 A green test run on GitHub does not always mean that a wall was tested: where GitHub's computer cannot build the box, the tests
 that need it are left out. The run's summary says which it was. Your own computer is the place to test it (below).
 
-## What it does not protect against
+## What Ogygia does not protect against
 
 Why this list is here: a box that claimed to stop everything would not be telling the truth. Each point names one thing this
 box does not stop, and what follows from it for you.
@@ -201,9 +201,9 @@ itself and from little else.
 **The tiny VM is not built.** It would give a step a kernel of its own. There is no code for it here, only a guide to try one by
 hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from start to end.
 
-## Test it yourself
+## Test Ogygia yourself
 
-Why you should test it yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
+Why you should test Ogygia yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
 your computer offers the box. Then the tests try the box on it.
 
 You need Linux with cgroup v2, Node.js 18.15.0 or newer (the tests ran on 24 only), bubblewrap 0.8.0 or newer, `prlimit` and
@@ -239,7 +239,7 @@ floor in `ci.yml` is red, and so is a skipped test that does not say why. No wor
 wall do not run on GitHub. `release.yml` drafts a release from a signed tag `v*`, and a person publishes it. Every action is
 pinned to one commit, and only the release job may write.
 
-## Where it comes from
+## Where Ogygia comes from
 
 The box was part of a larger project, Iron-Flow; you need nothing of that project to use it.
 
