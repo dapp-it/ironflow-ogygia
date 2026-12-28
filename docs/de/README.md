@@ -207,8 +207,9 @@ Die Box tut vier Dinge, und jedes hat seinen Grund.
   nicht kann. Ein Aufruf, der neuer ist als der neueste geprüfte (`REVIEWED` in `box/calls.mjs`), antwortet "not known"
   (nicht bekannt).
 - **Sie lehnt lieber ab, als zu raten.** Warum: Ein Programm, das nicht gelaufen ist, hat keinen Schaden angerichtet. Ohne
-  Grenzen, mit einem Pfad, der woandershin führt, mit einem Lesepfad, der in einer seiner eigenen Ausgaben liegt, oder auf
-  einem Computer, dem ein Teil fehlt, läuft der Schritt nicht, und die Box sagt, warum.
+  Grenzen, ohne Befehl oder ohne Zeitgrenze, mit einem Ordner, den es nicht gibt, mit einem Pfad, der woandershin führt, mit
+  einem Lesepfad, der in einer seiner eigenen Ausgaben liegt, oder auf einem Computer, dem ein Teil fehlt, läuft der Schritt
+  nicht, und die Box sagt, warum (`refused` im Ergebnis).
 
 **Mit gVisor darin** tut die Box dasselbe, und die Aufrufe des Programms gehen an den Kernel von gVisor. gVisor bekommt
 etwas mehr von deinem Kernel als ein geschlossener Schritt: sechs Aufrufe mehr und eigene Benutzer-Namensräume, jeder mit

@@ -32,6 +32,13 @@ Repairs to the box, one for each issue named. They are on the branch `dev`; `mai
   keeps no folder for each. The first runner removes the empty control groups that a worker which is gone left behind, and ends
   nothing. Still left by a program that is killed outright (`SIGKILL`): its groups until the next runner, and its folder, which
   you remove yourself (docs/walls.md, section 1) (#6).
+- Wrong input is refused with a sentence (`refused` in the result), and nothing of the step runs. Before, a step without a command
+  (`run`), a call without its second argument, an evidence folder, tree or checkout that is not there, and `TMPDIR` or `LAB_OUT` in
+  the step's environment made `runEntry` throw; a `run` that is a text ran letter by letter; and a missing time limit
+  (`timeoutMs`) started the step and ended it at once. Now `run`, and `then` when there is one, must be a list of at least one
+  text, and `timeoutMs` a whole number of milliseconds from 1 to 2147483647: node's timer turned a longer one into one millisecond.
+  What you gave is looked at before what the computer lacks. What your own `stepEnv` (`adds`) throws stays thrown. Taken away:
+  a `timeoutMs` that is a text or not a whole number, and a word of `run` that is a number, ran before and are refused now (#8).
 
 ## 2.2.2 (2026-12-28)
 

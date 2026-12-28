@@ -355,6 +355,21 @@ async function alone(mine, timeoutMs, run) {
 //   stepEnv(passEnv, declared)  the step's environment, refusing at least what this file's stepEnv refuses
 //   refused(entry)              why the step may not run, or null; asked before its limits are set
 //   enter(entry, own)           once its folder is made: {env, argv(argv), after(result) -> {result, noted}, close()}
+// the longest time a timer of node holds; a longer one would fire after one millisecond
+const TIMER = 2 ** 31 - 1;
+
+/** Why this is no step the box can run, or null. Its command (run), and what follows it (then) when there is one, are each a list of at
+ *  least one text: the command, not empty, then its words, none with a NUL in it. Its time limit (timeoutMs) is a whole number of
+ *  milliseconds from 1 to what a timer holds. Nothing here is guessed: a text is not cut into letters, a missing limit is not "at once". */
+export function stepFault(entry, timeoutMs) {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return "a step is declared as an object: its run, outputs, reads, limits and wall";
+  const words = (argv) => Array.isArray(argv) && argv.length > 0 && argv[0] !== "" && argv.every((word) => typeof word === "string" && !word.includes("\0"));
+  if (!words(entry.run)) return "its run is no list of at least one text: the command, then its words";
+  if (entry.then !== undefined && entry.then !== null && !words(entry.then)) return "its then is no list of at least one text: the command, then its words";
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > TIMER) return `it names no time limit: timeoutMs must be a whole number of milliseconds from 1 to ${TIMER}`;
+  return null;
+}
+
 // the trees of control groups a runner of this process was made for
 const CLEARED = new Set();
 export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps: given = null, runtime = [], repo = null, home = HOME, cgroups = CGROUPS, calls = filter, gvisor = RUNTIME, free, cleanMs, say = (text) => process.stdout.write(text), adds = {} } = {}) => {
@@ -367,19 +382,31 @@ export const runEntry = (evidence, passEnv, hide = [], { measure = false, steps:
   let mine = null, busy = 0;
   const entered = () => { busy++; return given ?? (mine ??= tempFolder("box-steps-")); };
   const left = () => { if (--busy || !mine) return; const folder = mine; mine = null; try { drop(folder); } catch (error) { console.error(`the folder of a runner's steps ${folder} stays: ${error.code ?? error.message}`); } };
-  return async (entry, { timeoutMs }) => {
-  let started = Date.now(); const env = (adds.stepEnv ?? stepEnv)(passEnv, entry.env ?? {});
+  return async (entry, how) => {
+  let started = Date.now(); const timeoutMs = how?.timeoutMs;
   const not = (why) => ({ code: null, signal: null, timedOut: false, cost: { wallMs: Date.now() - started, cpuMs: null, peakRssKb: null }, refused: why });
+  // what is no step at all is refused first: nothing of it is run, and nothing is made for it
+  const unfit = stepFault(entry, timeoutMs);
+  if (unfit) return not(unfit);
+  // the box's own word on the environment is a refusal; what a caller's own stepEnv throws is the caller's, and stays thrown
+  let env;
+  if (adds.stepEnv) env = adds.stepEnv(passEnv, entry.env ?? {});
+  else try { env = stepEnv(passEnv, entry.env ?? {}); } catch (error) { return not(error.message); }
   // the wall it declares, the strongest when it declares none; one that is not here is never replaced by a lighter one
-  const missing = () => wallMissing(entry, undefined, gvisor), unwalled = wallFaults(entry)[0] ?? missing() ?? (measure && !program("python3") ? "python3, which measures a step, is missing on this computer" : null);
+  const missing = () => wallMissing(entry, undefined, gvisor), unwalled = wallFaults(entry)[0];
   if (unwalled) return not(unwalled);
-  const real = (path) => path ? realpathSync(path) : path, base = real(evidence), tree = real(home), checkout = real(repo);
+  // a folder of the caller that is not there is a refusal like a path that leads elsewhere
+  const real = (path, what) => { try { return path ? realpathSync(path) : path; } catch (error) { throw new Error(`the ${what} ${path} cannot be used (${error.code ?? error.message})`); } };
   const itsOwn = roomOf(entry) === "gvisor", ours = [...OWN, cgroups, ...(gvisor?.runsc ? [dirname(gvisor.runsc)] : [])];
-  let outputs, reads = null;
+  let base, tree, checkout, outputs, reads = null;
   try {
+    base = real(evidence, "evidence folder"); tree = real(home, "tree"); checkout = real(repo, "checkout");
     handed(env); outputs = (entry.outputs ?? []).map((pattern) => outputOf(pattern, { evidence: base, home: tree }));
     if (entry.reads !== undefined) reads = [...runtime, ...entry.reads].map((pattern) => ({ pattern, path: readOf(pattern, { evidence: base, home: tree, repo: checkout }) }));
   } catch (error) { return not(error.message); }
+  // what the caller gave is looked at before what this computer lacks: a wrong step is wrong on every computer
+  const lacking = missing() ?? (measure && !program("python3") ? "python3, which measures a step, is missing on this computer" : null);
+  if (lacking) return not(lacking);
   const written = outputs.map((one) => one.path), read = reads?.map((one) => one.path) ?? null;
   const one = async (crossed, steps) => {
     if (crossed) return not(crossed);

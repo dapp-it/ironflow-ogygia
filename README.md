@@ -184,8 +184,9 @@ The box does four things, and each has its reason.
   and clock, and large doors such as `bpf` and `io_uring` are refused with "not permitted", and the step goes on. Disk cannot be
   taken without being written: `fallocate` answers "not supported", as on a file system that cannot do it. A call newer than
   the newest one reviewed (`REVIEWED` in `box/calls.mjs`) answers "not known".
-- **It refuses rather than guesses.** Why: a program that did not run has done no harm. Without limits, with a path that leads elsewhere, with a read that lies in one of its own
-  outputs, or on a computer that lacks a part, the step does not run, and the box says why.
+- **It refuses rather than guesses.** Why: a program that did not run has done no harm. Without limits, without a command or a time limit, with a folder that is not there, with a path that leads elsewhere, with a
+  read that lies in one of its own outputs, or on a computer that lacks a part, the step does not run, and the box says why
+  (`refused` in the result).
 
 **With gVisor inside it** the box does the same, and the program's calls go to gVisor's kernel. gVisor gets a little more of your
 kernel than a closed step does: six more calls and user namespaces of its own, each with its reason in `box/calls.mjs`

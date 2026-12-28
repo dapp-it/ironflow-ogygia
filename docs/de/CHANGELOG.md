@@ -38,6 +38,15 @@ Reparaturen an der Box, eine für jedes genannte Issue. Sie liegen auf dem Zweig
   Arbeiter zurückgelassen hat, den es nicht mehr gibt, und beendet nichts. Was ein hart beendetes Programm (`SIGKILL`)
   weiterhin zurücklässt: seine Gruppen bis zum nächsten Runner, und seinen Ordner, den du selbst entfernst (docs/walls.md,
   Abschnitt 1) (#6).
+- Eine falsche Eingabe wird mit einem Satz abgelehnt (`refused` im Ergebnis), und nichts vom Schritt läuft. Bisher ließen ein
+  Schritt ohne Befehl (`run`), ein Aufruf ohne sein zweites Argument, ein Beleg-Ordner, Baum oder Checkout, den es nicht gibt,
+  und `TMPDIR` oder `LAB_OUT` in der Umgebung des Schritts `runEntry` einen Fehler werfen; ein `run`, das ein Text ist, lief
+  Buchstabe für Buchstabe; und eine fehlende Zeitgrenze (`timeoutMs`) startete den Schritt und beendete ihn sofort. Jetzt muss
+  `run`, und `then`, wenn es eines gibt, eine Liste aus mindestens einem Text sein, und `timeoutMs` eine ganze Zahl von
+  Millisekunden von 1 bis 2147483647: Aus einer längeren machte der Timer von node eine Millisekunde. Was du übergeben hast,
+  wird vor dem geprüft, was dem Computer fehlt. Was dein eigenes `stepEnv` (`adds`) wirft, bleibt ein geworfener Fehler.
+  Weggefallen: Ein `timeoutMs`, das ein Text oder keine ganze Zahl ist, und ein Wort in `run`, das eine Zahl ist, liefen bisher
+  und werden jetzt abgelehnt (#8).
 
 ## 2.2.2 (2026-12-28)
 

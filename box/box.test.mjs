@@ -65,6 +65,32 @@ test("TMPDIR and LAB_OUT are the box's own: passing one or declaring one for a s
   assert.deepEqual(stepEnv(["PATH", "NOT_SET_ANYWHERE"], { A: "1" }, { PATH: "/bin", OTHER: "x" }), { PATH: "/bin", A: "1" });
 });
 
+test("wrong input is refused with a sentence, never thrown and never run: no command, a command that is a text, no time limit, a folder that is not there, the box's own names in the environment", async () => {
+  const evidence = scratch("box-"), steps = scratch("steps-"), gone = join(evidence, "not-there"); mkdirSync(join(evidence, "out"));
+  const good = { run: ["true"], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, wall: CLOSED }, time = { timeoutMs: 20000 };
+  const runner = (options = {}, folder = evidence, passEnv = ["PATH"]) => runEntry(folder, passEnv, [], { runtime: RUNTIME, steps, say: () => {}, ...options });
+  const run = /^its run is no list of at least one text/, limit = /^it names no time limit: timeoutMs must be a whole number of milliseconds from 1 to 2147483647/;
+  const cases = [
+    ["no run", () => runner()({ ...good, run: undefined }, time), run], ["a run that is a text", () => runner()({ ...good, run: "true" }, time), run], ["an empty run", () => runner()({ ...good, run: [] }, time), run],
+    ["a run with a word that is no text", () => runner()({ ...good, run: ["true", 5] }, time), run], ["a run whose command is empty", () => runner()({ ...good, run: [""] }, time), run],
+    ["a run with a NUL in a word", () => runner()({ ...good, run: ["true", "a\0b"] }, time), run], ["a then that is a text", () => runner()({ ...good, then: "true" }, time), /^its then is no list of at least one text/],
+    ["no time limit", () => runner()(good, {}), limit], ["the second argument left out", () => runner()(good), limit], ["a time limit of 0", () => runner()(good, { timeoutMs: 0 }), limit],
+    ["a time limit that is no whole number", () => runner()(good, { timeoutMs: 1.5 }), limit], ["a time limit that is a text", () => runner()(good, { timeoutMs: "1000" }), limit],
+    ["a time limit node's timer cannot hold", () => runner()(good, { timeoutMs: 2 ** 31 }), limit],
+    ["no step at all", () => runner()(undefined, time), /^a step is declared as an object/], ["a step that is a text", () => runner()("true", time), /^a step is declared as an object/],
+    ["an evidence folder that is not there", () => runner({}, gone)(good, time), /^the evidence folder .*not-there cannot be used \(ENOENT\)$/],
+    ["a tree that is not there", () => runner({ home: gone })(good, time), /^the tree .*not-there cannot be used \(ENOENT\)$/], ["a checkout that is not there", () => runner({ repo: gone })(good, time), /^the checkout .*not-there cannot be used \(ENOENT\)$/],
+    ["TMPDIR declared for the step", () => runner()({ ...good, env: { TMPDIR: "/tmp/x" } }, time), /^TMPDIR is the box's own and never reaches a step$/],
+    ["LAB_OUT passed on by the runner", () => runner({}, evidence, ["PATH", "LAB_OUT"])(good, time), /^LAB_OUT is the box's own and never reaches a step$/],
+  ];
+  const mine = () => readdirSync(CGROUPS).filter((name) => name.startsWith(`${GROUP}${process.pid}-`)), before = mine();
+  for (const [name, call, why] of cases) {
+    const result = await call().catch((error) => ({ thrown: String(error) }));
+    assert.equal(result.thrown, undefined, `${name}: it is not thrown`); assert.match(result.refused ?? "", why, name); assert.deepEqual([result.code, result.signal, result.timedOut], [null, null, false], `${name}: it did not run`);
+  }
+  assert.deepEqual(readdirSync(steps), [], "no folder was made for any of them"); assert.deepEqual(mine(), before, "and no control group");
+});
+
 test("a read of the checkout or the evidence needs the one it names declared", () => {
   assert.throws(() => readOf("{repo}/apps/", {}), /\{repo\}\/apps\/: no checkout is declared/);
   assert.equal(readOf("{repo}/apps/", { repo: "/r" }), "/r/apps");
