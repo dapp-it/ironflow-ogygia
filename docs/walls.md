@@ -120,7 +120,10 @@ What else it does not close, so that whoever declares a step knows it:
   listens for one of these signals itself keeps it: the box does nothing then, and cleans up when that program ends. When the
   program is killed outright (`SIGKILL`), a step ends with it, measured or not, behind gVisor too, and nothing is cleaned up: its
   control group and its folder stay behind, with nothing running in them. The next program that uses the box removes such groups
-  when they are empty and ends nothing; `cleared` in `box/limits.mjs` also ends what such a group still holds. The folders
+  when they are empty and ends nothing; `cleared` in `box/limits.mjs` also ends what such a group still holds. Both touch only
+  groups of their own PID namespace, which a group carries in its name beside its worker's number. Seen from another container
+  that shares the tree of control groups, a worker's number says nothing, and a group it has just made and not filled yet looks
+  left behind. So the groups of a container that is gone are removed by nobody: do that yourself (`rmdir`). The folders
   (`box-steps-…` in the temp folder) are removed by nobody: do that yourself while no box runs.
 - **Your own shell.** The box starts its own programs (`bwrap`, `prlimit`, `sh`, `python3`, `flock`) from the system's
   folders, `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, with an environment of its own, never with a step's; a step's

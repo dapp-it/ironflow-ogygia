@@ -87,9 +87,12 @@ Die Reparaturen an der Box:
   Gruppe und den Ordner des Schritts nicht mehr zurück: Das Versprechen (promise) wird weiterhin mit dem Fehler des Aufrufers
   abgelehnt. Ein Runner hat nur dann einen Ordner für seine Schritte, wenn einer von ihnen läuft; ein Programm mit einem Runner
   für jede Aufgabe behält also nicht für jede einen Ordner. Der erste Runner entfernt die leeren Kontrollgruppen, die ein
-  Arbeiter zurückgelassen hat, den es nicht mehr gibt, und beendet nichts. Was ein hart beendetes Programm (`SIGKILL`)
-  weiterhin zurücklässt: seine Gruppen bis zum nächsten Runner, und seinen Ordner, den du selbst entfernst (docs/walls.md,
-  Abschnitt 1) (#6).
+  Arbeiter seines eigenen PID-Namensraums zurückgelassen hat, als er endete, und beendet nichts. Der Name einer Gruppe trägt
+  jetzt diesen Namensraum neben der Nummer ihres Arbeiters, und weder der erste Runner noch `cleared` fasst eine Gruppe eines
+  anderen an: Von einem anderen Container aus gesehen, der sich den Baum teilt, sagt die Nummer eines Arbeiters nichts, und
+  eine Gruppe, die er gerade angelegt hat, sieht zurückgelassen aus. Bis 2.2.2 beendete `cleared`, was eine solche Gruppe
+  enthielt. Was ein hart beendetes Programm (`SIGKILL`) weiterhin zurücklässt: seine Gruppen bis zum nächsten Runner, und
+  seinen Ordner, den du selbst entfernst (docs/walls.md, Abschnitt 1) (#6).
 - Eine falsche Eingabe wird mit einem Satz abgelehnt (`refused` im Ergebnis), und nichts vom Schritt läuft. Bisher ließen ein
   Schritt ohne Befehl (`run`), ein Aufruf ohne sein zweites Argument, ein Beleg-Ordner, Baum oder Checkout, den es nicht gibt,
   und `TMPDIR` oder `LAB_OUT` in der Umgebung des Schritts `runEntry` einen Fehler werfen; ein `run`, das ein Text ist, lief

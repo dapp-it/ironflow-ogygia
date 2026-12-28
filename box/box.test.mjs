@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CGROUPS, GROUP, cleared } from "./limits.mjs";
+import { CGROUPS, GROUP, SPACE, cleared } from "./limits.mjs";
 import { HOME, PROC_KEPT, hiddenOf, outputOf, procCovered, readOf, runEntry, sandboxed, stepEnv, walled } from "./box.mjs";
 import { readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
@@ -477,18 +477,35 @@ test("a runner has a folder for its steps only while one of them runs: fifty run
   assert.deepEqual(JSON.parse(printed), { ran: 50, left: [] }, "while the program still runs");
 });
 
-test("the first runner for a tree of control groups removes the empty groups a worker that is gone left there, and ends nothing: a group that holds a program, and one of a worker that lives, stay", { skip: BOX }, async () => {
+test("the first runner for a tree of control groups removes the empty groups a worker of its own PID namespace left there when it went, and ends nothing: a group that holds a program, one of a worker that lives, one of another PID namespace and one that names no namespace stay", { skip: BOX || (SPACE ? false : "this computer does not say which PID namespace a process lives in") }, async () => {
   const pause = (ms) => new Promise((next) => setTimeout(next, ms)), root = join(CGROUPS, `world-test-${process.pid}-${Date.now()}`), dead = spawnSync(process.execPath, ["-e", ""]).pid;
-  const empty = join(root, `${GROUP}${dead}-000000000000`), held = join(root, `${GROUP}${dead}-111111111111`), living = join(root, `${GROUP}${process.pid}-222222222222`), sleeper = spawn("sleep", ["30"], { stdio: "ignore" });
-  mkdirSync(root); for (const one of [empty, held, living]) mkdirSync(one);
+  const at = (pid, space, end) => join(root, `${GROUP}${pid}-${space === null ? "" : `${space}-`}${end}`), short = (one) => one.slice(root.length + 1), other = String(Number(SPACE) + 1);
+  const empty = at(dead, SPACE, "000000000000"), held = at(dead, SPACE, "111111111111"), living = at(process.pid, SPACE, "222222222222"), foreign = at(dead, other, "333333333333"), old = at(dead, null, "444444444444"), sleeper = spawn("sleep", ["30"], { stdio: "ignore" });
+  mkdirSync(root); for (const one of [empty, held, living, foreign, old]) mkdirSync(one);
   try {
     writeFileSync(join(held, "cgroup.procs"), String(sleeper.pid));
     runEntry(null, ["PATH"], [], { runtime: RUNTIME, cgroups: root });   // made, and no step run
     for (const until = Date.now() + 5000; existsSync(empty) && Date.now() < until;) await pause(20);
-    assert.deepEqual(readdirSync(root).filter((name) => name.startsWith(GROUP)).sort(), [held, living].map((one) => one.slice(root.length + 1)).sort(), "only the empty group of the worker that is gone went");
+    assert.deepEqual(readdirSync(root).filter((name) => name.startsWith(GROUP)).sort(), [held, living, foreign, old].map(short).sort(), "only the empty group of the worker of this namespace that is gone went");
     assert.equal(sleeper.exitCode ?? sleeper.signalCode, null, "and nothing was ended");
-    assert.deepEqual(await cleared(root), [held.slice(root.length + 1)], "cleared() ends what such a group still holds and removes it");
-  } finally { sleeper.kill("SIGKILL"); await pause(100); for (const one of [empty, held, living, root]) try { rmdirSync(one); } catch { /* gone already */ } }
+    assert.deepEqual((await cleared(root)).sort(), [held, old].map(short).sort(), "cleared() ends what such a group still holds, and removes one that names no namespace, as a box before 2.2.3 made it");
+    assert.equal(existsSync(foreign), true, "the group of another PID namespace stays: its worker's number says nothing here"); assert.equal(existsSync(living), true);
+  } finally { sleeper.kill("SIGKILL"); await pause(100); for (const one of [empty, held, living, foreign, old, root]) try { rmdirSync(one); } catch { /* gone already */ } }
+});
+
+test("a control group that a worker in another PID namespace has just made and not filled yet stays: neither what a first runner does here nor cleared() removes it, and its own worker removes it", { skip: BOX || (SPACE ? false : "this computer does not say which PID namespace a process lives in") }, async () => {
+  const limits = JSON.stringify(new URL("./limits.mjs", import.meta.url).href);
+  const worker = `import { dirname } from "node:path"; const { grouped } = await import(${limits}); const group = grouped({ memoryMb: 64, cpus: 1, processes: 8 });
+    console.log(JSON.stringify({ path: dirname(group.kills), pid: process.pid })); process.stdin.resume(); process.stdin.on("end", async () => { await group.close(); });`;
+  const child = spawn("bwrap", ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc", process.execPath, "--input-type=module", "-e", worker], { stdio: ["pipe", "pipe", "inherit"] });
+  const gone = new Promise((done) => child.on("exit", done));
+  try {
+    const made = JSON.parse(await new Promise((done) => child.stdout.once("data", (chunk) => done(String(chunk))))), [, pid, space] = /^world-step-(\d+)-(\d+)-[0-9a-f]{12}$/.exec(made.path.slice(CGROUPS.length + 1)) ?? [];
+    assert.equal(Number(pid), made.pid, `the group's name, ${made.path}, carries its worker's number and its PID namespace`); assert.notEqual(space, SPACE, "and that namespace is not this one");
+    assert.equal((await cleared(CGROUPS, { kill: false })).includes(made.path.slice(CGROUPS.length + 1)), false, "what a first runner does"); assert.equal(existsSync(made.path), true, "the empty group is still there");
+    assert.equal((await cleared()).includes(made.path.slice(CGROUPS.length + 1)), false, "cleared()"); assert.equal(existsSync(made.path), true, "and still there");
+    child.stdin.end(); await gone; assert.equal(existsSync(made.path), false, "its own worker removed it");
+  } finally { child.kill("SIGKILL"); }
 });
 
 test("a read that lies in an output of the same step, or is one, is refused by name: the step never runs and changes nothing of it", { skip: BOX }, async () => {

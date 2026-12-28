@@ -142,7 +142,11 @@ Was sie sonst nicht schließt, damit jeder es weiß, der die Angaben für einen 
   nichts und räumt auf, wenn dieses Programm endet. Wenn das Programm sofort und hart beendet wird (`SIGKILL`), endet ein
   Schritt mit ihm, ob gemessen oder nicht, auch hinter gVisor, und nichts wird aufgeräumt: Seine Kontrollgruppe und sein Ordner
   bleiben zurück, und nichts läuft darin. Das nächste Programm, das die Box benutzt, entfernt solche Gruppen, wenn sie leer
-  sind, und beendet nichts; `cleared` in `box/limits.mjs` beendet auch, was eine solche Gruppe noch enthält. Die Ordner
+  sind, und beendet nichts; `cleared` in `box/limits.mjs` beendet auch, was eine solche Gruppe noch enthält. Beide fassen nur
+  Gruppen ihres eigenen PID-Namensraums an, den eine Gruppe neben der Nummer ihres Arbeiters im Namen trägt. Von einem anderen
+  Container aus gesehen, der sich den Baum der Kontrollgruppen teilt, sagt die Nummer eines Arbeiters nichts, und eine Gruppe,
+  die er gerade angelegt und noch nicht gefüllt hat, sieht zurückgelassen aus. Die Gruppen eines Containers, den es nicht mehr
+  gibt, entfernt also niemand: Tu das selbst (`rmdir`). Die Ordner
   (`box-steps-…` im temporären Ordner) entfernt niemand: Tu das selbst, solange keine Box läuft.
 - **Deine eigene Shell.** Die Box startet ihre eigenen Programme (`bwrap`, `prlimit`, `sh`, `python3`, `flock`) aus den
   Ordnern des Systems, `/usr/bin`, `/bin`, `/usr/sbin` und `/sbin`, mit einer eigenen Umgebung, nie mit der eines Schritts;

@@ -73,9 +73,12 @@ The repairs to the box:
   removes their groups and its folders, and then ends the program by that same signal. A program that listens for such a signal
   itself keeps it. A caller's `enter()` that throws no longer leaves the step's group and folder: the promise still rejects with
   the caller's error. A runner has a folder for its steps only while one of them runs, so a program with a runner for each task
-  keeps no folder for each. The first runner removes the empty control groups that a worker which is gone left behind, and ends
-  nothing. Still left by a program that is killed outright (`SIGKILL`): its groups until the next runner, and its folder, which
-  you remove yourself (docs/walls.md, section 1) (#6).
+  keeps no folder for each. The first runner removes the empty control groups that a worker of its own PID namespace left behind
+  when it went, and ends nothing. A group's name now carries that namespace beside its worker's number, and neither the first
+  runner nor `cleared` touches a group of another one: seen from another container that shares the tree, a worker's number says
+  nothing, and a group it has just made looks left behind. Until 2.2.2 `cleared` ended what such a group held. Still left by a
+  program that is killed outright (`SIGKILL`): its groups until the next runner, and its folder, which you remove yourself
+  (docs/walls.md, section 1) (#6).
 - Wrong input is refused with a sentence (`refused` in the result), and nothing of the step runs. Before, a step without a command
   (`run`), a call without its second argument, an evidence folder, tree or checkout that is not there, and `TMPDIR` or `LAB_OUT` in
   the step's environment made `runEntry` throw; a `run` that is a text ran letter by letter; and a missing time limit
