@@ -48,9 +48,9 @@ Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and
   nothing said and the exit code 0.
 - The texts say that a file which never had a name is not counted against a step's disk either, like one it removed and still
   holds open.
-- The tests behind gVisor ran for the commit 1e2987b of this version on another computer (x86_64, Linux 6.8, ext4): 14 of 14
-  passed. gVisor's own programs get "not supported" for `fallocate` too. For what was changed after that commit, the tests
-  behind gVisor have not run.
+- The tests behind gVisor ran for the commit 2aed57a of this version on 2026-12-28, on one computer (x86_64, 4 processors,
+  Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 14 of 14 passed. gVisor's own programs get "not supported"
+  for `fallocate` too. A change after that commit needs a new run: until then the tests behind gVisor have not run for it.
 - The texts explain in simple words what each thing is, when you need it and why it is built this way, and `docs/words.md`
   explains the words they use. Every text is there in German as well, in `docs/de/`; a test holds each German page to its
   English one in its code, headings, list points, table rows and links. That the words mean the same, no test shows.

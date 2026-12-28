@@ -162,7 +162,7 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 | a link leads a step to nothing it did not declare | `box.test.mjs`: "a read reached through a link an earlier step left" and "a step cannot carry a hidden path" | |
 | nothing is written outside the outputs and the step's own temp folder | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" | |
 | a link or a pipe a step leaves in its outputs is named, and the reader of results reads neither | `box.test.mjs`: "a link and a pipe a step leaves in its outputs"; `room.test.mjs`: "what lies in a step's outputs and is neither a plain file nor a folder"; `result.test.mjs` | only the first 32 are named; a program of yours that reads the outputs another way is not held |
-| a read that lies in an output of the same step is refused | `box.test.mjs`: "a read that lies in an output of the same step" and "the output / is the computer's root" | behind gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; it ran for the commit 1e2987b on another computer (below this table) |
+| a read that lies in an output of the same step is refused | `box.test.mjs`: "a read that lies in an output of the same step" and "the output / is the computer's root" | behind gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; it ran for the commit 2aed57a on one computer (below this table) |
 | of `/proc` a closed step reads its own processes and the short list; every other entry gives nothing, one no list knows too, and the step cannot take a cover away | `example.test.mjs`: "of /proc a closed step reads its own processes and a short list" and "node, python3 and sh run in the closed box"; `box.test.mjs`: "what a closed step is not to read of /proc is covered by what is found there" | what the short list itself tells (section 1); the covers are made once, from what `/proc` holds when the step is prepared |
 | a program the step leaves behind is never started by the box | `box.test.mjs`: "a program a step leaves on its own PATH" | what you start yourself |
 | its own network, processes, IPC, host name and control group view, and no capability | `example.test.mjs`: "a closed step has its own processes, network, IPC" | it shows that each view is the step's own; no test here calls a service of the computer, ends a program of it, or starts one that runs with the power of root |
@@ -185,8 +185,9 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 
 On 2026-12-25 these tests passed on one computer: x86_64 with Linux 6.8 and Node.js 24.22.2. They have not run on ARM. On
 2026-12-28 the tests as they stand in 2.2.2 passed on one computer, x86_64 with 2 processors, Linux 6.8 and Node.js 24.22.2; no
-gVisor was declared there, so the tests behind gVisor did not run there. They ran for the commit 1e2987b of 2.2.2 on another
-computer (x86_64, Linux 6.8, ext4): 14 of 14 passed. For what was changed after that commit they have not run.
+gVisor was declared there, so the tests behind gVisor did not run there. They ran for the commit 2aed57a of 2.2.2 on
+2026-12-28, with every other test of the box, on another computer (x86_64 with 4 processors, Linux 6.8, ext4, Node.js 24.22.2,
+gVisor `release-20261214.0`): 14 of 14 passed. A change after that commit needs a new run: until then they have not run for it.
 
 No test here shows what these hold: `open`, and the tiny VM (section 5).
 
@@ -214,8 +215,8 @@ computer's, and a socket in a folder it reads does not answer it.
   since gVisor needs that many programs and threads to run them.
 - Since 2.2.2 `fallocate` and its twins answer "not supported" to gVisor's own programs as well, but for a punched hole: what a
   step behind gVisor asks gVisor's kernel to reserve would be asked of your kernel by them. The tests behind gVisor ran with
-  this for the commit 1e2987b on another computer, and passed (section 3). For a later change, run `box/gvisor.test.mjs` where
-  gVisor is declared before you rely on this wall.
+  this for the commit 2aed57a on 2026-12-28, on one x86_64 computer, and passed (section 3). A later change needs a new run:
+  run `box/gvisor.test.mjs` where gVisor is declared before you rely on this wall.
 - The step's `/proc` is gVisor's own. The covers of section 1 are for the closed wall only; behind gVisor nothing changed.
 
 **How it is started.** As your user, without root, without a setuid program and without `/dev/kvm`, on gVisor's platform `systrap`,

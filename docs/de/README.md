@@ -5,7 +5,7 @@
 Das hier führt unter Linux ein Programm aus, dem du nicht vertraust, ohne ihm den Rest deines Computers zu geben: ein
 Werkzeug aus dem Internet, ein Paket, Code, den ein Modell geschrieben hat. Das Programm bekommt die Dateien, die du nennst,
 einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz und die
-Wörter, die es druckt.
+Wörter, die es ausgibt.
 
 ## In einfachen Worten
 
@@ -92,7 +92,7 @@ eine Sache, die diese Box nicht aufhält, und was daraus für dich folgt.
   des Computers, wie lange er schon läuft, und eine Zahl, die gleich bleibt, bis der Computer neu startet. So lassen sich
   zwei Schritte als Schritte auf demselben Computer erkennen, und ein Schritt kann beobachten, wie beschäftigt der Computer
   ist. `/proc/stat` verrät außerdem, wann der Computer gestartet ist und wie viele Prozesse er seitdem gestartet hat, und die
-  Einstellungen des Kernels unter `/proc/sys` bleiben als Ganzes lesbar, nur lesbar. Was `/proc` sonst über den ganzen Computer
+  Einstellungen des Kernels unter `/proc/sys` bleiben als Ganzes lesbar, lassen sich aber nicht ändern. Was `/proc` sonst über den ganzen Computer
   verrät, ist abgedeckt.
 - **Mehr als sein Speicherplatz, für einen Moment.** Keine Grenze des Kernels zählt hier einen Ordner, deshalb rechnet die
   Box von außen zusammen, was ein Schritt geschrieben hat. Bis sie es bemerkt und nachgesehen hat, kann der Schritt mehr
@@ -180,7 +180,7 @@ Die Box tut vier Dinge, und jedes hat seinen Grund.
   Programme brauchen; jeder andere Eintrag ist abgedeckt und gibt nichts her. Wenn der Schritt endet, sind seine Programme
   weg.
 - **Sie begrenzt.** Warum: Damit ein Programm nicht den Computer für alle anderen aufbrauchen kann. Eine Kontrollgruppe für
-  Arbeitsspeicher, Prozessoren und Prozesse; die Größe jeder Datei, vom Kernel durchgesetzt; die Wörter, die es druckt; und
+  Arbeitsspeicher, Prozessoren und Prozesse; die Größe jeder Datei, vom Kernel durchgesetzt; die Wörter, die es ausgibt; und
   die Summe dessen, was es schreibt. Diese Summe wird von außen genommen, von einem Wächter in einem eigenen Thread des
   Schritts: Er liest alle 25 ms den freien Speicherplatz und rechnet viermal in der Sekunde die Dateien des Schritts
   zusammen, und sofort, wenn der freie Speicherplatz gefallen ist. Ein Schritt, der über seinem Speicherplatz liegt, wird

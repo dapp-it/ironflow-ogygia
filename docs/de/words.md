@@ -77,7 +77,7 @@ durchsetzt, und ein Fehler im Kernel ist ein Loch in der Box.
 
 ### Grenze
 
-Das Höchste, was ein Schritt von einer Sache benutzen darf: Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz, gedruckte
+Das Höchste, was ein Schritt von einer Sache benutzen darf: Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz, ausgegebene
 Wörter, Zeit. Warum das hier wichtig ist: Ein Schritt, der über eine Grenze geht, wird gebremst oder beendet.
 
 ### Link (symbolischer Link)
@@ -99,7 +99,7 @@ eigenen Dateien. Warum das hier wichtig ist: So versteckt die Box den Rest des C
 
 ### Ausgabe
 
-Eine Datei oder ein Ordner, in die ein Schritt schreiben darf. Alles andere ist für ihn nur lesbar. Warum das hier wichtig
+Eine Datei oder ein Ordner, in den ein Schritt schreiben darf. Alles andere ist für ihn nur lesbar. Warum das hier wichtig
 ist: Die Ausgaben sind der einzige Ort, an dem die Ergebnisse eines Schritts sein können, und sie sind Dateien eines
 Fremden, bis du sie dir angesehen hast.
 

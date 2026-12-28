@@ -50,16 +50,17 @@ liest.
 - Das `/proc` eines geschlossenen Schritts ist abgedeckt, bis auf seine eigenen Prozesse und eine kurze Liste, die Programme
   brauchen (`PROC_KEPT` in `box/box.mjs`): Die Befehlszeile des Kernels, seine Module, die Platten und jeder andere Eintrag
   geben nichts her. Das Programm `vmstat` funktioniert in der Box nicht mehr. Die Einstellungen des Kernels unter
-  `/proc/sys` bleiben als Ganzes lesbar, nur lesbar, und `/proc/stat` verrät außerdem, wann der Computer gestartet ist und
+  `/proc/sys` bleiben als Ganzes lesbar, lassen sich aber nicht ändern, und `/proc/stat` verrät außerdem, wann der Computer gestartet ist und
   wie viele Prozesse er gestartet hat. Zwei Schritte lassen sich weiterhin als Schritte auf demselben Computer erkennen. Hinter gVisor hat sich nichts geändert. Die Abdeckungen kosten einen
   geschlossenen Schritt auf unserem Computer etwa 12 ms bei seinem Start.
 - `box/doctor.mjs` und `box/delegated.mjs` tun ihre Arbeit, wenn `box/` über einen Link erreicht wird. Bisher endeten sie
   sofort, ohne etwas zu sagen und mit dem Exit-Code 0.
 - Die Texte sagen, dass auch eine Datei, die nie einen Namen hatte, nicht auf den Speicherplatz eines Schritts angerechnet
   wird, so wie eine, die er entfernt hat und noch offen hält.
-- Die Tests hinter gVisor sind für den Commit 1e2987b dieser Version auf einem anderen Computer gelaufen (x86_64, Linux 6.8,
-  ext4): 14 von 14 haben bestanden. gVisors eigene Programme bekommen für `fallocate` auch "not supported". Für das, was nach
-  diesem Commit geändert wurde, sind die Tests hinter gVisor nicht gelaufen.
+- Die Tests hinter gVisor sind für den Commit 2aed57a dieser Version am 2026-12-28 auf einem Computer gelaufen (x86_64,
+  4 Prozessoren, Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 14 von 14 haben bestanden. gVisors eigene
+  Programme bekommen für `fallocate` auch "not supported". Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis
+  dahin sind die Tests hinter gVisor für sie nicht gelaufen.
 - Die Texte erklären in einfachen Worten, was jedes Ding ist, wann du es brauchst und warum es so gebaut ist, und
   `docs/words.md` erklärt die Wörter, die sie benutzen. Jeder Text ist auch auf Deutsch da, in `docs/de/`; ein Test
   vergleicht jede deutsche Seite mit ihrer englischen: Code, Überschriften, Listenpunkte, Tabellenzeilen und Links. Dass die
@@ -98,7 +99,7 @@ Die erste Version: Ein Programm, dem du nicht vertraust, läuft unter Linux in e
 
 - Die Wand `closed`: bubblewrap, Kontrollgruppen und ein Filter für Systemaufrufe. Das Programm bekommt die Dateien, die du
   nennst, einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz
-  und die Wörter, die es druckt.
+  und die Wörter, die es ausgibt.
 - Der Doktor sagt, ob dieser Computer die Box bauen kann, und was fehlt, wo er es nicht kann.
 - docs/walls.md sagt, was die Wand halten soll, wo sie endet und welcher Test hier es zeigt.
 - Nicht gezeigt: Die Box ist nicht auf ARM gelaufen, und kein unabhängiger Experte hat sie getestet. Nichts darin ist
