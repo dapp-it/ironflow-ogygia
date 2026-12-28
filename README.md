@@ -152,6 +152,12 @@ The first argument of `runEntry` is the evidence folder, and the example names n
 for what steps leave behind: where you name one, `{evidence}/` in `reads` and `outputs` points into it, and the step finds its
 path in the variable `LAB_OUT`.
 
+The third argument of `runEntry` (`[]` in the example) is a list of paths that no step may see, whatever it declares: a key beside
+the code it reads, for example. Each path is absolute. A folder is covered by an empty folder, and a file by an empty file, where
+it really lies: a path you name through a link is covered where the link leads. The step can neither read what is covered, nor
+change it, nor move it away. A path that is not there when the step starts is not covered, and neither is a second name of the
+same file (a hard link).
+
 A step names its wall. One that names none asks for the strongest, `gvisor`. Where gVisor is not declared, or one of its files is
 not the one you declared, that step does not run and says why; no lighter wall takes its place. That is why the example names
 `closed` and gives a reason. With gVisor declared, take the `wall` line out and the same step runs behind gVisor.
@@ -162,7 +168,8 @@ The box does four things, and each has its reason.
 
 - **It closes.** Why: what a program cannot reach, it cannot read, change or send away. No network but an empty loopback of its own; its own view of processes, IPC, host name and control groups;
   no capability, no new user namespace; a read-only root that holds only the runtime and the declared reads; writable only the
-  declared outputs and a temp folder of its own, removed afterwards. Of `/proc` it has its own processes and a short list that
+  declared outputs, a temp folder of its own, removed afterwards, and 64 MB of shared memory (`/dev/shm`), which count against
+  its memory limit and are gone when it ends. Its `/dev` is its own and read-only. Of `/proc` it has its own processes and a short list that
   programs need; every other entry is covered and gives nothing. When the step ends, its programs are gone.
 - **It limits.** Why: so that one program cannot use up the computer for everybody else. A control group for memory, processors and processes; the size of each file, held by the kernel; the words it
   prints; and the sum of what it writes. That sum is taken from outside, by a watcher in a thread of the step's own: it reads the
@@ -179,8 +186,9 @@ The box does four things, and each has its reason.
   and clock, and large doors such as `bpf` and `io_uring` are refused with "not permitted", and the step goes on. Disk cannot be
   taken without being written: `fallocate` answers "not supported", as on a file system that cannot do it. A call newer than
   the newest one reviewed (`REVIEWED` in `box/calls.mjs`) answers "not known".
-- **It refuses rather than guesses.** Why: a program that did not run has done no harm. Without limits, with a path that leads elsewhere, with a read that lies in one of its own
-  outputs, or on a computer that lacks a part, the step does not run, and the box says why.
+- **It refuses rather than guesses.** Why: a program that did not run has done no harm. Without limits, without a command or a time limit, with a list that is written as a text, with a folder that is not there, with a
+  path that leads elsewhere, with a read that lies in one of its own outputs, or on a computer that lacks a part, the step does
+  not run, and the box says why (`refused` in the result).
 
 **With gVisor inside it** the box does the same, and the program's calls go to gVisor's kernel. gVisor gets a little more of your
 kernel than a closed step does: six more calls and user namespaces of its own, each with its reason in `box/calls.mjs`

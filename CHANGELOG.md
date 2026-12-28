@@ -8,6 +8,95 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 2.2.3 (2026-12-28)
+
+A security repair first. Then repairs to the box, one for each issue named.
+
+**Security: a declaration that was written wrong gave a step more to read than it said.** This is so in every version up to
+2.2.2. Take 2.2.3.
+
+What was wrong:
+
+- A step's `reads`, or the runner's `runtime`, written as one text (`reads: "/usr"` in place of `reads: ["/usr"]`) was not
+  refused. The box took each letter as a path of its own, and `/` is a letter of every path. So the step ran and could read the
+  whole computer: every file that the user who runs the box may read. This was so behind `closed` and behind `gvisor`.
+- A hidden path (the third argument of `runEntry`) stayed uncovered, and the step could read it, when it was written in one of
+  these ways: as a relative path; through a linked folder; as a link that lies outside what the step reads; as a file with a
+  slash at its end; or as a list inside the list. This too was so behind `closed` and behind `gvisor`.
+- The folder of a runner's steps (`steps`), named through a link, was not hidden. A step that could read the place where that
+  folder really lies could read the folder of another step.
+
+Who is affected: you are, if a program you do not trust ran in a step that was declared in one of these ways. The program in the
+step cannot bring this about; only the declaration can. Such a step could read more, and nothing else: it wrote nothing
+outside its outputs, it had no network, and its limits held. But it could copy what it read into its outputs, and print it.
+
+What to do:
+
+- Take 2.2.3. It refuses each of these with a sentence (`refused` in the result), or covers the hidden path where it really
+  lies. So run your steps once and read what is refused.
+- Look through your declarations: `reads`, `outputs`, `runtime`, `passEnv` and `hide` are lists of texts, and a hidden path is
+  absolute.
+- If a program you do not trust ran in such a step, treat every key and token that user could read as read, and replace it.
+
+What changed with the repair:
+
+- A list that is written as a text, or holds something that is no text, is refused, and nothing of the step runs: a step's
+  `reads`, `outputs`, `run` and `then`, and the runner's `runtime`, `passEnv` and `hide`. A step's `env` must be an object, and
+  each value in it a text or a number. What else a runner is given is looked at for every step, and refused with a sentence where
+  it threw or was turned into a text before: a folder that is no text, a `gvisor` that is no runtime of gVisor, a `say` that is no
+  function. What a caller's
+  `enter()` gives, its `env` and what it makes of a command, is looked at the same way.
+- A hidden path is covered where it really lies, so a path named through a link is covered where the link leads. A hidden path
+  that is not absolute is refused: the box does not guess the folder it would start from. One that cannot be looked at is
+  refused, since it could not be covered. Still not covered: a path that is not there when the step starts, and a second name
+  of the same file (a hard link).
+- Taken away: a relative hidden path was accepted before, and covered nothing behind `closed` and `gvisor`; it is refused now.
+  A value in `env` that is a list, an object or `null` was turned into a text before; it is refused now.
+- A list that is written right and names too much is not noticed: `reads: ["/"]` still gives a step the whole computer to read.
+
+The repairs to the box:
+
+- A hidden path that is a file is covered by an empty file, as a hidden folder is by an empty folder: in a read, in an output,
+  behind `gvisor` and behind `open`. The step cannot read it, change it or move it away. Until now bubblewrap ended with "Not a
+  directory", nothing ran, and the result was code 1 as if the program had failed. README.md says what the third argument of
+  `runEntry` is for (#15).
+- A step's `/dev` is read-only, behind `closed` and behind `gvisor`. Until now a step could make files, folders and links
+  there, although the texts said "writable only the declared outputs and a folder of its own". The devices still work, and so
+  does a terminal of the step's own. A program that makes a new name in `/dev` now fails. The texts name the third place a step
+  can write: its shared memory (`/dev/shm`, 64 MB), which lies in memory and is held by its memory limit, not by its disk limit.
+  docs/walls.md says when a step behind gVisor has a `/tmp` of its own, and when not (#16).
+- A closed step starts in a runtime that holds no `prlimit`. Until now the box started `prlimit` a second time inside the
+  wall, by its bare name, so a step whose files held none ended with "execvp prlimit: No such file or directory" and code 1.
+  That second one held nothing: the limits on a file's size and on core dumps are set outside the wall, by the box's own
+  `prlimit`, and the kernel hands them on (#5).
+- Ctrl-C, `SIGTERM` and a closed terminal no longer leave control groups and temp folders behind. The box ends its steps,
+  removes their groups and its folders, and then ends the program by that same signal. A program that listens for such a signal
+  itself keeps it. A caller's `enter()` that throws no longer leaves the step's group and folder: the promise still rejects with
+  the caller's error. A runner has a folder for its steps only while one of them runs, so a program with a runner for each task
+  keeps no folder for each. The first runner removes the empty control groups that a worker of its own PID namespace left behind
+  when it went, and ends nothing. A group's name now carries that namespace beside its worker's number, and neither the first
+  runner nor `cleared` touches a group of another one: seen from another container that shares the tree, a worker's number says
+  nothing, and a group it has just made looks left behind. Until 2.2.2 `cleared` ended what such a group held. Still left by a
+  program that is killed outright (`SIGKILL`): its groups until the next runner, and its folder, which you remove yourself
+  (docs/walls.md, section 1) (#6).
+- Wrong input is refused with a sentence (`refused` in the result), and nothing of the step runs. Before, a step without a command
+  (`run`), a call without its second argument, an evidence folder, tree or checkout that is not there, and `TMPDIR` or `LAB_OUT` in
+  the step's environment made `runEntry` throw; a `run` that is a text ran letter by letter; and a missing time limit
+  (`timeoutMs`) started the step and ended it at once. Now `run`, and `then` when there is one, must be a list of at least one
+  text, and `timeoutMs` a whole number of milliseconds from 1 to 2147483647: node's timer turned a longer one into one millisecond.
+  What you gave is looked at before what the computer lacks. What your own `stepEnv` (`adds`) throws stays thrown. Taken away:
+  a `timeoutMs` that is a text or not a whole number, and a word of `run` that is a number, ran before and are refused now (#8).
+- The Arabic letter mark (U+061C), a mark that turns the reading direction and cannot be seen, is taken out of what a step prints
+  and written out (`\u{61c}`) in the names of what a step left, like the marks beside it. It was missing from both lists. A test
+  now reads the marks from Unicode's own list (`Bidi_Control`).
+- The filter for system calls refuses a socket of the old type 10 (`SOCK_PACKET`) in every domain, as it refuses a raw socket
+  (type 3). The kernel turns a socket of type 10 into a packet socket, whatever domain is named. A step could not get one before
+  either: the kernel refused it, because a step holds no capability, and gVisor does not know the type. So this is a second lock.
+- All tests ran for the commit eef3cc6 of this version on 2026-12-28, on one computer (x86_64, 4 processors, Linux 6.8, ext4,
+  Node.js 24.22.2, gVisor `release-20261214.0`): of 171 tests 170 passed and one was left out, because the header of 32-bit ARM
+  is not on that computer. Of the tests behind gVisor 18 of 18 passed. The commits after it change only texts. A change after
+  that commit needs a new run: until then the tests behind gVisor have not run for it.
+
 ## 2.2.2 (2026-12-28)
 
 Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and what it reads of the computer.
@@ -48,9 +137,9 @@ Repairs to the box: the disk limit, the clean-up, what a step leaves behind, and
   nothing said and the exit code 0.
 - The texts say that a file which never had a name is not counted against a step's disk either, like one it removed and still
   holds open.
-- The tests behind gVisor ran for the commit 1e2987b of this version on another computer (x86_64, Linux 6.8, ext4): 14 of 14
-  passed. gVisor's own programs get "not supported" for `fallocate` too. For what was changed after that commit, the tests
-  behind gVisor have not run.
+- The tests behind gVisor ran for the commit 2aed57a of this version on 2026-12-28, on one computer (x86_64, 4 processors,
+  Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 14 of 14 passed. gVisor's own programs get "not supported"
+  for `fallocate` too. A change after that commit needs a new run: until then the tests behind gVisor have not run for it.
 - The texts explain in simple words what each thing is, when you need it and why it is built this way, and `docs/words.md`
   explains the words they use. Every text is there in German as well, in `docs/de/`; a test holds each German page to its
   English one in its code, headings, list points, table rows and links. That the words mean the same, no test shows.

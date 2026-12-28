@@ -114,7 +114,8 @@ export const REFUSED = refusedOn("x64");
 
 const LOAD = 0x20, AND = 0x54, EQUAL = 0x15, AT_LEAST = 0x35, ANY_BIT = 0x45, ANSWER = 0x06, ALLOW = 0x7fff0000;
 const NUMBER = 0, ARCH = 4, ARG = (at) => 16 + 8 * at;   // seccomp_data; the low half of an argument is all that is read here
-const NAMESPACES = 0x7e020000, RAW = 3, DOMAINS = [1, 2, 10];
+// socket types refused in every domain: 3 is raw; 10 is the old SOCK_PACKET, which the kernel turns into a packet socket whatever domain is named
+const NAMESPACES = 0x7e020000, RAW = 3, PACKET = 10, DOMAINS = [1, 2, 10];
 
 /** What the room gvisor lets gVisor ask beyond a closed step, each with its reason; without any one of them gVisor does not start
  *  (gvisor.test.mjs tries each). The step's own calls go to gVisor's kernel; these are the calls of gVisor's programs, in the box's own
@@ -147,7 +148,7 @@ export function filter({ arch = process.arch, refusal = EPERM, asks = {} } = {})
   when(EQUAL, clone3, unknown);                                   // its flags cannot be read here: "not known", so programs ask clone instead
   judged(clone, () => { load(ARG(0)); if (!asks.namespaces) when(ANY_BIT, NAMESPACES, no); say(ALLOW); });
   judged(socket, () => {
-    load(ARG(1)); steps.push([AND, 0, 0, 0xf]); when(EQUAL, RAW, no);
+    load(ARG(1)); steps.push([AND, 0, 0, 0xf]); when(EQUAL, RAW, no); when(EQUAL, PACKET, no);
     load(ARG(0)); for (const domain of DOMAINS) when(EQUAL, domain, ALLOW); say(no);
   });
   // the low half of the request is all the kernel reads of it (fs/ioctl.c: an unsigned int)

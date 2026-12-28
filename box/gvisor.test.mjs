@@ -1,7 +1,7 @@
 // node --test box/gvisor.test.mjs - the room gvisor: its runtime is declared and checked or the step does not run, and it holds what the closed room holds
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { release } from "node:os";
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runEntry } from "./box.mjs";
 import { GVISOR_ASKS, filter } from "./calls.mjs";
-import { RUNTIME, declaredRuntime, programsFor, runtimeFault, runtimeOf } from "./gvisor.mjs";
+import { RUNTIME, declaration, declaredRuntime, programsFor, runtimeFault, runtimeOf } from "./gvisor.mjs";
 import { CGROUPS, GROUP } from "./limits.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX, GVISOR } from "./tiers.mjs";
@@ -91,6 +91,45 @@ test("behind gVisor a step cannot carry a hidden path or an output of its own aw
   assert.equal(result.code, 0, result.refused); assert.equal(read(join(out, "moved")), ""); assert.equal(read(join(out, "got")), ""); assert.equal(read(join(out, "deep/er/secret")), "hidden words"); assert.equal(read(join(out, "x/b/mine")), "mine\n");
 });
 
+test("behind gVisor a hidden path that is a file is covered by an empty file: the step runs, reads nothing of it and cannot change it or move it away", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), at = (name) => join(evidence, name); mkdirSync(at("in"));
+  writeFileSync(at("in/plain"), "plain words"); writeFileSync(at("in/secret"), "hidden words"); symlinkSync("secret", at("in/link")); writeFileSync(at("out/secret"), "hidden words");
+  const result = await behind(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$LAB_OUT"; cat in/plain > out/plain; cat in/secret in/link out/secret > out/got; echo mine > out/secret; mv out/secret out/away; true'), then: bash('cd "$LAB_OUT"; cat in/secret out/secret out/away >> out/got; true') }, { hide: [at("in/secret"), at("out/secret")] });
+  assert.equal(result.refused, undefined); assert.equal(result.code, 0, "the step runs");
+  assert.equal(read(at("out/plain")), "plain words"); assert.equal(read(at("out/got")), "", "the hidden words stay hidden"); assert.equal(read(at("out/secret")), "hidden words", "and are not changed"); assert.equal(existsSync(at("out/away")), false, "nor moved away");
+});
+
+test("behind gVisor a step writes its outputs, its own folder and its shared memory: /dev is read-only, and its devices still work", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), at = (name) => join(evidence, name);
+  const result = await behind(evidence, { run: bash('w() { [ -d "$2" ] && ( : > "$2/.written" ) 2>/dev/null && echo "$1"; }; { w / /; w /dev /dev; w /dev/shm /dev/shm; w /dev/pts /dev/pts; w /proc /proc; w /usr /usr; w /etc /etc; w evidence "$LAB_OUT"; w out "$LAB_OUT/out"; w TMPDIR "$TMPDIR"; } > "$LAB_OUT/out/writable"; mkdir /dev/mine 2>/dev/null; ln -s /etc/hostname /dev/link 2>/dev/null; ls /dev > "$LAB_OUT/out/dev"; { echo x > /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/zero | wc -c && python3 -c "import os, pty; a, b = pty.openpty(); print(os.ttyname(b)[:9])"; } > "$LAB_OUT/out/devices" 2>&1; true') });
+  assert.equal(result.code, 0, result.refused); assert.deepEqual(read(at("out/writable")).trim().split("\n"), ["/dev/shm", "out", "TMPDIR"], "the places a step can write");
+  assert.equal(read(at("out/dev")).split("\n").some((name) => ["mine", "link", ".written"].includes(name)), false, "nothing is made in /dev"); assert.deepEqual(read(at("out/devices")).trim().split("\n"), ["4", "4", "/dev/pts/"], "the devices and a terminal of its own still work");
+  assert.deepEqual(JSON.parse(declaration({ argv: ["true"], env: {}, cwd: "/", writes: [], processes: 4, fileMb: 1, sharedMemory: "1" })).mounts.find((one) => one.destination === "/dev").options, ["ro"], "its declaration says so");
+});
+
+test("behind gVisor what the caller hides stays hidden however its path is written: through a linked folder, as a link that lies outside what the step sees, as a link beside the file", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), base = scratch("gvisor-links-"), at = (name) => join(evidence, name); mkdirSync(at("in/dir"), { recursive: true });
+  writeFileSync(at("in/secret"), "hidden words"); writeFileSync(at("in/dir/inner"), "hidden words"); writeFileSync(at("in/plain"), "plain words");
+  symlinkSync(at("in"), join(base, "linked")); symlinkSync(at("in/secret"), join(base, "far")); symlinkSync(at("in/dir"), join(base, "far-dir")); symlinkSync("secret", at("in/alias"));
+  const written = { "through a linked folder": [join(base, "linked/secret"), join(base, "linked/dir")], "as links that lie outside what the step sees": [join(base, "far"), join(base, "far-dir")], "as a link beside the file": [at("in/alias"), at("in/dir")] };
+  for (const [how, hide] of Object.entries(written)) {
+    for (const name of readdirSync(at("out"))) rmSync(at(`out/${name}`));
+    const result = await behind(evidence, { reads: ["{evidence}/in/"], run: bash('cd "$LAB_OUT"; cat in/secret in/alias in/dir/inner > out/got 2>/dev/null; cat in/plain > out/plain; true') }, { hide });
+    assert.equal(result.code, 0, `${how}: the step runs (${result.refused})`); assert.equal(read(at("out/plain")), "plain words", `${how}: what is not hidden is read`); assert.equal(read(at("out/got")), "", `${how}: the hidden words stay hidden`);
+  }
+});
+
+test("behind gVisor a list that is written as a text is refused and nothing runs: reads, the runner's runtime and hide", { skip: GVISOR }, async () => {
+  const evidence = evidenceFolder(), beside = join(scratch("gvisor-beside-"), "theirs"); writeFileSync(beside, "not for the step\n");
+  const look = bash(`cat ${beside} > "$LAB_OUT/out/seen" 2>/dev/null; ls / > "$LAB_OUT/out/root"`);
+  const none = await behind(evidence, { run: look }); assert.equal(none.code, 0, none.refused); assert.equal(read(join(evidence, "out/seen")), "", "a step that reads nothing does not see the file");
+  for (const name of readdirSync(join(evidence, "out"))) rmSync(join(evidence, "out", name));
+  for (const [what, entry, options, why] of [["reads", { reads: "/usr" }, {}, /^its reads are no list of paths/], ["runtime", {}, { runtime: "/usr" }, /^the runner's runtime is no list of texts$/], ["hide", {}, { hide: beside }, /^the runner's hide is no list of texts$/]]) {
+    const result = await behind(evidence, { run: look, ...entry }, options);
+    assert.match(result.refused ?? "", why, what); assert.deepEqual(readdirSync(join(evidence, "out")), [], `${what}: it did not run`);
+  }
+});
+
 test("the environment of a step behind gVisor stands on no command line, in no program outside the box and in no file outside it", { skip: GVISOR }, async () => {
   const evidence = evidenceFolder(), steps = scratch("steps-"), secret = `planted-${process.pid}-${Date.now()}`;
   const running = behind(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$LAB_OUT/out/seen"; sleep 1') }, { measure: true, steps });
@@ -130,7 +169,7 @@ test("a step behind gVisor ends at its time limit whatever it does with the sign
   assert.equal(late.timedOut, true); assert.ok(Date.now() - started < 10000); assert.ok(size() > 0, "it ran"); const then = size(); await pause(500); assert.equal(size(), then, "nothing of it goes on");
   for (const measure of [false, true]) {
   const other = evidenceFolder(), alive = () => read(join(other, "out/alive")).length;
-  const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${JSON.stringify(new URL("./box.mjs", import.meta.url).href)}); await runEntry(${JSON.stringify(other)}, ["PATH"], [], { runtime: ${JSON.stringify(SYSTEM)}, say: () => {}, measure: ${measure} })({ run: ["bash", "-c", ${JSON.stringify(stubborn)}], outputs: ["{evidence}/out/"], reads: [], limits: ${JSON.stringify(LIMITS)} }, { timeoutMs: 60000 })`], { stdio: "ignore" });
+  const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${JSON.stringify(new URL("./box.mjs", import.meta.url).href)}); await runEntry(${JSON.stringify(other)}, ["PATH"], [], { runtime: ${JSON.stringify(SYSTEM)}, say: () => {}, measure: ${measure} })({ run: ["bash", "-c", ${JSON.stringify(stubborn)}], outputs: ["{evidence}/out/"], reads: [], limits: ${JSON.stringify(LIMITS)} }, { timeoutMs: 60000 })`], { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
   const gone = new Promise((done) => parent.on("exit", done)); for (const until = Date.now() + 15000; !alive() && Date.now() < until;) await pause(20);
   assert.ok(alive() > 0, "it ran"); parent.kill("SIGKILL"); await gone; await pause(500); const last = alive(); await pause(700); assert.equal(alive(), last, `measure ${measure}: it ended with its parent`);
   }

@@ -27,7 +27,10 @@ gebaut ([tiny-vm.md](tiny-vm.md) ist eine Anleitung, um eine von Hand auszuprobi
 **Was davon ausprobiert wurde.** Der Doktor, die Tests und das Beispiel liefen auf x86_64 (Ubuntu 24.04, Linux 6.8, Node.js
 24, bubblewrap 0.9.0, 2026-12-25), in einem Container, dessen Benutzer schon eine Kontrollgruppe hatte. Die Zeile mit
 `systemd-run` weiter unten, die dir eine verschafft, haben wir also **nicht** ausgeführt, und auch keine Zeile auf einem
-Raspberry Pi. Der Teil über gVisor wurde auf dieselbe Weise am 2026-12-27 ausprobiert, ohne das Herunterladen von gVisor. Wenn
+Raspberry Pi. Der Teil über gVisor wurde am 2026-12-28 ganz ausgeführt, auch in einem solchen Container (x86_64, Ubuntu 24.04,
+Linux 6.8, ext4, Node.js 24.22.2): das Herunterladen von `release-20261214.0`, die Prüfung mit `sha512sum -c`, die Liste
+seiner Dateien, die gVisor-Zeile des Doktors und die Tests von `box/gvisor.test.mjs`: 18 von 18 haben für den Commit eef3cc6
+bestanden, keiner übersprungen. Wenn
 eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine Meldung auf GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren

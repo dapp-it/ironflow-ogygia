@@ -36,7 +36,7 @@ Der Schritt läuft nicht und sagt, warum (`wallMissing`, und `runEntry` in `box/
 | Raum | Was er ist | Gemacht aus (`MADE_OF`) | Gebaut |
 |---|---|---|---|
 | `gvisor` | die geschlossene Box, in der gVisor läuft, und der Schritt hinter gVisor: ein eigener Kernel (Abschnitt 4) | `bwrap`, `prlimit` und gVisors eigene Dateien, die du angibst | ja, und getestet auf x86_64 (Abschnitt 4); ohne gVisors Dateien läuft ein Schritt nicht, der es verlangt |
-| `closed` | die Box (`CLOSED` und `sandboxed` in `box/box.mjs`): kein Netzwerk außer einem eigenen leeren Loopback; eigene Prozesse, eigenes IPC, eigener Computername und eigene Sicht auf die Kontrollgruppe (cgroup); kein Sonderrecht (capability) und kein verschachtelter Benutzer-Namensraum; eine eigene Sitzung; kein Speicherabbild (core dump); ein nur lesbares Wurzelverzeichnis, das nur die Laufzeitumgebung und die angegebenen Lesepfade des Schritts enthält, mit eigenem `/dev`; beschreibbar sind nur die angegebenen Ausgaben des Schritts und ein eigener Ordner; sein Arbeitsspeicher, seine Prozessoren, seine Prozesse, was er schreibt und was er druckt, sind an die angegebenen Grenzen seiner Aufgabe gebunden (`box/limits.mjs`, `box/room.mjs`); die Systemaufrufe, die kein Schritt braucht, sind abgelehnt (`box/calls.mjs`); nichts von ihm überlebt den Prozess, der ihn gestartet hat | `bwrap`, `prlimit` | ja, und getestet (Abschnitt 3) |
+| `closed` | die Box (`CLOSED` und `sandboxed` in `box/box.mjs`): kein Netzwerk außer einem eigenen leeren Loopback; eigene Prozesse, eigenes IPC, eigener Computername und eigene Sicht auf die Kontrollgruppe (cgroup); kein Sonderrecht (capability) und kein verschachtelter Benutzer-Namensraum; eine eigene Sitzung; kein Speicherabbild (core dump); ein nur lesbares Wurzelverzeichnis, das nur die Laufzeitumgebung und die angegebenen Lesepfade des Schritts enthält, mit eigenem `/dev`, nur lesbar; beschreibbar sind nur die angegebenen Ausgaben des Schritts, ein eigener Ordner und 64 MB gemeinsam genutzter Arbeitsspeicher (`/dev/shm`), die im Arbeitsspeicher liegen und auf seine Grenze für den Arbeitsspeicher angerechnet werden; sein Arbeitsspeicher, seine Prozessoren, seine Prozesse, was er schreibt und was er ausgibt, sind an die angegebenen Grenzen seiner Aufgabe gebunden (`box/limits.mjs`, `box/room.mjs`); die Systemaufrufe, die kein Schritt braucht, sind abgelehnt (`box/calls.mjs`); nichts von ihm überlebt den Prozess, der ihn gestartet hat | `bwrap`, `prlimit` | ja, und getestet (Abschnitt 3) |
 | `open` | der ganze Computer nur lesbar, mit seinen Geräten, seinem Netzwerk und seinen Prozessen (`sandboxed` ohne angegebene Lesepfade) | `bwrap` | ja; hier zeigt kein Test, was er hält |
 
 Was die geschlossene Box nicht schließt, in den eigenen Worten von `box/box.mjs`: "a hole in what is left of the host kernel"
@@ -120,7 +120,7 @@ Was sie sonst nicht schließt, damit jeder es weiß, der die Angaben für einen 
   Unterbrechungen (interrupts) und Ähnliches geben nichts her. Was bleibt, ist eine kurze Liste, die Programme brauchen, jeder
   Eintrag mit seinem Grund im Code (`PROC_KEPT`): `meminfo`, `stat`, `uptime`, `cpuinfo`, `loadavg`, `version`, `filesystems`,
   `cgroups` und `sys/`, neben den eigenen Prozessen des Schritts und den Links, die in sie führen (`self`, `thread-self`,
-  `mounts`, `net`). `/proc/sys` bleibt als Ganzes lesbar, nur lesbar: Die Box wählt unter den Einstellungen des Kernels nicht
+  `mounts`, `net`). `/proc/sys` bleibt als Ganzes lesbar, lässt sich aber nicht ändern: Die Box wählt unter den Einstellungen des Kernels nicht
   aus. `/proc/stat` verrät außerdem, wann der Computer gestartet ist und wie viele Prozesse er seitdem gestartet hat. So liest
   ein geschlossener Schritt immer noch den Arbeitsspeicher des Computers (nicht die Grenze des
   Schritts), seine Last, wie lange er schon läuft, und in `/proc/sys/kernel/random/boot_id` eine Zahl, die für jeden Schritt
@@ -136,9 +136,18 @@ Was sie sonst nicht schließt, damit jeder es weiß, der die Angaben für einen 
   ein Link zu ihnen führt, der nicht der eigene des Systems ist. Ein Schritt wartet, solange ein anderer Schritt desselben
   Prozesses noch einen Ordner ändern kann, in dem einer seiner Pfade liegt. Ein Schritt eines anderen Prozesses wird nicht
   gesehen: Lass nicht zwei zugleich laufen, wo einer unterhalb dessen liest oder schreibt, was der andere schreibt.
-- **Das Programm, das die Box laufen lässt, hart beendet.** Wenn es sofort und hart beendet wird (`SIGKILL`), endet ein
-  Schritt mit ihm, ob gemessen oder nicht, auch hinter gVisor. Seine Kontrollgruppe und sein Ordner bleiben zurück, und nichts
-  läuft darin: `cleared` in `box/limits.mjs` entfernt die Gruppen.
+- **Das Programm, das die Box laufen lässt, beendet oder hart beendet.** Wenn Strg-C, `SIGTERM` oder ein geschlossenes
+  Terminal es beendet, beendet die Box zuerst ihre Schritte, entfernt deren Kontrollgruppen und ihre Ordner und beendet dann
+  das Programm mit demselben Signal. Ein Programm, das selbst auf eines dieser Signale hört, behält es: Die Box tut dann
+  nichts und räumt auf, wenn dieses Programm endet. Wenn das Programm sofort und hart beendet wird (`SIGKILL`), endet ein
+  Schritt mit ihm, ob gemessen oder nicht, auch hinter gVisor, und nichts wird aufgeräumt: Seine Kontrollgruppe und sein Ordner
+  bleiben zurück, und nichts läuft darin. Das nächste Programm, das die Box benutzt, entfernt solche Gruppen, wenn sie leer
+  sind, und beendet nichts; `cleared` in `box/limits.mjs` beendet auch, was eine solche Gruppe noch enthält. Beide fassen nur
+  Gruppen ihres eigenen PID-Namensraums an, den eine Gruppe neben der Nummer ihres Arbeiters im Namen trägt. Von einem anderen
+  Container aus gesehen, der sich den Baum der Kontrollgruppen teilt, sagt die Nummer eines Arbeiters nichts, und eine Gruppe,
+  die er gerade angelegt und noch nicht gefüllt hat, sieht zurückgelassen aus. Die Gruppen eines Containers, den es nicht mehr
+  gibt, entfernt also niemand: Tu das selbst (`rmdir`). Die Ordner
+  (`box-steps-…` im temporären Ordner) entfernt niemand: Tu das selbst, solange keine Box läuft.
 - **Deine eigene Shell.** Die Box startet ihre eigenen Programme (`bwrap`, `prlimit`, `sh`, `python3`, `flock`) aus den
   Ordnern des Systems, `/usr/bin`, `/bin`, `/usr/sbin` und `/sbin`, mit einer eigenen Umgebung, nie mit der eines Schritts;
   die Umgebung eines Schritts wird innerhalb der Wand gesetzt und steht auf keiner Befehlszeile. `OGYGIA_PROGRAMS` nennt
@@ -185,9 +194,11 @@ er ausprobiert, auf dem Computer, auf dem er läuft, und nichts darüber hinaus.
 |---|---|---|
 | eine Datei, die der Schritt nicht bekommen hat, ist nicht da | `example.test.mjs`: "the README's commands: the program reads in/" und "the example's program cannot change what it reads" | die Laufzeitumgebung, die du ihm gibst, kann gelesen werden, und zwar ganz |
 | ein Link führt einen Schritt zu nichts, was er nicht angegeben hat | `box.test.mjs`: "a read reached through a link an earlier step left" und "a step cannot carry a hidden path" | |
-| nichts wird außerhalb der Ausgaben und des eigenen temporären Ordners des Schritts geschrieben | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" | |
+| was der Aufrufer vor jedem Schritt versteckt, bleibt versteckt, ein Ordner und eine Datei, in einem Lesepfad und in einer Ausgabe, wie auch immer sein Pfad geschrieben ist, auch über einen Link: Der Schritt kann es nicht lesen, nicht ändern und nicht wegbewegen; der Ordner für die Schritte des Runners ist auf dieselbe Weise versteckt | `box.test.mjs`: "a hidden path that is a file is covered by an empty file", "the wall's words cover a hidden folder", "a step cannot carry a hidden path", "what the caller hides stays hidden however its path is written", "the hidden paths are covered where they really lie" und "the folder of a runner's steps is hidden where it really lies" | ein Pfad, den es beim Start des Schritts nicht gibt, wird nicht abgedeckt, und ein zweiter Name derselben Datei (ein Hardlink) auch nicht: von Hand ausprobiert, der Schritt hat die Datei unter ihrem zweiten Namen gelesen |
+| eine Liste, die als Text geschrieben ist oder etwas enthält, das kein Text ist, wird abgelehnt, und der Schritt läuft nicht: `reads`, `outputs`, `env` und beim Runner `runtime`, `passEnv` und `hide` | `box.test.mjs`: "a list a caller gives that is written as a text", "what else a runner is given is looked at for every step", "a step whose reads are written as a text" und "what a caller's enter() gives is looked at too" | eine Liste, die richtig geschrieben ist und zu viel nennt, fällt nicht auf: `reads: ["/"]` gibt dem Schritt den ganzen Computer zu lesen |
+| nichts wird außerhalb der Ausgaben, des eigenen temporären Ordners des Schritts und seines gemeinsam genutzten Arbeitsspeichers geschrieben (`/dev/shm`, 64 MB, von der Grenze für den Arbeitsspeicher gehalten); `/dev` ist nur lesbar, und seine Geräte funktionieren weiter | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" und "a closed step writes its outputs, its own folder and its shared memory" | der Test probiert das Wurzelverzeichnis, `/dev`, `/proc`, `/usr`, `/etc` und den Beleg-Ordner, nicht jeden Ordner |
 | ein Link oder eine Pipe, die ein Schritt in seinen Ausgaben hinterlässt, wird genannt, und der Leser der Ergebnisse liest keines von beiden | `box.test.mjs`: "a link and a pipe a step leaves in its outputs"; `room.test.mjs`: "what lies in a step's outputs and is neither a plain file nor a folder"; `result.test.mjs` | nur die ersten 32 werden genannt; ein Programm von dir, das die Ausgaben auf andere Weise liest, wird nicht gehalten |
-| ein Lesepfad, der in einer Ausgabe desselben Schritts liegt, wird abgelehnt | `box.test.mjs`: "a read that lies in an output of the same step" und "the output / is the computer's root" | hinter gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; er ist für den Commit 1e2987b auf einem anderen Computer gelaufen (unter dieser Tabelle) |
+| ein Lesepfad, der in einer Ausgabe desselben Schritts liegt, wird abgelehnt | `box.test.mjs`: "a read that lies in an output of the same step" und "the output / is the computer's root" | hinter gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; er ist für den Commit eef3cc6 auf einem Computer gelaufen (unter dieser Tabelle) |
 | von `/proc` liest ein geschlossener Schritt seine eigenen Prozesse und die kurze Liste; jeder andere Eintrag gibt nichts her, auch einer, den keine Liste kennt, und der Schritt kann keine Abdeckung wegnehmen | `example.test.mjs`: "of /proc a closed step reads its own processes and a short list" und "node, python3 and sh run in the closed box"; `box.test.mjs`: "what a closed step is not to read of /proc is covered by what is found there" | was die kurze Liste selbst verrät (Abschnitt 1); die Abdeckungen werden einmal gemacht, aus dem, was `/proc` enthält, wenn der Schritt vorbereitet wird |
 | ein Programm, das der Schritt hinterlässt, wird nie von der Box gestartet | `box.test.mjs`: "a program a step leaves on its own PATH" | was du selbst startest |
 | eigenes Netzwerk, eigene Prozesse, eigenes IPC, eigener Computername und eigene Sicht auf die Kontrollgruppe, und kein Sonderrecht | `example.test.mjs`: "a closed step has its own processes, network, IPC" | er zeigt, dass jede Sicht die eigene des Schritts ist; hier ruft kein Test einen Dienst des Computers auf, beendet eines seiner Programme oder startet eines, das mit der Macht des Administrators (root) läuft |
@@ -203,16 +214,18 @@ er ausprobiert, auf dem Computer, auf dem er läuft, und nichts darüber hinaus.
 | eine Datei, die vor einem Schritt da war, wird vom Aufräumen nie entfernt oder gekürzt, unter keinem Namen; eine neue Datei unter einem alten Namen zählt ganz | `room.test.mjs`: "a file that was there before a step is never removed", "a file that was there before and that a step made larger", "a new file at the name of one that was there before", "further names of a file that was there before" und "what cannot be measured goes whole only" | auf ext4 ausprobiert, das die Zeit nennt, zu der eine Datei angelegt wurde; ein Dateisystem, das keine nennt, wurde nicht ausprobiert, nur die Regel der Box dafür |
 | das Aufräumen folgt keinem Link aus dem Ordner hinaus, den es leert | `room.test.mjs`: "a folder that is swapped for a link while it is emptied" | der Test macht bei jedem Aufräumen einen Tausch, der Reihe nach vor jedem seiner Dateiaufrufe; andere Änderungen während eines Aufräumens sind nicht ausprobiert |
 | das Aufräumen endet, obwohl jemand weiterschreibt, und das Ergebnis sagt, was bleibt | `room.test.mjs`: "a clean-up ends although somebody keeps writing", "a clean-up that cannot finish in its time is said in the step's result" und "a step does not keep what it wrote too much of by shutting its folder" | es endet nach 30 s, also kann auch ein Ordner mit sehr vielen Dateien bleiben; dann sagt das Ergebnis das |
-| gedruckte Wörter | `room.test.mjs`: "a step prints up to its limit" | |
-| das Protokoll (log), in das er druckt | `room.test.mjs`: "a step holds neither the worker's input nor its log" | |
+| ausgegebene Wörter | `room.test.mjs`: "a step prints up to its limit" | |
+| das Protokoll (log), in das er seine Wörter ausgibt | `room.test.mjs`: "a step holds neither the worker's input nor its log" | |
 | zwei Schritte zugleich sehen die Ordner des anderen nicht | `calls.test.mjs`: "every step has a filter file of its own" | gemeinsam genutzter Arbeitsspeicher: hier kein Test |
 | der Schritt endet an seiner Zeitgrenze, und nichts von ihm läuft weiter | `room.test.mjs`: "the looks at one step do not hold up the time limit of another" zeigt drei Schritte, die an ihren Grenzen beendet wurden; dass nichts weiterläuft: hier kein Test, der Code ist `runCommand` und `CLOSED` in `box/box.mjs` | |
 
 Am 2026-12-25 waren diese Tests auf einem Computer grün: x86_64 mit Linux 6.8 und Node.js 24.22.2. Auf ARM sind sie nicht
 gelaufen. Am 2026-12-28 waren die Tests, wie sie in 2.2.2 stehen, auf einem Computer grün, x86_64 mit 2 Prozessoren, Linux 6.8
 und Node.js 24.22.2; dort war kein gVisor angegeben, also liefen die Tests hinter gVisor dort nicht. Sie sind für den Commit
-1e2987b von 2.2.2 auf einem anderen Computer gelaufen (x86_64, Linux 6.8, ext4): 14 von 14 haben bestanden. Für das, was nach
-diesem Commit geändert wurde, sind sie nicht gelaufen.
+eef3cc6 von 2.2.3 am 2026-12-28 zusammen mit allen anderen Tests der Box auf einem anderen Computer gelaufen (x86_64 mit
+4 Prozessoren, Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 18 von 18 haben bestanden. Von allen 171 Tests
+haben dort 170 bestanden, und einer wurde ausgelassen, weil der Header von 32-Bit-ARM auf diesem Computer nicht vorhanden ist.
+Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis dahin sind sie für sie nicht gelaufen.
 
 Hier zeigt kein Test, was diese halten: `open` und die kleine VM (Abschnitt 5).
 
@@ -242,9 +255,9 @@ liest, antwortet ihm nicht.
   und 64 mehr erlaubt, weil gVisor so viele Programme und Threads braucht, um sie laufen zu lassen.
 - Seit 2.2.2 antworten `fallocate` und seine Zwillinge auch gVisors eigenen Programmen mit "not supported", außer bei einem
   gestanzten Loch: Was ein Schritt hinter gVisor von gVisors Kernel reservieren lässt, würden diese Programme von deinem
-  Kernel verlangen. Die Tests hinter gVisor sind damit für den Commit 1e2987b auf einem anderen Computer gelaufen
-  und haben bestanden (Abschnitt 3). Lass nach einer späteren Änderung `box/gvisor.test.mjs` dort laufen, wo gVisor angegeben
-  ist, bevor du dich auf diese Wand verlässt.
+  Kernel verlangen. Die Tests hinter gVisor sind damit für den Commit eef3cc6 am 2026-12-28 auf einem x86_64-Computer
+  gelaufen und haben bestanden (Abschnitt 3). Eine spätere Änderung braucht einen neuen Lauf: Lass `box/gvisor.test.mjs` dort
+  laufen, wo gVisor angegeben ist, bevor du dich auf diese Wand verlässt.
 - Das `/proc` des Schritts ist gVisors eigenes. Die Abdeckungen aus Abschnitt 1 sind nur für die geschlossene Wand; hinter
   gVisor hat sich nichts geändert.
 
@@ -260,15 +273,19 @@ fände, was versteckt war.
 |---|---|
 | kein Schritt ohne gVisors Dateien oder mit anderen | "without its runtime, or with one that is not what was declared", "a runtime with a file that is missing", "gVisor's files are looked at again" |
 | der Schritt sieht gVisors Kernel, nicht deinen | "a step behind gVisor sees gVisor's kernel" |
-| keine Datei, die er nicht bekommen hat, kein Dienst, kein Socket, nichts außerhalb seiner Ausgaben geschrieben | "behind gVisor a step finds only what it declared" |
-| ein versteckter Pfad bleibt versteckt | "behind gVisor a step cannot carry a hidden path" |
+| keine Datei, die er nicht bekommen hat, kein Dienst, kein Socket, nichts außerhalb seiner Ausgaben, seines eigenen Ordners und seines gemeinsam genutzten Arbeitsspeichers geschrieben; `/dev` ist nur lesbar | "behind gVisor a step finds only what it declared" und "behind gVisor a step writes its outputs, its own folder and its shared memory" |
+| ein versteckter Pfad bleibt versteckt, ein Ordner und eine Datei, wie auch immer sein Pfad geschrieben ist | "behind gVisor a step cannot carry a hidden path", "behind gVisor a hidden path that is a file" und "behind gVisor what the caller hides stays hidden however its path is written" |
+| eine Liste, die als Text geschrieben ist, wird abgelehnt, und der Schritt läuft nicht | "behind gVisor a list that is written as a text is refused" |
 | die Umgebung bleibt innen | "the environment of a step behind gVisor" |
 | Arbeitsspeicher, Prozesse, Prozessoren, Speicherplatz, Wörter | "a step behind gVisor is held to" und "the group of a step behind gVisor" |
 | sein Ende an der Zeitgrenze, und mit dem Programm, das ihn gestartet hat, ob gemessen oder nicht (Abschnitt 1) | "a step behind gVisor ends at its time limit" |
 | nicht mehr von deinem Kernel, als es braucht | "what gVisor may ask of the kernel"; `calls.test.mjs`: "the room gvisor lets gVisor ask" |
 
-**Was für den Schritt anders ist.** Er sieht sich als Administrator (root) von gVisors Kernel, ohne jedes Sonderrecht. Er hat
-ein eigenes `/tmp` im Arbeitsspeicher. gVisor hat nicht jeden Aufruf von Linux, also kann ein Programm in `closed` laufen und
+**Was für den Schritt anders ist.** Er sieht sich als Administrator (root) von gVisors Kernel, ohne jedes Sonderrecht. Wo nichts
+von dem, was der Schritt bekommen hat, unter `/tmp` liegt, gibt gVisor ihm ein eigenes `/tmp` im Arbeitsspeicher: Dort kann er
+schreiben, und das wird auf seine Grenze für den Arbeitsspeicher angerechnet. Wo der eigene temporäre Ordner der Box unter
+`/tmp` liegt, und das tut er, solange `TMPDIR` keinen anderen Ort nennt, ist das `/tmp` des Schritts nur lesbar. Das wurde
+von Hand ausprobiert; hier hält es kein Test. gVisor hat nicht jeden Aufruf von Linux, also kann ein Programm in `closed` laufen und
 hier scheitern.
 
 **Was es kostet.** Gemessen am 2026-12-27 auf einem Computer (x86_64, 16 Prozessoren, Linux 6.8, selbst eine virtuelle

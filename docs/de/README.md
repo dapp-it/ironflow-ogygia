@@ -5,7 +5,7 @@
 Das hier führt unter Linux ein Programm aus, dem du nicht vertraust, ohne ihm den Rest deines Computers zu geben: ein
 Werkzeug aus dem Internet, ein Paket, Code, den ein Modell geschrieben hat. Das Programm bekommt die Dateien, die du nennst,
 einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz und die
-Wörter, die es druckt.
+Wörter, die es ausgibt.
 
 ## In einfachen Worten
 
@@ -92,7 +92,7 @@ eine Sache, die diese Box nicht aufhält, und was daraus für dich folgt.
   des Computers, wie lange er schon läuft, und eine Zahl, die gleich bleibt, bis der Computer neu startet. So lassen sich
   zwei Schritte als Schritte auf demselben Computer erkennen, und ein Schritt kann beobachten, wie beschäftigt der Computer
   ist. `/proc/stat` verrät außerdem, wann der Computer gestartet ist und wie viele Prozesse er seitdem gestartet hat, und die
-  Einstellungen des Kernels unter `/proc/sys` bleiben als Ganzes lesbar, nur lesbar. Was `/proc` sonst über den ganzen Computer
+  Einstellungen des Kernels unter `/proc/sys` bleiben als Ganzes lesbar, lassen sich aber nicht ändern. Was `/proc` sonst über den ganzen Computer
   verrät, ist abgedeckt.
 - **Mehr als sein Speicherplatz, für einen Moment.** Keine Grenze des Kernels zählt hier einen Ordner, deshalb rechnet die
   Box von außen zusammen, was ein Schritt geschrieben hat. Bis sie es bemerkt und nachgesehen hat, kann der Schritt mehr
@@ -163,6 +163,12 @@ Das erste Argument von `runEntry` ist der Beleg-Ordner, und das Beispiel nennt k
 Ordner von dir für das, was Schritte hinterlassen: Wo du einen nennst, zeigt `{evidence}/` in `reads` und `outputs` hinein,
 und der Schritt findet seinen Pfad in der Variablen `LAB_OUT`.
 
+Das dritte Argument von `runEntry` (im Beispiel `[]`) ist eine Liste von Pfaden, die kein Schritt sehen darf, was immer er
+angibt: zum Beispiel ein Schlüssel neben dem Code, den er liest. Jeder Pfad ist absolut. Ein Ordner wird mit einem leeren Ordner
+abgedeckt, eine Datei mit einer leeren Datei, und zwar dort, wo sie wirklich liegen: Ein Pfad, den du über einen Link nennst,
+wird dort abgedeckt, wohin der Link führt. Der Schritt kann das Abgedeckte weder lesen noch ändern noch wegbewegen. Ein Pfad,
+den es beim Start des Schritts nicht gibt, wird nicht abgedeckt, und ein zweiter Name derselben Datei (ein Hardlink) auch nicht.
+
 Ein Schritt nennt seine Wand. Einer, der keine nennt, verlangt die stärkste, `gvisor`. Wo gVisor nicht angegeben ist oder
 eine seiner Dateien nicht die ist, die du angegeben hast, läuft dieser Schritt nicht und sagt, warum; keine leichtere Wand
 tritt an ihre Stelle. Deshalb nennt das Beispiel `closed` und gibt einen Grund an. Ist gVisor angegeben, nimm die Zeile
@@ -175,12 +181,14 @@ Die Box tut vier Dinge, und jedes hat seinen Grund.
 - **Sie schließt.** Warum: Was ein Programm nicht erreichen kann, kann es nicht lesen, ändern oder wegschicken. Kein
   Netzwerk außer einem leeren eigenen Loopback; seine eigene Sicht auf Prozesse, IPC, den Namen des Computers und
   Kontrollgruppen; kein Sonderrecht (capability), kein neuer Benutzer-Namensraum; ein nur lesbares Wurzelverzeichnis, das
-  nur die Laufzeitumgebung und die angegebenen Lesepfade enthält; beschreibbar sind nur die angegebenen Ausgaben und ein
-  eigener temporärer Ordner, der danach entfernt wird. Von `/proc` hat es seine eigenen Prozesse und eine kurze Liste, die
+  nur die Laufzeitumgebung und die angegebenen Lesepfade enthält; beschreibbar sind nur die angegebenen Ausgaben, ein
+  eigener temporärer Ordner, der danach entfernt wird, und 64 MB gemeinsam genutzter Arbeitsspeicher (`/dev/shm`), die auf
+  seine Grenze für den Arbeitsspeicher angerechnet werden und weg sind, wenn er endet. Sein `/dev` ist sein eigenes und nur
+  lesbar. Von `/proc` hat es seine eigenen Prozesse und eine kurze Liste, die
   Programme brauchen; jeder andere Eintrag ist abgedeckt und gibt nichts her. Wenn der Schritt endet, sind seine Programme
   weg.
 - **Sie begrenzt.** Warum: Damit ein Programm nicht den Computer für alle anderen aufbrauchen kann. Eine Kontrollgruppe für
-  Arbeitsspeicher, Prozessoren und Prozesse; die Größe jeder Datei, vom Kernel durchgesetzt; die Wörter, die es druckt; und
+  Arbeitsspeicher, Prozessoren und Prozesse; die Größe jeder Datei, vom Kernel durchgesetzt; die Wörter, die es ausgibt; und
   die Summe dessen, was es schreibt. Diese Summe wird von außen genommen, von einem Wächter in einem eigenen Thread des
   Schritts: Er liest alle 25 ms den freien Speicherplatz und rechnet viermal in der Sekunde die Dateien des Schritts
   zusammen, und sofort, wenn der freie Speicherplatz gefallen ist. Ein Schritt, der über seinem Speicherplatz liegt, wird
@@ -200,8 +208,9 @@ Die Box tut vier Dinge, und jedes hat seinen Grund.
   nicht kann. Ein Aufruf, der neuer ist als der neueste geprüfte (`REVIEWED` in `box/calls.mjs`), antwortet "not known"
   (nicht bekannt).
 - **Sie lehnt lieber ab, als zu raten.** Warum: Ein Programm, das nicht gelaufen ist, hat keinen Schaden angerichtet. Ohne
-  Grenzen, mit einem Pfad, der woandershin führt, mit einem Lesepfad, der in einer seiner eigenen Ausgaben liegt, oder auf
-  einem Computer, dem ein Teil fehlt, läuft der Schritt nicht, und die Box sagt, warum.
+  Grenzen, ohne Befehl oder ohne Zeitgrenze, mit einer Liste, die als Text geschrieben ist, mit einem Ordner, den es nicht
+  gibt, mit einem Pfad, der woandershin führt, mit einem Lesepfad, der in einer seiner eigenen Ausgaben liegt, oder auf einem
+  Computer, dem ein Teil fehlt, läuft der Schritt nicht, und die Box sagt, warum (`refused` im Ergebnis).
 
 **Mit gVisor darin** tut die Box dasselbe, und die Aufrufe des Programms gehen an den Kernel von gVisor. gVisor bekommt
 etwas mehr von deinem Kernel als ein geschlossener Schritt: sechs Aufrufe mehr und eigene Benutzer-Namensräume, jeder mit

@@ -33,7 +33,7 @@ not run and says why (`wallMissing`, and `runEntry` in `box/box.mjs`).
 | Room | What it is | Made of (`MADE_OF`) | Built |
 |---|---|---|---|
 | `gvisor` | the closed box with gVisor running in it, and the step behind gVisor: a kernel of its own (section 4) | `bwrap`, `prlimit` and gVisor's own files, which you declare | yes, and tested on x86_64 (section 4); without gVisor's files a step that asks for it does not run |
-| `closed` | the box (`CLOSED` and `sandboxed` in `box/box.mjs`): no network but its own empty loopback; its own processes, IPC, host name and cgroup view; no capability and no nested user namespace; its own session; no core dump; a read-only root that holds only the runtime and the step's declared reads, with its own `/dev`; writable only its declared outputs and a folder of its own; its memory, processors, processes, writes and prints held to its task's declared limits (`box/limits.mjs`, `box/room.mjs`); the system calls no step needs refused (`box/calls.mjs`); nothing of it outlives the process that started it | `bwrap`, `prlimit` | yes, and tested (section 3) |
+| `closed` | the box (`CLOSED` and `sandboxed` in `box/box.mjs`): no network but its own empty loopback; its own processes, IPC, host name and cgroup view; no capability and no nested user namespace; its own session; no core dump; a read-only root that holds only the runtime and the step's declared reads, with its own `/dev`, read-only; writable only its declared outputs, a folder of its own and 64 MB of shared memory (`/dev/shm`), which lie in memory and count against its memory limit; its memory, processors, processes, writes and prints held to its task's declared limits (`box/limits.mjs`, `box/room.mjs`); the system calls no step needs refused (`box/calls.mjs`); nothing of it outlives the process that started it | `bwrap`, `prlimit` | yes, and tested (section 3) |
 | `open` | the whole computer read-only, with its devices, its network and its processes (`sandboxed` with no declared reads) | `bwrap` | yes; no test here shows what it holds |
 
 What the closed box does not close, in `box/box.mjs`'s own words: "a hole in what is left of the host kernel". gVisor
@@ -115,9 +115,16 @@ What else it does not close, so that whoever declares a step knows it:
   to them that is not the system's own. A step waits while another step of the same process may still change a folder one
   of its paths lies in. A step of another process is not seen: do not run two at once where one reads or writes below
   what the other writes.
-- **The program that runs the box, killed.** When it is killed outright (`SIGKILL`), a step ends with it, measured or not, behind
-  gVisor too. Its control group and its folder stay behind, with nothing running in them: `cleared` in `box/limits.mjs` removes the
-  groups.
+- **The program that runs the box, ended or killed.** When Ctrl-C, `SIGTERM` or a closed terminal ends it, the box first ends
+  its steps and removes their control groups and its folders, and then ends the program by that same signal. A program that
+  listens for one of these signals itself keeps it: the box does nothing then, and cleans up when that program ends. When the
+  program is killed outright (`SIGKILL`), a step ends with it, measured or not, behind gVisor too, and nothing is cleaned up: its
+  control group and its folder stay behind, with nothing running in them. The next program that uses the box removes such groups
+  when they are empty and ends nothing; `cleared` in `box/limits.mjs` also ends what such a group still holds. Both touch only
+  groups of their own PID namespace, which a group carries in its name beside its worker's number. Seen from another container
+  that shares the tree of control groups, a worker's number says nothing, and a group it has just made and not filled yet looks
+  left behind. So the groups of a container that is gone are removed by nobody: do that yourself (`rmdir`). The folders
+  (`box-steps-…` in the temp folder) are removed by nobody: do that yourself while no box runs.
 - **Your own shell.** The box starts its own programs (`bwrap`, `prlimit`, `sh`, `python3`, `flock`) from the system's
   folders, `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, with an environment of its own, never with a step's; a step's
   environment is set inside the wall and stands on no command line. `OGYGIA_PROGRAMS` names other folders (absolute, a
@@ -160,9 +167,11 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 |---|---|---|
 | a file the step was not given is not there | `example.test.mjs`: "the README's commands: the program reads in/" and "the example's program cannot change what it reads" | the runtime you hand it can be read, all of it |
 | a link leads a step to nothing it did not declare | `box.test.mjs`: "a read reached through a link an earlier step left" and "a step cannot carry a hidden path" | |
-| nothing is written outside the outputs and the step's own temp folder | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" | |
+| what the caller hides from every step stays hidden, a folder and a file, in a read and in an output, however its path is written, through a link too: the step cannot read it, change it or move it away; the folder of the runner's steps is hidden the same way | `box.test.mjs`: "a hidden path that is a file is covered by an empty file", "the wall's words cover a hidden folder", "a step cannot carry a hidden path", "what the caller hides stays hidden however its path is written", "the hidden paths are covered where they really lie" and "the folder of a runner's steps is hidden where it really lies" | a path that is not there when the step starts is not covered, and neither is a second name of the same file (a hard link): tried by hand, the step read the file under its second name |
+| a list that is written as a text, or holds something that is no text, is refused, and the step does not run: `reads`, `outputs`, `env`, and the runner's `runtime`, `passEnv` and `hide` | `box.test.mjs`: "a list a caller gives that is written as a text", "what else a runner is given is looked at for every step", "a step whose reads are written as a text" and "what a caller's enter() gives is looked at too" | a list that is written right and names too much is not noticed: `reads: ["/"]` gives the step the whole computer to read |
+| nothing is written outside the outputs, the step's own temp folder and its shared memory (`/dev/shm`, 64 MB, held by the memory limit); `/dev` is read-only, and its devices still work | `example.test.mjs`: "the example's program cannot change what it reads"; `box.test.mjs`: "an output that holds, or lies in, what the box is made of" and "a closed step writes its outputs, its own folder and its shared memory" | the test tries the root, `/dev`, `/proc`, `/usr`, `/etc` and the evidence folder, not every folder |
 | a link or a pipe a step leaves in its outputs is named, and the reader of results reads neither | `box.test.mjs`: "a link and a pipe a step leaves in its outputs"; `room.test.mjs`: "what lies in a step's outputs and is neither a plain file nor a folder"; `result.test.mjs` | only the first 32 are named; a program of yours that reads the outputs another way is not held |
-| a read that lies in an output of the same step is refused | `box.test.mjs`: "a read that lies in an output of the same step" and "the output / is the computer's root" | behind gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; it ran for the commit 1e2987b on another computer (below this table) |
+| a read that lies in an output of the same step is refused | `box.test.mjs`: "a read that lies in an output of the same step" and "the output / is the computer's root" | behind gVisor: `gvisor.test.mjs`: "behind gVisor a read that lies in an output"; it ran for the commit eef3cc6 on one computer (below this table) |
 | of `/proc` a closed step reads its own processes and the short list; every other entry gives nothing, one no list knows too, and the step cannot take a cover away | `example.test.mjs`: "of /proc a closed step reads its own processes and a short list" and "node, python3 and sh run in the closed box"; `box.test.mjs`: "what a closed step is not to read of /proc is covered by what is found there" | what the short list itself tells (section 1); the covers are made once, from what `/proc` holds when the step is prepared |
 | a program the step leaves behind is never started by the box | `box.test.mjs`: "a program a step leaves on its own PATH" | what you start yourself |
 | its own network, processes, IPC, host name and control group view, and no capability | `example.test.mjs`: "a closed step has its own processes, network, IPC" | it shows that each view is the step's own; no test here calls a service of the computer, ends a program of it, or starts one that runs with the power of root |
@@ -185,8 +194,10 @@ computer it runs on, and nothing beyond that. "No test here" means just that.
 
 On 2026-12-25 these tests passed on one computer: x86_64 with Linux 6.8 and Node.js 24.22.2. They have not run on ARM. On
 2026-12-28 the tests as they stand in 2.2.2 passed on one computer, x86_64 with 2 processors, Linux 6.8 and Node.js 24.22.2; no
-gVisor was declared there, so the tests behind gVisor did not run there. They ran for the commit 1e2987b of 2.2.2 on another
-computer (x86_64, Linux 6.8, ext4): 14 of 14 passed. For what was changed after that commit they have not run.
+gVisor was declared there, so the tests behind gVisor did not run there. They ran for the commit eef3cc6 of 2.2.3 on
+2026-12-28, with every other test of the box, on another computer (x86_64 with 4 processors, Linux 6.8, ext4, Node.js 24.22.2,
+gVisor `release-20261214.0`): 18 of 18 passed. Of all 171 tests 170 passed there, and one was left out, because the header of
+32-bit ARM is not on that computer. A change after that commit needs a new run: until then they have not run for it.
 
 No test here shows what these hold: `open`, and the tiny VM (section 5).
 
@@ -214,8 +225,8 @@ computer's, and a socket in a folder it reads does not answer it.
   since gVisor needs that many programs and threads to run them.
 - Since 2.2.2 `fallocate` and its twins answer "not supported" to gVisor's own programs as well, but for a punched hole: what a
   step behind gVisor asks gVisor's kernel to reserve would be asked of your kernel by them. The tests behind gVisor ran with
-  this for the commit 1e2987b on another computer, and passed (section 3). For a later change, run `box/gvisor.test.mjs` where
-  gVisor is declared before you rely on this wall.
+  this for the commit eef3cc6 on 2026-12-28, on one x86_64 computer, and passed (section 3). A later change needs a new run:
+  run `box/gvisor.test.mjs` where gVisor is declared before you rely on this wall.
 - The step's `/proc` is gVisor's own. The covers of section 1 are for the closed wall only; behind gVisor nothing changed.
 
 **How it is started.** As your user, without root, without a setuid program and without `/dev/kvm`, on gVisor's platform `systrap`,
@@ -228,14 +239,17 @@ that holds a hidden path, and the next step found what was hidden.
 |---|---|
 | no step without gVisor's files, or with other ones | "without its runtime, or with one that is not what was declared", "a runtime with a file that is missing", "gVisor's files are looked at again" |
 | the step sees gVisor's kernel, not yours | "a step behind gVisor sees gVisor's kernel" |
-| no file it was not given, no service, no socket, nothing written outside its outputs | "behind gVisor a step finds only what it declared" |
-| a hidden path stays hidden | "behind gVisor a step cannot carry a hidden path" |
+| no file it was not given, no service, no socket, nothing written outside its outputs, its own folder and its shared memory; `/dev` is read-only | "behind gVisor a step finds only what it declared" and "behind gVisor a step writes its outputs, its own folder and its shared memory" |
+| a hidden path stays hidden, a folder and a file, however its path is written | "behind gVisor a step cannot carry a hidden path", "behind gVisor a hidden path that is a file" and "behind gVisor what the caller hides stays hidden however its path is written" |
+| a list that is written as a text is refused, and the step does not run | "behind gVisor a list that is written as a text is refused" |
 | the environment stays inside | "the environment of a step behind gVisor" |
 | memory, processes, processors, disk, words | "a step behind gVisor is held to" and "the group of a step behind gVisor" |
 | its end at the time limit, and with the program that started it, measured or not (section 1) | "a step behind gVisor ends at its time limit" |
 | no more of your kernel than it needs | "what gVisor may ask of the kernel"; `calls.test.mjs`: "the room gvisor lets gVisor ask" |
 
-**What differs for the step.** It sees itself as root of gVisor's kernel, without any capability. It has a `/tmp` of its own in memory.
+**What differs for the step.** It sees itself as root of gVisor's kernel, without any capability. Where nothing the step was given lies under `/tmp`, gVisor gives it a `/tmp` of its own in memory: it can write there, and that counts against its
+memory limit. Where the box's own temp folder lies under `/tmp`, as it does unless `TMPDIR` names another place, the step's `/tmp`
+is read-only. This was tried by hand; no test here holds it.
 gVisor does not have every call of Linux, so a program may run in `closed` and fail here.
 
 **What it costs.** Measured on 2026-12-27 on one computer (x86_64, 16 processors, Linux 6.8, itself a virtual machine;

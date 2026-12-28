@@ -79,14 +79,15 @@ export const around = ({ runsc, files }, fd) => ["--dev-bind", "/dev/null", "/de
   ...Object.keys(files).flatMap((path) => ["--ro-bind", path, join(AT, path.slice(dirname(runsc).length))]), "--perms", "0400", "--ro-bind-data", String(fd), `${BUNDLE}/config.json`];
 export const START = [`${AT}/runsc`, ...FLAGS, "run", "--bundle", BUNDLE, "step"];
 
-/** The step as gVisor reads it (an OCI runtime configuration): its command, its environment, a read-only root, its outputs writable, and a
+/** The step as gVisor reads it (an OCI runtime configuration): its command, its environment, a read-only root, its outputs writable, a /dev that
+ *  is read-only as a closed step's is, with its shared memory beside it, and a
  *  user without any capability. processes and fileMb: held by gVisor's kernel. */
 export function declaration({ argv, env, cwd, writes, processes, fileMb, sharedMemory }) {
   const limit = (type, most) => ({ type, hard: most, soft: most });
   return Buffer.from(JSON.stringify({ ociVersion: "1.0.0", hostname: "step", root: { path: STEP, readonly: true },
     process: { terminal: false, user: { uid: 0, gid: 0 }, args: argv, cwd, env: Object.entries(env).filter(([, value]) => value !== undefined).map(([name, value]) => `${name}=${value}`), noNewPrivileges: true, capabilities: {},
       rlimits: [limit("RLIMIT_CORE", 0), limit("RLIMIT_FSIZE", fileMb * 1024 * 1024), limit("RLIMIT_NPROC", processes)] },
-    mounts: [{ destination: "/proc", type: "proc", source: "proc" }, { destination: "/dev", type: "tmpfs", source: "tmpfs" }, { destination: "/dev/shm", type: "tmpfs", source: "tmpfs", options: [`size=${sharedMemory}`] },
+    mounts: [{ destination: "/proc", type: "proc", source: "proc" }, { destination: "/dev", type: "tmpfs", source: "tmpfs", options: ["ro"] }, { destination: "/dev/shm", type: "tmpfs", source: "tmpfs", options: [`size=${sharedMemory}`] },
       ...writes.map((path) => ({ destination: path, type: "bind", source: `${STEP}${path}`, options: ["rw", "rbind"] }))],
     linux: { namespaces: ["pid", "network", "ipc", "uts", "mount"].map((type) => ({ type })) } }));
 }

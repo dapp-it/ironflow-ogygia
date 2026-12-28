@@ -9,6 +9,112 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 2.2.3 (2026-12-28)
+
+Zuerst eine Reparatur für die Sicherheit. Dann Reparaturen an der Box, eine für jedes genannte Issue.
+
+**Sicherheit: Eine falsch geschriebene Angabe gab einem Schritt mehr zu lesen, als sie sagte.** Das gilt für jede Version bis
+2.2.2. Nimm 2.2.3.
+
+Was falsch war:
+
+- Die `reads` eines Schritts oder die `runtime` des Runners, als ein Text geschrieben (`reads: "/usr"` statt
+  `reads: ["/usr"]`), wurden nicht abgelehnt. Die Box nahm jeden Buchstaben als eigenen Pfad, und `/` ist ein Buchstabe jedes
+  Pfads. Der Schritt lief also und konnte den ganzen Computer lesen: jede Datei, die der Benutzer lesen darf, der die Box
+  laufen lässt. Das galt hinter `closed` und hinter `gvisor`.
+- Ein versteckter Pfad (das dritte Argument von `runEntry`) blieb unbedeckt, und der Schritt konnte ihn lesen, wenn er auf
+  eine dieser Arten geschrieben war: als relativer Pfad; über einen verlinkten Ordner; als Link, der außerhalb dessen liegt,
+  was der Schritt liest; als Datei mit einem Schrägstrich am Ende; oder als Liste in der Liste. Auch das galt hinter `closed`
+  und hinter `gvisor`.
+- Der Ordner für die Schritte eines Runners (`steps`), über einen Link genannt, war nicht versteckt. Ein Schritt, der den Ort
+  lesen konnte, an dem dieser Ordner wirklich liegt, konnte den Ordner eines anderen Schritts lesen.
+
+Wer betroffen ist: Du bist es, wenn ein Programm, dem du nicht vertraust, in einem Schritt lief, der auf eine dieser Arten
+angegeben war. Das Programm im Schritt kann das nicht herbeiführen; nur die Angabe kann es. Ein solcher Schritt konnte mehr
+lesen und sonst nichts: Er schrieb nichts außerhalb seiner Ausgaben, er hatte kein Netzwerk, und seine Grenzen hielten. Aber er
+konnte das Gelesene in seine Ausgaben kopieren und ausgeben.
+
+Was zu tun ist:
+
+- Nimm 2.2.3. Es lehnt jede dieser Angaben mit einem Satz ab (`refused` im Ergebnis) oder deckt den versteckten Pfad dort ab,
+  wo er wirklich liegt. Lass also deine Schritte einmal laufen und lies, was abgelehnt wird.
+- Sieh deine Angaben durch: `reads`, `outputs`, `runtime`, `passEnv` und `hide` sind Listen aus Texten, und ein versteckter
+  Pfad ist absolut.
+- Wenn ein Programm, dem du nicht vertraust, in einem solchen Schritt lief, behandle jeden Schlüssel und jedes Token, das
+  dieser Benutzer lesen konnte, als gelesen, und ersetze es.
+
+Was sich mit der Reparatur geändert hat:
+
+- Eine Liste, die als Text geschrieben ist oder etwas enthält, das kein Text ist, wird abgelehnt, und nichts vom Schritt läuft:
+  `reads`, `outputs`, `run` und `then` eines Schritts und `runtime`, `passEnv` und `hide` des Runners. Das `env` eines Schritts
+  muss ein Objekt sein und jeder Wert darin ein Text oder eine Zahl. Was ein Runner sonst bekommt, wird für jeden Schritt
+  geprüft und mit einem Satz abgelehnt, wo bisher ein Fehler geworfen oder es in einen Text verwandelt wurde: ein Ordner, der
+  kein Text ist, ein `gvisor`, das
+  keine Laufzeitumgebung von gVisor ist, ein `say`, das keine Funktion ist. Was das `enter()` eines Aufrufers liefert, sein
+  `env` und was es aus einem Befehl macht, wird genauso geprüft.
+- Ein versteckter Pfad wird dort abgedeckt, wo er wirklich liegt; ein Pfad, der über einen Link genannt ist, wird also dort
+  abgedeckt, wohin der Link führt. Ein versteckter Pfad, der nicht absolut ist, wird abgelehnt: Die Box rät nicht, von welchem
+  Ordner sie ausgehen würde. Einer, der sich nicht ansehen lässt, wird abgelehnt, weil er nicht abgedeckt werden könnte.
+  Weiterhin nicht abgedeckt: ein Pfad, den es beim Start des Schritts nicht gibt, und ein zweiter Name derselben Datei (ein
+  Hardlink).
+- Weggefallen: Ein relativer versteckter Pfad wurde bisher angenommen und deckte hinter `closed` und `gvisor` nichts ab; jetzt
+  wird er abgelehnt. Ein Wert in `env`, der eine Liste, ein Objekt oder `null` ist, wurde bisher in einen Text verwandelt; jetzt
+  wird er abgelehnt.
+- Eine Liste, die richtig geschrieben ist und zu viel nennt, fällt nicht auf: `reads: ["/"]` gibt einem Schritt weiterhin den
+  ganzen Computer zu lesen.
+
+Die Reparaturen an der Box:
+
+- Ein versteckter Pfad, der eine Datei ist, wird mit einer leeren Datei abgedeckt, so wie ein versteckter Ordner mit einem
+  leeren Ordner: in einem Lesepfad, in einer Ausgabe, hinter `gvisor` und hinter `open`. Der Schritt kann ihn nicht lesen,
+  nicht ändern und nicht wegbewegen. Bisher endete bubblewrap mit "Not a directory", nichts lief, und das Ergebnis war Code 1,
+  als wäre das Programm gescheitert. README.md sagt, wofür das dritte Argument von `runEntry` da ist (#15).
+- Das `/dev` eines Schritts ist nur lesbar, hinter `closed` und hinter `gvisor`. Bisher konnte ein Schritt dort Dateien,
+  Ordner und Links anlegen, obwohl die Texte sagten, beschreibbar seien nur die angegebenen Ausgaben und ein eigener Ordner.
+  Die Geräte funktionieren weiter, und ein eigenes Terminal des Schritts auch. Ein Programm, das in `/dev` einen neuen Namen
+  anlegt, scheitert jetzt. Die Texte nennen den dritten Ort, an dem ein Schritt schreiben kann: seinen gemeinsam genutzten
+  Arbeitsspeicher (`/dev/shm`, 64 MB), der im Arbeitsspeicher liegt und von der Grenze für den Arbeitsspeicher gehalten wird,
+  nicht von der für den Speicherplatz. docs/walls.md sagt, wann ein Schritt hinter gVisor ein eigenes `/tmp` hat und wann
+  nicht (#16).
+- Ein geschlossener Schritt startet in einer Laufzeitumgebung, die kein `prlimit` enthält. Bisher startete die Box `prlimit`
+  ein zweites Mal innerhalb der Wand, nur mit seinem Namen. Ein Schritt, unter dessen Dateien keines war, endete deshalb mit
+  "execvp prlimit: No such file or directory" und Code 1. Dieses zweite hielt nichts: Die Grenzen für die Größe einer Datei
+  und für Speicherabbilder (core dumps) setzt das eigene `prlimit` der Box außerhalb der Wand, und der Kernel gibt sie weiter
+  (#5).
+- Strg-C, `SIGTERM` und ein geschlossenes Terminal lassen keine Kontrollgruppen und temporären Ordner mehr zurück. Die Box
+  beendet ihre Schritte, entfernt deren Gruppen und ihre Ordner und beendet dann das Programm mit demselben Signal. Ein
+  Programm, das selbst auf ein solches Signal hört, behält es. Ein `enter()` des Aufrufers, das einen Fehler wirft, lässt die
+  Gruppe und den Ordner des Schritts nicht mehr zurück: Das Versprechen (promise) wird weiterhin mit dem Fehler des Aufrufers
+  abgelehnt. Ein Runner hat nur dann einen Ordner für seine Schritte, wenn einer von ihnen läuft; ein Programm mit einem Runner
+  für jede Aufgabe behält also nicht für jede einen Ordner. Der erste Runner entfernt die leeren Kontrollgruppen, die ein
+  Arbeiter seines eigenen PID-Namensraums zurückgelassen hat, als er endete, und beendet nichts. Der Name einer Gruppe trägt
+  jetzt diesen Namensraum neben der Nummer ihres Arbeiters, und weder der erste Runner noch `cleared` fasst eine Gruppe eines
+  anderen an: Von einem anderen Container aus gesehen, der sich den Baum teilt, sagt die Nummer eines Arbeiters nichts, und
+  eine Gruppe, die er gerade angelegt hat, sieht zurückgelassen aus. Bis 2.2.2 beendete `cleared`, was eine solche Gruppe
+  enthielt. Was ein hart beendetes Programm (`SIGKILL`) weiterhin zurücklässt: seine Gruppen bis zum nächsten Runner, und
+  seinen Ordner, den du selbst entfernst (docs/walls.md, Abschnitt 1) (#6).
+- Eine falsche Eingabe wird mit einem Satz abgelehnt (`refused` im Ergebnis), und nichts vom Schritt läuft. Bisher ließen ein
+  Schritt ohne Befehl (`run`), ein Aufruf ohne sein zweites Argument, ein Beleg-Ordner, Baum oder Checkout, den es nicht gibt,
+  und `TMPDIR` oder `LAB_OUT` in der Umgebung des Schritts `runEntry` einen Fehler werfen; ein `run`, das ein Text ist, lief
+  Buchstabe für Buchstabe; und eine fehlende Zeitgrenze (`timeoutMs`) startete den Schritt und beendete ihn sofort. Jetzt muss
+  `run`, und `then`, wenn es eines gibt, eine Liste aus mindestens einem Text sein, und `timeoutMs` eine ganze Zahl von
+  Millisekunden von 1 bis 2147483647: Aus einer längeren machte der Timer von node eine Millisekunde. Was du übergeben hast,
+  wird vor dem geprüft, was dem Computer fehlt. Was dein eigenes `stepEnv` (`adds`) wirft, bleibt ein geworfener Fehler.
+  Weggefallen: Ein `timeoutMs`, das ein Text oder keine ganze Zahl ist, und ein Wort in `run`, das eine Zahl ist, liefen bisher
+  und werden jetzt abgelehnt (#8).
+- Das arabische Buchstabenzeichen (U+061C), ein Zeichen, das die Leserichtung ändert und nicht zu sehen ist, wird aus dem
+  entfernt, was ein Schritt ausgibt, und in den Namen dessen, was ein Schritt hinterlässt, ausgeschrieben (`\u{61c}`), wie die
+  Zeichen daneben. Es fehlte in beiden Listen. Ein Test liest die Zeichen jetzt aus der Liste von Unicode selbst (`Bidi_Control`).
+- Der Filter für Systemaufrufe lehnt einen Socket des alten Typs 10 (`SOCK_PACKET`) in jeder Domäne ab, so wie einen rohen
+  Socket (Typ 3). Der Kernel macht aus einem Socket des Typs 10 einen Paket-Socket, egal welche Domäne genannt ist. Bekommen
+  konnte ein Schritt ihn auch bisher nicht: Der Kernel lehnte ab, weil ein Schritt kein Sonderrecht (capability) hält, und
+  gVisor kennt den Typ nicht. Das ist also ein zweites Schloss.
+- Alle Tests sind für den Commit eef3cc6 dieser Version am 2026-12-28 auf einem Computer gelaufen (x86_64, 4 Prozessoren,
+  Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): Von 171 Tests haben 170 bestanden, und einer wurde
+  ausgelassen, weil der Header von 32-Bit-ARM auf diesem Computer nicht vorhanden ist. Von den Tests hinter gVisor haben 18 von
+  18 bestanden. Die Commits danach ändern nur Texte. Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis dahin sind
+  die Tests hinter gVisor für sie nicht gelaufen.
+
 ## 2.2.2 (2026-12-28)
 
 Reparaturen an der Box: die Grenze für den Speicherplatz, das Aufräumen, was ein Schritt hinterlässt und was er vom Computer
@@ -50,16 +156,17 @@ liest.
 - Das `/proc` eines geschlossenen Schritts ist abgedeckt, bis auf seine eigenen Prozesse und eine kurze Liste, die Programme
   brauchen (`PROC_KEPT` in `box/box.mjs`): Die Befehlszeile des Kernels, seine Module, die Platten und jeder andere Eintrag
   geben nichts her. Das Programm `vmstat` funktioniert in der Box nicht mehr. Die Einstellungen des Kernels unter
-  `/proc/sys` bleiben als Ganzes lesbar, nur lesbar, und `/proc/stat` verrät außerdem, wann der Computer gestartet ist und
+  `/proc/sys` bleiben als Ganzes lesbar, lassen sich aber nicht ändern, und `/proc/stat` verrät außerdem, wann der Computer gestartet ist und
   wie viele Prozesse er gestartet hat. Zwei Schritte lassen sich weiterhin als Schritte auf demselben Computer erkennen. Hinter gVisor hat sich nichts geändert. Die Abdeckungen kosten einen
   geschlossenen Schritt auf unserem Computer etwa 12 ms bei seinem Start.
 - `box/doctor.mjs` und `box/delegated.mjs` tun ihre Arbeit, wenn `box/` über einen Link erreicht wird. Bisher endeten sie
   sofort, ohne etwas zu sagen und mit dem Exit-Code 0.
 - Die Texte sagen, dass auch eine Datei, die nie einen Namen hatte, nicht auf den Speicherplatz eines Schritts angerechnet
   wird, so wie eine, die er entfernt hat und noch offen hält.
-- Die Tests hinter gVisor sind für den Commit 1e2987b dieser Version auf einem anderen Computer gelaufen (x86_64, Linux 6.8,
-  ext4): 14 von 14 haben bestanden. gVisors eigene Programme bekommen für `fallocate` auch "not supported". Für das, was nach
-  diesem Commit geändert wurde, sind die Tests hinter gVisor nicht gelaufen.
+- Die Tests hinter gVisor sind für den Commit 2aed57a dieser Version am 2026-12-28 auf einem Computer gelaufen (x86_64,
+  4 Prozessoren, Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 14 von 14 haben bestanden. gVisors eigene
+  Programme bekommen für `fallocate` auch "not supported". Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis
+  dahin sind die Tests hinter gVisor für sie nicht gelaufen.
 - Die Texte erklären in einfachen Worten, was jedes Ding ist, wann du es brauchst und warum es so gebaut ist, und
   `docs/words.md` erklärt die Wörter, die sie benutzen. Jeder Text ist auch auf Deutsch da, in `docs/de/`; ein Test
   vergleicht jede deutsche Seite mit ihrer englischen: Code, Überschriften, Listenpunkte, Tabellenzeilen und Links. Dass die
@@ -98,7 +205,7 @@ Die erste Version: Ein Programm, dem du nicht vertraust, läuft unter Linux in e
 
 - Die Wand `closed`: bubblewrap, Kontrollgruppen und ein Filter für Systemaufrufe. Das Programm bekommt die Dateien, die du
   nennst, einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz
-  und die Wörter, die es druckt.
+  und die Wörter, die es ausgibt.
 - Der Doktor sagt, ob dieser Computer die Box bauen kann, und was fehlt, wo er es nicht kann.
 - docs/walls.md sagt, was die Wand halten soll, wo sie endet und welcher Test hier es zeigt.
 - Nicht gezeigt: Die Box ist nicht auf ARM gelaufen, und kein unabhängiger Experte hat sie getestet. Nichts darin ist

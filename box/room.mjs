@@ -397,7 +397,7 @@ function serve() {
 
 // What a step leaves in its outputs is foreign, too. The box holds, but whoever opens a result outside it follows a link the step left to any
 // file of the computer, and waits for ever at a named pipe. So these are named in the step's result; result.mjs reads a result without them.
-const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
 /** A name as a line of a result may show it: its control characters and what turns the reading direction written as \\u{...}, a backslash
  *  doubled, bytes that are no text as the replacement character, and cut after `long` characters. */
 const shown = (name, long) => { const text = String(name).replace(/\\/g, "\\\\").replace(UNSEEN, (one) => `\\u{${one.codePointAt(0).toString(16)}}`); return text.length > long ? `${text.slice(0, long)}...` : text; };
@@ -442,7 +442,7 @@ export function notPlain(places, { most = 32, long = 160, was = null, lookMs = C
 }
 
 // A step's words are foreign text: no escape sequence, no control character, nothing that turns the reading direction; each line is marked.
-const ESCAPES = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b\n]*(?:\u0007|\u001b\\)?/g, CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
+const ESCAPES = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b\n]*(?:\u0007|\u001b\\)?/g, CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
 
 /** Takes what a step prints and hands on at most printKb of it, whole lines only, marked and cleaned. noted(): how much it was, when some was cut. */
 export function printed(printKb, say) {
