@@ -8,11 +8,11 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
-## 3.1.0 (not yet on main)
+## 3.1.0 (2026-12-29)
 
 This version adds one program for the experiment with the tiny VM: a launcher that lets Firecracker open the files of its
 own VM and no other file of the computer. The box in `box/` did not change. The tiny VM stays an experiment and is no wall of
-the box. This version is on the branch `dev`; `main` holds 3.0.1. The known issues of 3.0.1 below still stand.
+the box. The known issues of 3.0.1 below still stand.
 
 Why 3.1.0: something new came, and nobody who uses the box has to change anything.
 
@@ -31,13 +31,17 @@ Why 3.1.0: something new came, and nobody who uses the box has to change anythin
   "Permission denied" and no VM started. One start costs about 0.04 s more behind the launcher.
 - What the launcher does not hold, as the guide now says: Firecracker can still learn that a file exists, and its size and
   times; it can still talk to a service through a socket in the file system, so the VM's user must get no socket that
-  answers it, Docker's above all; a hole in the kernel leads past it; and no independent expert has tested it. Not tried:
-  a VM behind the launcher on a kernel with Landlock version 5 or newer, as Debian 13 has; Debian itself; and ARM.
-- The launcher comes from a draft by the owner. Three things were added after reading it. It refuses a terminal as its
+  answers it, Docker's above all; a hole in the kernel leads past it; and no independent expert has tested it. Landlock
+  also does not stop a program from changing the rights, times or extended attributes of files of the same user: the file
+  still cannot be opened, and today Firecracker's own filter of system calls refuses these calls. And control sequences
+  that the VM prints reach the terminal through `cat`. Not tried: a VM behind the launcher on a kernel with Landlock
+  version 5 or newer, as Debian 13 has; Debian itself; and ARM.
+- The launcher comes from a draft by the owner. Four things were added after reading it. It refuses a terminal as its
   output: what is open before stays open behind Landlock, and a terminal that is a program's output can also be read from,
   so the guide sends the output through `cat`. It refuses a configuration that would let the VM write its own configuration
-  or program, since those decide the next start. And it refuses one file under two names, whose rights would add up. Each
-  has a test that is red without it.
+  or program, since those decide the next start. It refuses the same for the kernel and an initrd, as a disk or as a log:
+  what the guest writes there is what the next VM boots. And it refuses one file under two names, whose rights would add up.
+  Each has a test that is red without it.
 - `docs/tiny-vm.md`: part B checks for Landlock; part E starts Firecracker through the launcher, says how the VM's user
   gets the file and checks its sha256, and what the launcher's refusals mean; part F has a wall 12, "The computer's files
   are gone for Firecracker", with a case in which the check says NO; a new part says what the launcher holds and what it

@@ -89,6 +89,10 @@ test("a configuration with something nobody here can name the files of starts no
     // the program and its configuration decide the next start: a guest that could write one of them as its disk would choose its own files then
     [drive({ path_on_host: vm, is_read_only: false }), /lets the VM write .*vm\.json, which decides its next start/],
     [drive({ path_on_host: monitor, is_read_only: false }), /lets the VM write .*monitor, which decides its next start/],
+    // so do the kernel and an initrd: what the guest writes there is what the next VM boots; a log on one of them is refused for the same reason
+    [drive({ path_on_host: at("kernel"), is_read_only: false }), /lets the VM write .*kernel, which decides its next start/],
+    [{ ...drive({ path_on_host: at("data"), is_read_only: false }), "boot-source": { ...base["boot-source"], initrd_path: at("data") } }, /lets the VM write .*data, which decides its next start/],
+    [{ ...base, logger: { log_path: at("kernel") } }, /lets the VM write .*kernel, which decides its next start/],
     [[], /is no JSON object/], [{ ...base, "boot-source": [] }, /not what Firecracker reads/],
   ]) {
     writeFileSync(vm, JSON.stringify(config));
@@ -180,8 +184,8 @@ test("a link, a folder or a missing file where the VM's own should lie starts no
   }
 });
 
-test("one file under two names starts no VM: a second name of the configuration, of the program or of another disk would add its rights to theirs", { skip: LANDLOCK }, () => {
-  for (const [twin, words] of [["vm.json", /twin and .*vm\.json are one and the same file|vm\.json and .*twin are one and the same file/], ["monitor", /are one and the same file/], ["data", /are one and the same file/]]) {
+test("one file under two names starts no VM: a second name of the configuration, of the program, of the kernel or of another disk would add its rights to theirs", { skip: LANDLOCK }, () => {
+  for (const [twin, words] of [["vm.json", /twin and .*vm\.json are one and the same file|vm\.json and .*twin are one and the same file/], ["monitor", /are one and the same file/], ["kernel", /are one and the same file/], ["data", /are one and the same file/]]) {
     const { at, vm, monitor } = planted((config, at) => ({ ...config, drives: [...config.drives, { drive_id: "twin", path_on_host: at("twin"), is_root_device: false, is_read_only: false }] }));
     linkSync(at(twin), at("twin"));
     const done = confine("try", monitor, vm, at("host-file"));

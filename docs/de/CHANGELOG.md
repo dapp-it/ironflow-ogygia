@@ -9,12 +9,11 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
-## 3.1.0 (not yet on main)
+## 3.1.0 (2026-12-29)
 
 Diese Version bringt ein Programm für das Experiment mit der kleinen VM: einen Starter, der Firecracker die Dateien seiner
 eigenen VM öffnen lässt und keine andere Datei des Computers. Die Box in `box/` hat sich nicht geändert. Die kleine VM bleibt
-ein Experiment und ist keine Wand der Box. Diese Version liegt auf dem Zweig `dev`; `main` enthält 3.0.1. Die bekannten
-Probleme von 3.0.1 weiter unten gelten weiter.
+ein Experiment und ist keine Wand der Box. Die bekannten Probleme von 3.0.1 weiter unten gelten weiter.
 
 Warum 3.1.0: Etwas Neues ist dazugekommen, und niemand, der die Box benutzt, muss etwas ändern.
 
@@ -36,13 +35,18 @@ Warum 3.1.0: Etwas Neues ist dazugekommen, und niemand, der die Box benutzt, mus
 - Was der Starter nicht hält, wie die Anleitung jetzt sagt: Firecracker kann immer noch erfahren, dass es eine Datei gibt,
   und ihre Größe und Zeiten; es kann immer noch mit einem Dienst sprechen, über einen Socket im Dateisystem, der Benutzer
   der VM darf also keinen Socket bekommen, der ihm antwortet, vor allem nicht den von Docker; ein Loch im Kernel führt daran
-  vorbei; und kein unabhängiger Fachmensch hat ihn getestet. Nicht ausprobiert: eine VM hinter dem Starter auf einem Kernel
-  mit Landlock in der Version 5 oder neuer, wie ihn Debian 13 hat; Debian selbst; und ARM.
-- Der Starter kommt aus einem Entwurf des Eigentümers. Drei Dinge kamen nach dem Lesen dazu. Er lehnt ein Terminal als seine
+  vorbei; und kein unabhängiger Fachmensch hat ihn getestet. Landlock hindert ein Programm auch nicht daran, die Rechte,
+  Zeiten oder erweiterten Attribute von Dateien desselben Benutzers zu ändern: Öffnen lässt sich die Datei trotzdem nicht,
+  und heute lehnt Firecrackers eigener Filter für Systemaufrufe diese Aufrufe ab. Und Steuerzeichen, die die VM ausgibt,
+  erreichen das Terminal durch `cat`. Nicht ausprobiert: eine VM hinter dem Starter auf einem Kernel mit Landlock in der
+  Version 5 oder neuer, wie ihn Debian 13 hat; Debian selbst; und ARM.
+- Der Starter kommt aus einem Entwurf des Eigentümers. Vier Dinge kamen nach dem Lesen dazu. Er lehnt ein Terminal als seine
   Ausgabe ab: Was vorher offen ist, bleibt hinter Landlock offen, und aus einem Terminal, das die Ausgabe eines Programms
   ist, kann auch gelesen werden; die Anleitung schickt die Ausgabe deshalb durch `cat`. Er lehnt eine Konfiguration ab, mit
-  der die VM ihre eigene Konfiguration oder ihr Programm schreiben könnte, denn die entscheiden über den nächsten Start. Und
-  er lehnt eine Datei unter zwei Namen ab, deren Rechte sich addieren würden. Jedes hat einen Test, der ohne es rot ist.
+  der die VM ihre eigene Konfiguration oder ihr Programm schreiben könnte, denn die entscheiden über den nächsten Start. Er
+  lehnt dasselbe für den Kernel und eine initrd ab, als Platte oder als Protokoll: Was der Gast dort schreibt, bootet die
+  nächste VM. Und er lehnt eine Datei unter zwei Namen ab, deren Rechte sich addieren würden. Jedes hat einen Test, der
+  ohne es rot ist.
 - `docs/tiny-vm.md`: Teil B prüft auf Landlock; Teil E startet Firecracker durch den Starter, sagt, wie der Benutzer der VM
   die Datei bekommt und ihre sha256 prüft, und was die Ablehnungen des Starters bedeuten; Teil F hat eine Wand 12, „Die
   Dateien des Computers sind für Firecracker weg“, mit einem Fall, in dem die Prüfung NO sagt; ein neuer Teil sagt, was der

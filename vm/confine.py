@@ -79,6 +79,7 @@ def grants(firecracker, config):
     if not isinstance(said, dict):
         raise Refused(f'{config} is no JSON object')
     asked = [(firecracker, READ | EXECUTE), (config, READ), (KVM, BOTH | IOCTL_DEV)]
+    decides = list(asked)
     for part, value in said.items():
         if part not in FILES:
             raise Refused(f'{config}: {part} is not known here, so nobody can say which files it opens')
@@ -93,6 +94,8 @@ def grants(firecracker, config):
                     if not isinstance(one[key], str):
                         raise Refused(f'{config}: {part}: {key} is no path')
                     asked.append(rule(part, one[key], one))
+                    if part == 'boot-source':
+                        decides.append(asked[-1])
     rights, logs = {}, [said[part][key] for part in ('logger', 'metrics') if part in said for key in FILES[part] if said[part].get(key) is not None]
     for path, right in asked:
         if not os.path.isabs(path) or os.path.normpath(path) != path or '\0' in path:
@@ -102,8 +105,9 @@ def grants(firecracker, config):
         except ValueError as error:
             raise Refused(f'{path!r} is no path this computer can name') from error
         rights[path] = rights.get(path, 0) | right
-    # The program and its configuration decide the next start: the VM gets no more right on them than the ones above, so it writes neither.
-    for path, right in asked[:3]:
+    # The program, its configuration, the kernel and an initrd decide the next start: the VM gets no more right on them than the ones
+    # above, so it writes none of them, neither as a disk nor as a log.
+    for path, right in decides:
         if rights[path] != right:
             raise Refused(f'{config} lets the VM write {path}, which decides its next start')
     return rights, logs

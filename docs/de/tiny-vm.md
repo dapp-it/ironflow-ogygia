@@ -242,7 +242,7 @@ Als `sandboxvm`:
 
 ```bash
 T="$HOME/tinyvm"; cp /tmp/confine.py "$T/confine.py"
-echo "e1827c1f59d24ccc57ba50f8d14dd3f5fedebe20caf87116f5376c991aeee416  $T/confine.py" | sha256sum -c   # OK
+echo "2b748c7072db47e251ba20aa6704b463fc36d7b6e13b7e6f92763467ad9b7df7  $T/confine.py" | sha256sum -c   # OK
 /usr/bin/python3 -I "$T/confine.py" abi        # the version of Landlock this kernel speaks: 3 or more
 ```
 
@@ -435,8 +435,8 @@ er geht also mit der zweiten `rm`-Zeile.
   mit einem Terminal als Ausgabe.
 - Was sich nicht einsperren lässt, startet nicht. Das gilt für einen Kernel ohne Landlock oder mit einem unter der Version
   3, für eine `vm.json` mit einem Teil, den der Starter nicht kennt, für eine Datei, die ein Link ist, für eine Datei unter
-  zwei Namen und für eine `vm.json`, mit der die VM ihre eigene Konfiguration oder ihr Programm schreiben könnte. Es gibt
-  keinen Schalter, um trotzdem zu starten.
+  zwei Namen und für eine `vm.json`, mit der die VM ihre eigene Konfiguration, ihr Programm, ihren Kernel oder eine initrd
+  schreiben könnte: Die entscheiden über den nächsten Start. Es gibt keinen Schalter, um trotzdem zu starten.
 
 **Was er nicht hält:**
 
@@ -444,6 +444,12 @@ er geht also mit der zweiten `rm`-Zeile.
   Datei zu öffnen; es lehnt nicht ab, nach einer zu fragen.
 - Firecracker kann immer noch mit einem Dienst sprechen, über einen Socket im Dateisystem. `sandboxvm` darf also keinen
   Socket bekommen, der ihm antwortet, vor allem nicht den von Docker: Nimm `sandboxvm` nie in die Gruppe `docker` auf.
+- Landlock hindert ein Programm nicht daran, die Rechte, die Zeiten oder die erweiterten Attribute von Dateien desselben
+  Benutzers zu ändern. Hinter dem Starter mit einem kleinen Programm ausprobiert: Eine Datei mit den Rechten 600 hatte
+  danach 666. Öffnen lässt sich die Datei trotzdem nicht. Heute lehnt Firecrackers eigener Filter für Systemaufrufe diese
+  Aufrufe ab, vor ihnen steht also nur dieser Filter.
+- Was die VM ausgibt, erreicht dein Terminal durch `cat`, auch Steuerzeichen. Sie können ändern, was das Terminal zeigt und
+  wie es eingestellt ist. Schicke die Ausgabe in eine Datei, wenn du dem Gast nicht traust.
 - Ein Loch im Kernel führt daran vorbei. Kein unabhängiger Fachmensch hat den Starter getestet.
 - Die kleine VM bleibt ein Experiment. Sie ist immer noch keine Wand der Box.
 

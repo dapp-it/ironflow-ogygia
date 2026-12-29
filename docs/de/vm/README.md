@@ -45,5 +45,9 @@ Die Anleitung hat die ganze Liste, unter „Was der Starter hält, und was nicht
 
 - Firecracker kann immer noch erfahren, dass es eine Datei gibt, und ihre Größe und ihre Zeiten.
 - Firecracker kann immer noch mit einem Dienst sprechen, über einen Socket im Dateisystem, zum Beispiel den von Docker.
+- Landlock hindert ein Programm nicht daran, die Rechte, Zeiten oder erweiterten Attribute von Dateien desselben Benutzers
+  zu ändern. Öffnen lässt sich die Datei trotzdem nicht. Heute lehnt Firecrackers eigener Filter für Systemaufrufe diese
+  Aufrufe ab.
+- Steuerzeichen, die die VM ausgibt, erreichen dein Terminal durch `cat`.
 - Ein Loch im Kernel führt daran vorbei. Kein unabhängiger Fachmensch hat ihn getestet.
 - Er hat nur auf einem Computer eine VM gestartet, mit Landlock in der Version 4.

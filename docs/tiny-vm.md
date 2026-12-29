@@ -230,7 +230,7 @@ As `sandboxvm`:
 
 ```bash
 T="$HOME/tinyvm"; cp /tmp/confine.py "$T/confine.py"
-echo "e1827c1f59d24ccc57ba50f8d14dd3f5fedebe20caf87116f5376c991aeee416  $T/confine.py" | sha256sum -c   # OK
+echo "2b748c7072db47e251ba20aa6704b463fc36d7b6e13b7e6f92763467ad9b7df7  $T/confine.py" | sha256sum -c   # OK
 /usr/bin/python3 -I "$T/confine.py" abi        # the version of Landlock this kernel speaks: 3 or more
 ```
 
@@ -404,7 +404,8 @@ not remove them. The folder `$HOME/tinyvm` holds the launcher too, so it goes wi
   terminal as its output.
 - What cannot be confined does not start. That is so for a kernel without Landlock or with one below version 3, for a
   `vm.json` with a part the launcher does not know, for a file that is a link, for one file under two names, and for a
-  `vm.json` that would let the VM write its own configuration or program. There is no switch to start all the same.
+  `vm.json` that would let the VM write its own configuration, its program, its kernel or an initrd: these decide the next
+  start. There is no switch to start all the same.
 
 **What it does not hold:**
 
@@ -412,6 +413,12 @@ not remove them. The folder `$HOME/tinyvm` holds the launcher too, so it goes wi
   refuse to ask about one.
 - Firecracker can still talk to a service through a socket in the file system. So `sandboxvm` must get no socket that
   answers it, Docker's above all: never put `sandboxvm` into the group `docker`.
+- Landlock does not stop a program from changing the rights, the times or the extended attributes of files of the same
+  user. Tried behind the launcher with a small program: a file with the rights 600 had 666 afterwards. The file still
+  cannot be opened. Today Firecracker's own filter of system calls refuses these calls, so only that filter stands in
+  front of them.
+- What the VM prints reaches your terminal through `cat`, control sequences too. They can change what the terminal shows
+  and how it is set. Send the output into a file if you do not trust the guest.
 - A hole in the kernel leads past it. No independent expert has tested the launcher.
 - The tiny VM stays an experiment. It is still no wall of the box.
 
