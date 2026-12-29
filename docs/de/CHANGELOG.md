@@ -11,7 +11,8 @@ dieses Repository öffentlich war, und haben hier keinen Tag.
 
 ## 3.0.0 (not yet on main)
 
-Diese Version benennt nur Dinge um. Die Box tut, was sie in 2.2.3 tat. Sie liegt auf dem Zweig `dev`; `main` enthält 2.2.3.
+Diese Version benennt Dinge um, und die Installationsanleitung bekommt einen neuen Teil. Die Box tut, was sie in 2.2.3 tat.
+Sie liegt auf dem Zweig `dev`; `main` enthält 2.2.3.
 
 Dieses Repository benutzt jetzt nur noch seine eigenen Namen. Die Namen, die ein früheres Projekt hinterlassen hat, sind weg.
 
@@ -32,6 +33,13 @@ Was sich sonst geändert hat:
   Aufrufers.
 - Ein Test schlägt fehl, wenn einer der alten Namen in einer Datei dieses Repositorys wieder auftaucht. Die Zeile oben, die
   sagt, wie die Variable hieß, ist seine einzige Ausnahme.
+- INSTALL.md hat einen Teil für Ubuntu 22.04 (jammy). Sein Paket von bubblewrap ist 0.6.1, auch mit allen Updates, und die Box
+  braucht 0.8.0 oder neuer; darauf hatte die Anleitung keine Antwort. Der Teil sagt, wie du ein neueres bubblewrap in einen
+  eigenen Ordner baust und das des Systems in Ruhe lässt, wie du der Box sagst, wo es liegt (`OGYGIA_PROGRAMS`), und was zu tun
+  ist, wenn systemd 249 den Diensten eines Benutzers kein cpu weitergibt. Keine Prüfung der Box oder des Doktors hat sich
+  geändert. Was ausprobiert wurde: der Bau in einem Container mit Ubuntu 22.04, und der Doktor und alle Tests der Box mit dem
+  dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04. Auf einem installierten Ubuntu 22.04 noch nicht bestätigt: der fertige
+  Bau, das `exit=0` des Doktors, die Tests und die Einstellung von systemd (#30).
 
 ## 2.2.3 (2026-12-28)
 

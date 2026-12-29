@@ -27,7 +27,12 @@ Two guides: on a PC, and on a Raspberry Pi 2. The box is what `box/` holds; the 
 which gets you one, has **not** been run by us, and neither has any line on a Raspberry Pi. The part about
 gVisor was run whole on 2026-12-28, in such a container too (x86_64, Ubuntu 24.04, Linux 6.8, ext4, Node.js 24.22.2): the
 download of `release-20261214.0`, its check with `sha512sum -c`, the list of its files, the doctor's gVisor line and the tests of
-`box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. If a line does not do what it says, please open an issue.
+`box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. The part for Ubuntu 22.04 has not been run whole on
+an installed Ubuntu 22.04. A user saw the doctor's two NO lines there, and meson finding libcap. On 2026-12-29 we ran its build
+in a container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1
+built there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. The finished build on an installed Ubuntu 22.04, the
+doctor's `exit=0` there, the tests there and the systemd setting of its step 7 have not been confirmed. If a line does not do
+what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -51,7 +56,9 @@ A smaller disk, or a small `/tmp` in memory: part 3 of the Raspberry Pi guide sa
 another floor (`OGYGIA_LEAVE_FREE`).
 
 What is missing, on Debian or Ubuntu, as root: `apt install bubblewrap util-linux python3 git nodejs`. If that Node.js is
-older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`.
+older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`. On Ubuntu 22.04 that
+bubblewrap is too old (0.6.1), and so is that Node.js (12): [On Ubuntu 22.04 (jammy)](#on-ubuntu-2204-jammy) says how to get a
+newer bubblewrap.
 
 **Ubuntu may stop you here.** `cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns` prints `1` where the system
 restricts user namespaces, which bubblewrap needs, to programs whose AppArmor profile allows them. If no profile does so for
@@ -134,6 +141,85 @@ If the doctor's gVisor line says NO, its reason stands beside it. gVisor attache
 forbids that to everybody (`kernel.yama.ptrace_scope` set to 3) should stop it; we did not try one.
 
 A step behind gVisor needs more room than a closed one: its memory limit holds gVisor too, about 16 MB here.
+
+### On Ubuntu 22.04 (jammy)
+
+On Ubuntu 22.04 the doctor stops at its `bubblewrap` line:
+
+```
+NO  bubblewrap       0.6.1 at /usr/bin/bwrap; the box needs 0.8.0 or newer (--disable-userns)
+```
+
+This part gets you past that line. bubblewrap is made by other people, under its own licence. Nothing here downloads it for
+you: fetching it, and trusting its makers, is your own act.
+
+**What of this part was tried.** On an installed Ubuntu 22.04, a user saw that NO line, and saw meson find libcap (step 4).
+Nothing more is confirmed there: not the finished build, not the doctor's `exit=0`, not the tests and not step 7. On 2026-12-29
+we ran steps 2 and 3 in a container of Ubuntu 22.04, and they gave `bubblewrap 0.13.1`. With that program we ran the doctor and
+all tests of the box on Ubuntu 24.04 (x86_64, Linux 6.8): the doctor ended with `exit=0`, and of 172 tests 171 passed and one was
+skipped. A container is not an installed system: it has no systemd and no login of a user, so steps 6 and 7 did not run there.
+A few tests start `bwrap` by its bare name and not from the folders of step 5: on Ubuntu 22.04 they get the system's 0.6.1, and
+nobody has tried that (#31). If a line does not do what it says, please open an issue.
+
+1. **Why.** The package `bubblewrap` of Ubuntu 22.04 is version 0.6.1, and an update does not change that: its updates are
+   0.6.1 too. The box needs 0.8.0 or newer. Leave the system's bubblewrap alone: other programs may use it. Build a newer one
+   into a folder of your own.
+
+2. **As root, once:** the tools to build with. Run this in a root shell, then `exit` back.
+
+```bash
+apt install meson ninja-build gcc pkg-config libcap-dev xz-utils curl
+```
+
+3. **As an ordinary user:** fetch the release and check it.
+
+```bash
+mkdir -p ~/src && cd ~/src
+curl -fLO https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
+echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  bubblewrap-0.13.1.tar.xz" | sha256sum -c
+```
+
+Go on only when the last line says `bubblewrap-0.13.1.tar.xz: OK`. The checksum is the one GitHub shows beside this file on the
+page of the release (read on 2026-12-29). Then build the program into the folder `~/bubblewrap`:
+
+```bash
+tar xf bubblewrap-0.13.1.tar.xz && cd bubblewrap-0.13.1
+meson setup _build --prefix="$HOME/bubblewrap" && meson compile -C _build && meson install -C _build
+"$HOME/bubblewrap/bin/bwrap" --version        # bubblewrap 0.13.1
+```
+
+4. **What meson prints.** The line that matters is `Run-time dependency libcap found: YES`. `Did not find CMake 'cmake'` and
+   `Found CMake: NO` are harmless: CMake is only another way to look for libraries. In the container, meson also said `NO` for
+   libselinux, xsltproc and bash-completion; bubblewrap was built without them.
+
+5. **Tell the box where the new one is,** in every new terminal:
+
+```bash
+export OGYGIA_PROGRAMS="$HOME/bubblewrap/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+```
+
+The box starts its own programs from these folders, and takes each from the first folder that has it. No step may be able to
+write to any of them, as the README says: never name `~/bubblewrap`, or a folder that holds it, as an output of a step. This
+copy gets no updates from `apt`. So watch for new releases of bubblewrap yourself, and build again when one comes, with its
+own name and checksum in step 3.
+
+6. **Ask the doctor,** as the guide says above: `run node box/doctor.mjs; echo "exit=$?"`. Its `bubblewrap` line now names
+   0.13.1 in your folder.
+
+7. **Only if `box/delegated.mjs` then says `the group offers no cpu`.** systemd 249, which Ubuntu 22.04 ships, hands a user's
+   own services only memory and pids (`Delegate=pids memory` in its `user@.service`). The box's limits need cpu too. Run this in
+   a root shell, then `exit` back:
+
+```bash
+mkdir -p /etc/systemd/system/user@.service.d
+printf '[Service]\nDelegate=cpu memory pids\n' > /etc/systemd/system/user@.service.d/delegate.conf
+systemctl daemon-reload
+```
+
+Then restart the computer. This is a setting for the whole computer: every user on it can then set CPU limits for their own
+programs. To undo it, as root: delete that file, run `systemctl daemon-reload` and restart the computer.
+
+To take your bubblewrap away again, delete `~/bubblewrap` and what step 3 left in `~/src`, and no longer set `OGYGIA_PROGRAMS`.
 
 ### Take Ogygia away again
 

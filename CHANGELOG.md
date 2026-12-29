@@ -10,7 +10,8 @@ published yet. The versions before the first tag were made before this repositor
 
 ## 3.0.0 (not yet on main)
 
-This version only renames things. The box does what it did in 2.2.3. It is on the branch `dev`; `main` holds 2.2.3.
+This version renames things, and the install guide gets one new part. The box does what it did in 2.2.3. It is on the branch
+`dev`; `main` holds 2.2.3.
 
 This repository uses only its own names now. The names that an earlier project left are gone.
 
@@ -29,6 +30,12 @@ What else changed:
 - The tests use names of this repository (`ogygia-test-`, `ogygia-worker`), and invented names for a caller's variables.
 - A test fails when one of the old names returns in a file of this repository. The line above that says what the variable
   was called is its only exception.
+- INSTALL.md has a part for Ubuntu 22.04 (jammy). Its package of bubblewrap is 0.6.1, updates included, and the box needs 0.8.0
+  or newer; the guide had no answer to that. The part says how to build a newer bubblewrap into a folder of your own and leave
+  the system's alone, how to tell the box where it is (`OGYGIA_PROGRAMS`), and what to do when systemd 249 hands a user's
+  services no cpu. No check of the box or the doctor changed. What was tried: the build in a container of Ubuntu 22.04, and the
+  doctor and all tests of the box with the bubblewrap 0.13.1 built there, on Ubuntu 24.04. Not yet confirmed on an installed
+  Ubuntu 22.04: the finished build, the doctor's `exit=0`, the tests and the systemd setting (#30).
 
 ## 2.2.3 (2026-12-28)
 
