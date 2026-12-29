@@ -9,10 +9,26 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
-## 3.0.1 (not yet on main)
+## 3.0.1 (2026-12-29)
 
-Diese Version repariert Tests und Texte. Sie liegt auf dem Zweig `dev`; `main` enthält 3.0.0. Sie wartet auf einen Lauf der
-Tests auf einem installierten Ubuntu 22.04.
+Diese Version repariert Tests und Texte. An der Box selbst hat sich eines geändert: die Worte der Zeile des Doktors über
+Node.js. Keine Wand, keine Grenze und keine Prüfung der Box hat sich geändert.
+
+**Bekannte Probleme (Known issues):**
+
+- 3.0.1 ist noch nicht auf einem installierten Ubuntu 22.04 gelaufen. Die Tests dieser Version liefen nur auf Ubuntu 24.04:
+  auf unserem Computer (ein Container, Linux 6.8) und, soweit sie keine Box brauchen, auf GitHubs Runner. Was ein Benutzer
+  auf einem installierten Ubuntu 22.04 gesehen hat, wurde für 3.0.0 gesehen und steht unten bei den bekannten Problemen
+  von 3.0.0.
+- Drei Tests waren einmal auf einem installierten Ubuntu 22.04 rot, im ersten von zwei Läufen für 3.0.0 (unten), und die
+  Ursache ist nicht bekannt. Auf Ubuntu 24.04 (Linux 6.8) haben wir versucht, sie unter Last wieder rot zu sehen, mit 3
+  ganzen Läufen und 48 Läufen der drei Tests, und es ist nicht gelungen. Issue #32 bleibt offen: Wenn du einen von ihnen
+  rot siehst, trage bitte seine Ausgabe, deinen Kernel und dein Dateisystem dort ein.
+- Auf GitHub endete die Prüfung `tests (Node.js 18.15.0)` einmal nicht, und die Ursache ist nicht bekannt. Von ihren ersten
+  drei Läufen endeten zwei gut; der dritte lief, bis GitHub den Job beendete. Seitdem beendet der Workflow Tests, die nicht
+  enden, und zeigt, was noch lief (unten); der nächste solche Lauf nennt also seinen Test. Issue #34 bleibt offen.
+
+Was sich geändert hat:
 
 - Auf Node.js 18.15.0, dem ältesten, das die Box nimmt, sehen die Tests jetzt so viel an wie auf einem neueren, und keiner
   ist dort rot. Drei Stellen listeten einen Ordner mit `readdirSync(dir, { recursive: true })` auf. Ein Node.js vor 18.17
@@ -64,8 +80,8 @@ Tests auf einem installierten Ubuntu 22.04.
   seine Werte kommen als ein einziges JSON-Argument danach hinein, gelesen mit `JSON.parse(process.argv[1])` (`withValues` in
   `box/walls.fixture.mjs`). Ein neuer Test hält jede Testdatei daran und zeigt, dass Werte mit Anführungszeichen und
   Zeilenumbrüchen so ankommen, wie sie waren. Jede Prüfung dieser Tests ist geblieben; keine Unterdrückung wurde hinzugefügt,
-  und die Einstellungen des Scans sind unberührt. Der Scan läuft bei einem Pull Request nach `main`, seine Antwort auf diese
-  Änderung ist also noch nicht bekannt.
+  und die Einstellungen des Scans sind unberührt. Der Scan läuft bei einem Pull Request nach `main`; seine Antwort auf diese
+  Änderung kommt also erst mit dem Pull Request dieser Version und war nicht bekannt, als dies geschrieben wurde.
 - Die Anleitung für die kleine VM, `docs/tiny-vm.md`, wurde jetzt einmal ausgeführt: die Teile A bis F und Teil H am
   2026-12-29, in einem Container auf einem Computer, der selbst eine VM ist (x86_64, AMD, Linux 6.8). Root wurde für Teil A
   benutzt, für die eine Zeile von Wand 5 und für die letzten Zeilen von Teil H. Der Start ohne root hat geklappt, und die

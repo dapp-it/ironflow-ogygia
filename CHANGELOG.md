@@ -8,10 +8,25 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
-## 3.0.1 (not yet on main)
+## 3.0.1 (2026-12-29)
 
-This version repairs tests and texts. It is on the branch `dev`; `main` holds 3.0.0. It waits for a run of the tests on an
-installed Ubuntu 22.04.
+This version repairs tests and texts. In the box itself one thing changed: the words of the doctor's line on Node.js. No
+wall, no limit and no check of the box changed.
+
+**Known issues:**
+
+- 3.0.1 has not been run on an installed Ubuntu 22.04 yet. Its tests ran on Ubuntu 24.04 only: on our computer (a container,
+  Linux 6.8) and, those that need no box, on GitHub's runner. What a user saw on an installed Ubuntu 22.04 was seen for 3.0.0
+  and stands in the known issues of 3.0.0 below.
+- Three tests were red once on an installed Ubuntu 22.04, in the first of two runs for 3.0.0 (below), and the cause is not
+  known. On Ubuntu 24.04 (Linux 6.8) we tried to see them red again under load, with 3 full runs and 48 runs of the three
+  tests, and did not. Issue #32 stays open: if you see one of them red, please add its output, your kernel and your file
+  system there.
+- On GitHub the check `tests (Node.js 18.15.0)` did not end once, and the cause is not known. Of its first three runs two
+  ended well; the third ran until GitHub ended the job. Since then the workflow ends tests that do not end and shows what
+  still ran (below), so the next such run names its test. Issue #34 stays open.
+
+What changed:
 
 - On Node.js 18.15.0, the oldest the box takes, the tests now look at as much as on a newer one, and none is red there.
   Three places listed a folder with `readdirSync(dir, { recursive: true })`. A Node.js before 18.17 ignores `recursive`
@@ -59,7 +74,7 @@ installed Ubuntu 22.04.
   after it, read with `JSON.parse(process.argv[1])` (`withValues` in `box/walls.fixture.mjs`). A new test holds every test file
   to this and shows that values with quotes and line breaks arrive as they were. Every check of these tests stayed; no
   suppression was added and the scan's settings are untouched. The scan runs on a pull request to `main`, so its answer to
-  this change is not known yet.
+  this change comes only with the pull request of this version and was not known when this was written.
 - The guide for the tiny VM, `docs/tiny-vm.md`, has now been run once: parts A to F and part H on 2026-12-29, in a container
   on a computer that is itself a VM (x86_64, AMD, Linux 6.8). Root was used for part A, for the one line of wall 5 and for the
   last lines of part H. The start without root worked, and walls 1 to 11 held; of wall 5 only the first half was run, so the
