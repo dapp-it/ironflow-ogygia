@@ -320,5 +320,5 @@ test("GitHub holds these tests to a floor of their own: every test here that nee
   assert.equal(Number(/^ {10}FLOOR_VM: '(\d+)'$/m.exec(workflow)?.[1]), all - monitor, "the floor is the number of tests that run without Firecracker");
   assert.match(workflow, /^ {10}counted vm "" "\$FLOOR_VM" "\$known_vm" vm \|\| bad=1$/m, "and the workflow runs them with OGYGIA_TIER unset, so each asks the kernel itself");
   for (const reason of [LANDLOCK, MONITOR].filter((one) => typeof one === "string" && !one.startsWith("tier 3: ")))
-    assert.ok(workflow.includes(reason.replace(/[()]/g, "\\$&")), `the workflow knows the reason "${reason}"`);
+    assert.ok(workflow.includes(reason.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")), `the workflow knows the reason "${reason}"`);
 });
