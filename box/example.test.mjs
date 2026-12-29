@@ -101,6 +101,16 @@ test("no name that an earlier project left is in a file of this repository, or i
   for (const page of ["CHANGELOG.md", "docs/de/CHANGELOG.md"]) assert.ok(found.filter((hit) => hit.file === page).length <= 1, `${page} names the old variable in one line at most`);
 });
 
+test("no compiled Python file is a file of this repository: Python writes one beside a file it imports, and .gitignore names both of its forms", (t) => {
+  const listed = spawnSync("git", ["-C", HOME, "ls-files", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (!existsSync(join(HOME, ".git"))) return t.diagnostic("this is no checkout of git, so nobody here can say which files the repository holds");
+  assert.ok(!listed.error && listed.status === 0, `git lists the files of this checkout: ${listed.error?.message ?? listed.stderr}`);
+  const files = listed.stdout.split("\0").filter(Boolean); assert.ok(files.includes("box/example.test.mjs") && files.includes("vm/confine.py"), "the files of this repository are found");
+  assert.deepEqual(files.filter((file) => /(^|\/)__pycache__\/|\.py[cod]$/.test(file)), [], "a compiled Python file is tracked");
+  const ignored = readFileSync(join(HOME, ".gitignore"), "utf8").split("\n");
+  for (const line of ["__pycache__/", "*.pyc"]) assert.ok(ignored.includes(line), `.gitignore has the line ${line}`);
+});
+
 test("the install guide gives the floor as a sum beside its OGYGIA_LEAVE_FREE line, in both languages: 512 MB together under 1 GiB, 1024 MB together under 2 GiB (box/room.test.mjs holds the box to these sums)", (t) => {
   if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no texts to hold");
   for (const page of ["INSTALL.md", "docs/de/INSTALL.md"]) {

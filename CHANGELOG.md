@@ -51,6 +51,9 @@ Why 3.1.0: something new came, and nobody who uses the box has to change anythin
   (`OGYGIA_FIRECRACKER`); without it 14 pass and 2 are skipped with that reason. Where the kernel has no Landlock, the tests
   that need it are skipped and say so. `box/tiers.mjs` has one more export for them, `VM`: with `OGYGIA_TIER=1` they are
   left out. Two of the tests hold the guide to the launcher's sha256 and GitHub's floor to the number of these tests.
+- No compiled Python file belongs to this repository. One was committed by accident on `dev`, `vm/__pycache__/`, and
+  removed before this version reached `main`. `.gitignore` now names `__pycache__/` and `*.pyc`, and a test in
+  `box/example.test.mjs` is red when git lists such a file.
 - On GitHub both checks now run the launcher's tests too, with a floor of their own (14) and with `OGYGIA_TIER` unset, so
   each test asks the runner's kernel itself. The box's floor of 60 is unchanged. The limit of ten minutes now holds for all
   tests together. The lines that said the tiny VM has no tests are corrected. `release.yml` packs `vm/` too. Seen for the

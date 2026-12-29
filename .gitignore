@@ -22,6 +22,10 @@ test-results/
 # packages: the box needs none
 node_modules/
 
+# what Python compiles beside a file it imports (vm/confine.py is Python)
+__pycache__/
+*.pyc
+
 # folders and files of editors and of agents
 .vscode/
 .idea/

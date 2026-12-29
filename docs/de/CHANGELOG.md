@@ -58,6 +58,9 @@ Warum 3.1.0: Etwas Neues ist dazugekommen, und niemand, der die Box benutzt, mus
   werden die Tests, die es brauchen, übersprungen und sagen das. `box/tiers.mjs` hat für sie einen Export mehr, `VM`: Mit
   `OGYGIA_TIER=1` werden sie ausgelassen. Zwei der Tests halten die Anleitung an der sha256 des Starters fest und GitHubs
   Untergrenze an der Zahl dieser Tests.
+- Keine kompilierte Python-Datei gehört zu diesem Repository. Eine wurde auf `dev` aus Versehen committet,
+  `vm/__pycache__/`, und entfernt, bevor diese Version auf `main` kam. `.gitignore` nennt jetzt `__pycache__/` und `*.pyc`,
+  und ein Test in `box/example.test.mjs` ist rot, wenn git eine solche Datei auflistet.
 - Auf GitHub führen jetzt beide Prüfungen auch die Tests des Starters aus, mit einer eigenen Untergrenze (14) und ohne
   `OGYGIA_TIER`, sodass jeder Test den Kernel des Runners selbst fragt. Die Untergrenze 60 der Box ist unverändert. Die
   Grenze von zehn Minuten gilt jetzt für alle Tests zusammen. Die Zeilen, die sagten, die kleine VM habe keine Tests, sind
