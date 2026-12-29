@@ -1,7 +1,7 @@
 // node --test box/room.test.mjs - a boxed step writes and prints no more than its task declares, and never touches the log itself
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import fs, { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -340,13 +340,16 @@ test("what lies in a step's outputs and is neither a plain file nor a folder is 
   assert.deepEqual(notPlain([{ pattern: "below/", path: join(folder, "plain/below") }]), { count: 1, entries: [{ path: "below/", kind: "cannot be looked at (ENOTDIR)" }], more: 0 }, "what cannot be looked at is said");
 });
 
-test("the links a step added are named first and those that were there before are marked old: one bad link is not hidden behind many old ones", () => {
+test("the links a step added are named first and those that were there before are marked old: one bad link is not hidden behind many old ones", async () => {
   const folder = scratch("old-"), places = [{ pattern: "out/", path: folder }]; mkdirSync(join(folder, "sub"));
   for (let at = 0; at < 40; at++) symlinkSync("harmless", join(folder, `a-${at}`));
   symlinkSync("first", join(folder, "sub/replaced")); writeFileSync(join(folder, "was-plain"), "x");
   const eye = watched([folder], null);   // what is there before the step; a step without limits is noted as well
   assert.equal(eye.over(), undefined, "without limits nothing is watched"); assert.equal(eye.fault, null);
   assert.deepEqual(eye.left(places).entries.filter((one) => !one.old), [], "nothing was added yet: all 41 are old"); assert.equal(eye.left(places).count, 41);
+  // a step starts some time after the look: the file system's clock has moved on by then (a tick is 1 to 10 ms). Without this pause a fast
+  // computer makes the links below in the tick of the ones above; the next test is about that
+  await new Promise((next) => setTimeout(next, 20));
   // the step: one new link, one old link made again to point elsewhere, a plain file turned into a link
   symlinkSync("/etc/passwd", join(folder, "sub/zz-bad")); rmSync(join(folder, "sub/replaced")); symlinkSync("/etc/shadow", join(folder, "sub/replaced"));
   rmSync(join(folder, "was-plain")); symlinkSync("/etc/hostname", join(folder, "was-plain"));
@@ -356,6 +359,21 @@ test("the links a step added are named first and those that were there before ar
   assert.deepEqual(left.entries.slice(0, 3).map((one) => one.old), [undefined, undefined, undefined], "the new ones come first"); assert.ok(left.entries.slice(3).every((one) => one.old === true && one.to === "harmless"));
   assert.equal(eye.close(), null); assert.equal(eye.left(places).count, 43, "what was there before is still known once the watcher is closed");
   assert.equal(notPlain(places).entries.some((one) => one.old), false, "without what was there before, none is called old");
+});
+
+test("a link that is removed and made again to point elsewhere is new, however fast: also within one tick of the file system's clock, where the new link can get the old one's number and time", (t) => {
+  const folder = scratch("tick-"), places = [{ pattern: "out/", path: folder }], link = join(folder, "link"), ROUNDS = 300; let alike = 0;
+  for (let round = 0; round < ROUNDS; round++) {
+    symlinkSync("first", link);
+    const eye = watched([folder], null), before = lstatSync(link);
+    assert.deepEqual(eye.left(places).entries, [{ path: "out/link", kind: "link", to: "first", old: true }]);
+    rmSync(link); symlinkSync("/etc/shadow", link);   // the step, with no pause
+    const after = lstatSync(link), twin = after.ino === before.ino && after.ctimeMs === before.ctimeMs; if (twin) alike++;
+    assert.deepEqual(eye.left(places).entries, [{ path: "out/link", kind: "link", to: "/etc/shadow" }], `round ${round}: the link points elsewhere, so it is not the one that was there${twin ? "; number and time are those of the old one" : ""}`);
+    eye.close(); rmSync(link);
+  }
+  // on a file system that hands a freed number out again at once (ext4) most rounds are such twins; where none is, this run proved less
+  t.diagnostic(`in ${alike} of ${ROUNDS} rounds the new link had the old one's number and time`);
 });
 
 test("a step's watcher looks in a thread of its own: it ends the step itself, and its walk does not hold up the loop that started it", async () => {

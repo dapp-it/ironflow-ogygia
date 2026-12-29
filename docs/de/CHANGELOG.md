@@ -68,6 +68,13 @@ Was sich sonst geändert hat:
   wo das einzige `node` außerhalb dieser Ordner liegt, wie eines, das mit nvm installiert ist: Ein node im Home-Ordner ist kein
   fehlender Teil der Box, also gilt das auch dort, wo Stufe 2 erzwungen ist. `box/example.mjs` bleibt, wie es ist, weil das
   README es Wort für Wort zeigt. `ci.yml` kennt den neuen Grund; ein neuer Test hält fest, wann der Grund genannt wird.
+- Ein Link in den Ausgaben eines Schritts heißt nur dann `old`, wenn er der ist, der vor dem Schritt da war. Bisher erkannte die
+  Box das an der Nummer des Links auf der Platte und an der Zeit seiner letzten Änderung. Ein Link, der innerhalb eines Ticks
+  der Uhr des Dateisystems entfernt und neu angelegt wird, kann beides wieder haben (ext4 vergibt eine frei gewordene Nummer
+  sofort neu) und hieß dann `old`. Jetzt wird auch verglichen, wohin der Link zeigt, gelesen und nie verfolgt; ein Link, der
+  woandershin zeigt, ist also neu, wie schnell er auch angelegt wurde. Ein Test macht diese Änderung 300-mal ohne Pause und ist
+  ohne die Reparatur rot. Der ältere Test zu `old` wartet 20 ms zwischen dem Blick und den Änderungen des Schritts, denn ein
+  echter Schritt startet erst einige Zeit nach dem Blick; auf einem schnellen Computer war dieser Test manchmal rot.
 
 ## 2.2.3 (2026-12-28)
 

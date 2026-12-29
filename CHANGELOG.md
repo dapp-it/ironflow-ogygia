@@ -60,6 +60,13 @@ What else changed:
   the only `node` lies outside those folders, as one installed with nvm does: a node in the home folder is no missing part of
   the box, so this holds where tier 2 is forced too. `box/example.mjs` stays as it is, since the README shows it word for word.
   `ci.yml` knows the new reason; a new test holds when the reason is given.
+- A link in a step's outputs is called `old` only when it is the one that was there before the step. Until now the box knew
+  that by the link's number on the disk and the time of its last change. A link that is removed and made again within one tick
+  of the file system's clock can have both again (ext4 hands a freed number out again at once), and was then called `old`. Now
+  where the link points is compared too, read and never followed, so a link that points elsewhere is new however fast it was
+  made. A test makes that change 300 times without a pause and is red without the repair. The older test of `old` waits 20 ms
+  between the look and the step's changes, since a real step starts some time after the look; on a fast computer that test
+  was red at times.
 
 ## 2.2.3 (2026-12-28)
 
