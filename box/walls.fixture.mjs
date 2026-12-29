@@ -18,6 +18,12 @@ export function below(dir, at = "") {
   return readdirSync(join(dir, at), { withFileTypes: true }).flatMap((one) => { const name = at ? `${at}/${one.name}` : one.name; return one.isDirectory() ? [name, ...below(dir, name)] : [name]; });
 }
 
+/** The words that start a node of its own with a program text and the values it needs. The text is a constant of the test file, and no
+ *  value is ever put into it: the values go in as ONE JSON argument after it, and the program reads them with
+ *  JSON.parse(process.argv[1]), the address of the box's file it imports among them. A value written into program text would have to be
+ *  made safe for JavaScript first, and JSON.stringify does not do that for every letter; an argument is never read as program text. */
+export const withValues = (program, values) => ["--input-type=module", "-e", program, JSON.stringify(values)];
+
 /** What a test says that needs the box's bubblewrap where the box's folders hold none: the doctor's own words for it. */
 export const NO_BWRAP = "bwrap is not in the folders the box starts its programs from";
 

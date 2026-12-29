@@ -13,9 +13,12 @@ import { RUNTIME, declaration, declaredRuntime, programsFor, runtimeFault, runti
 import { CGROUPS, GROUP } from "./limits.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX, GVISOR } from "./tiers.mjs";
-import { below } from "./walls.fixture.mjs";
+import { below, withValues } from "./walls.fixture.mjs";
 
 const SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
+// Program text for a node of its own. A constant: no value is ever put into it. Its values come as ONE JSON argument after it
+// (withValues in walls.fixture.mjs) and are read with JSON.parse(process.argv[1]), the address of box.mjs among them.
+const RUNS_BEHIND = 'const { box, evidence, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); await runEntry(evidence, ["PATH"], [], { ...options, say: () => {} })(entry, { timeoutMs: 60000 })';
 const sum = (text) => createHash("sha256").update(text).digest("hex"), bash = (script) => ["bash", "-c", script], pause = (ms) => new Promise((next) => setTimeout(next, ms));
 const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
 const evidenceFolder = () => { const evidence = scratch("gvisor-"); mkdirSync(join(evidence, "out")); return evidence; };
@@ -172,7 +175,8 @@ test("a step behind gVisor ends at its time limit whatever it does with the sign
   assert.equal(late.timedOut, true); assert.ok(Date.now() - started < 10000); assert.ok(size() > 0, "it ran"); const then = size(); await pause(500); assert.equal(size(), then, "nothing of it goes on");
   for (const measure of [false, true]) {
   const other = evidenceFolder(), alive = () => read(join(other, "out/alive")).length;
-  const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${JSON.stringify(new URL("./box.mjs", import.meta.url).href)}); await runEntry(${JSON.stringify(other)}, ["PATH"], [], { runtime: ${JSON.stringify(SYSTEM)}, say: () => {}, measure: ${measure} })({ run: ["bash", "-c", ${JSON.stringify(stubborn)}], outputs: ["{evidence}/out/"], reads: [], limits: ${JSON.stringify(LIMITS)} }, { timeoutMs: 60000 })`], { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
+  const values = { box: new URL("./box.mjs", import.meta.url).href, evidence: other, options: { runtime: SYSTEM, measure }, entry: { run: ["bash", "-c", stubborn], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS } };
+  const parent = spawn(process.execPath, withValues(RUNS_BEHIND, values), { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
   const gone = new Promise((done) => parent.on("exit", done)); for (const until = Date.now() + 15000; !alive() && Date.now() < until;) await pause(20);
   assert.ok(alive() > 0, "it ran"); parent.kill("SIGKILL"); await gone; await pause(500); const last = alive(); await pause(700); assert.equal(alive(), last, `measure ${measure}: it ended with its parent`);
   }

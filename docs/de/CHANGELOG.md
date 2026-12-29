@@ -50,6 +50,16 @@ Tests auf einem installierten Ubuntu 22.04.
   zwei mit 256 MB; ein zweiter Schritt mit 500 MB wird abgelehnt), unter 2 GiB zusammen 1024 MB (zwei Schritte mit 500 MB).
   Die Regel stand dort schon, in einem langen Satz ohne Zahl. Die Box ist unverändert. Zwei neue Tests halten die Box an diese
   Summen und beide Seiten an diese Zahlen (#17).
+- Kein Test baut mehr Programmtext aus Werten zusammen. Sechzehn Stellen in `box/box.test.mjs`, `box/room.test.mjs`,
+  `box/gvisor.test.mjs` und `box/doctor.test.mjs` starten ein eigenes Node.js mit einem kurzen Programm. Sie schrieben Werte
+  mit `JSON.stringify` in den Text dieses Programms: die Adresse von `box.mjs`, Ordner, die Angaben eines Schritts. Der
+  Code-Scan von GitHub meldete 11 davon als „Improper code sanitization“. Die Werte waren die eigenen der Tests, darüber war
+  also nichts zu erreichen; aber das Muster taugt nicht zum Abschreiben. Jeder Programmtext ist jetzt eine Konstante, und
+  seine Werte kommen als ein einziges JSON-Argument danach hinein, gelesen mit `JSON.parse(process.argv[1])` (`withValues` in
+  `box/walls.fixture.mjs`). Ein neuer Test hält jede Testdatei daran und zeigt, dass Werte mit Anführungszeichen und
+  Zeilenumbrüchen so ankommen, wie sie waren. Jede Prüfung dieser Tests ist geblieben; keine Unterdrückung wurde hinzugefügt,
+  und die Einstellungen des Scans sind unberührt. Der Scan läuft bei einem Pull Request nach `main`, seine Antwort auf diese
+  Änderung ist also noch nicht bekannt.
 - Die Anleitung für die kleine VM, `docs/tiny-vm.md`, wurde jetzt einmal ausgeführt: die Teile A bis F am 2026-12-29, in
   einem Container auf einem Computer, der selbst eine VM ist (x86_64, AMD, Linux 6.8), mit einmal root, für Teil A. Der Start
   ohne root hat geklappt, und die Wände 1 bis 4 und 6 bis 11 hielten. Wand 5, Teil G und Teil H wurden nicht ausgeführt. Drei

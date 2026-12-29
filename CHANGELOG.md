@@ -46,6 +46,15 @@ installed Ubuntu 22.04.
   MB together (one step of 500 MB, or two of 256 MB; a second step of 500 MB is refused), under 2 GiB it is 1024 MB together
   (two steps of 500 MB). The rule stood there before, in one long sentence without a number. The box is unchanged. Two new
   tests hold the box to these sums and both pages to these numbers (#17).
+- No test builds program text out of values any more. Sixteen places in `box/box.test.mjs`, `box/room.test.mjs`,
+  `box/gvisor.test.mjs` and `box/doctor.test.mjs` start a Node.js of their own with a short program. They wrote values into
+  that program's text with `JSON.stringify`: the address of `box.mjs`, folders, a step's declaration. GitHub's code scan
+  reported 11 of them as "Improper code sanitization". The values were the tests' own, so nothing could be reached through
+  them; but the pattern is a bad one to copy. Each program text is now a constant, and its values go in as one JSON argument
+  after it, read with `JSON.parse(process.argv[1])` (`withValues` in `box/walls.fixture.mjs`). A new test holds every test file
+  to this and shows that values with quotes and line breaks arrive as they were. Every check of these tests stayed; no
+  suppression was added and the scan's settings are untouched. The scan runs on a pull request to `main`, so its answer to
+  this change is not known yet.
 - The guide for the tiny VM, `docs/tiny-vm.md`, has now been run once: parts A to F on 2026-12-29, in a container on a
   computer that is itself a VM (x86_64, AMD, Linux 6.8), with root used once, for part A. The start without root worked, and
   walls 1 to 4 and 6 to 11 held. Wall 5, part G and part H were not run. Three faults of the guide are repaired: part A lacked

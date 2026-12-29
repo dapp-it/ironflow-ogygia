@@ -12,11 +12,22 @@ import { readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
 import { program } from "./walls.mjs";
-import { NO_BWRAP, bubblewrap, triedElsewhere } from "./walls.fixture.mjs";
+import { NO_BWRAP, bubblewrap, triedElsewhere, withValues } from "./walls.fixture.mjs";
 
 const RUNTIME = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
 const CLOSED = { room: "closed", lighterBecause: "a test of the box" };
 const lines = (file) => readFileSync(file, "utf8").trim().split("\n");
+// Program texts for a node of its own. Each is a constant: no value is ever put into it. Its values come as ONE JSON argument after it
+// (withValues in walls.fixture.mjs) and are read with JSON.parse(process.argv[1]), the address of the file it imports among them.
+const SAYS_ITS_VALUES = "console.log(JSON.stringify(JSON.parse(process.argv[1])));";
+const BOX_FILE = new URL("./box.mjs", import.meta.url).href;
+const RUNS = 'const { box, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); await runEntry(null, ["PATH"], [], options)(entry, { timeoutMs: 20000 });';
+const RUNS_DEAF_TO_CTRL_C = 'process.on("SIGINT", () => {}); const { box, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); const result = await runEntry(null, ["PATH"], [], { ...options, say: () => {} })(entry, { timeoutMs: 20000 }); process.exitCode = result.code === 0 ? 7 : 1;';
+const RUNS_FIFTY = `import { readdirSync } from "node:fs"; const { box, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); let ran = 0;
+    for (let n = 0; n < 50; n++) ran += (await runEntry(null, ["PATH"], [], options)(entry, { timeoutMs: 20000 })).code === 0 ? 1 : 0;
+    runEntry(null, ["PATH"], [], options); console.log(JSON.stringify({ ran, left: readdirSync(process.env.TMPDIR) }));`;
+const MAKES_A_GROUP = `import { dirname } from "node:path"; const { limits } = JSON.parse(process.argv[1]); const { grouped } = await import(limits); const group = grouped({ memoryMb: 64, cpus: 1, processes: 8 });
+    console.log(JSON.stringify({ path: dirname(group.kills), pid: process.pid })); process.stdin.resume(); process.stdin.on("end", async () => { await group.close(); });`;
 
 /** The files a module reads, and theirs, as paths in this tree; node's own library is no file. */
 function reached(start) {
@@ -46,6 +57,22 @@ test("the box and its tests name no file outside box/, not even in a string, and
   const named = code.flatMap((file) => [...text(file).matchAll(/["'`](\.\.?\/[^"'`\s]+\.[a-z]+)["'`]/g)].map(([, name]) => relative(HOME, join(HOME, dirname(file), name))));
   assert.deepEqual([...new Set(named)].filter((file) => !all.includes(file)), []);
   assert.deepEqual(code.filter((file) => file !== "box/box.test.mjs" && /createRequire|\brequire\(\s*["'`](?!node:)|\bimport\(\s*["'`](?!node:|\.)/.test(text(file))), [], "no package, and nothing loaded by a name that is not written there");
+});
+
+test("no test builds program text out of values: the text a test hands to a node of its own is a constant, and its values go in as one JSON argument after it", () => {
+  const files = readdirSync(join(HOME, "box")).filter((name) => name.endsWith(".test.mjs") || name.endsWith(".fixture.mjs")), text = (name) => readFileSync(join(HOME, "box", name), "utf8");
+  // the words that start such a node are written once, in the fixture's withValues; a test names them nowhere itself
+  const words = ["\"--input-type=module\"", "\"-e\""].join(", ");
+  assert.deepEqual(files.filter((name) => text(name).includes(words)), ["walls.fixture.mjs"], "only the fixture writes the words that start such a node");
+  assert.equal(text("walls.fixture.mjs").split(words).length, 2, "and writes them once");
+  // its first argument is a constant of the test file, by its name in capitals, and no line of a test puts a value into text that imports
+  const calls = files.flatMap((name) => [...text(name).matchAll(/withValues\(([^,)]*)/g)].map(([, first]) => `${name}: ${first}`));
+  assert.ok(calls.length >= 15, `${calls.length} places start a node with program text`); assert.deepEqual(calls.filter((one) => !/: [A-Z][A-Z_0-9]*$/.test(one)), [], "each hands over a constant");
+  const imports = ["await import", "("].join(""), puts = ["$", "{"].join("");   // written in parts, so that this line is not one of them
+  const built = files.flatMap((name) => text(name).split("\n").filter((line) => line.includes(imports) && line.includes(puts)).map((line) => `${name}: ${line.trim().slice(0, 60)}`));
+  assert.deepEqual(built, [], "no line that imports has a value put into its text");
+  const made = spawnSync(process.execPath, withValues(SAYS_ITS_VALUES, { box: "a \"quoted\" word, a line\nbreak, \u2028 and </script>", list: [1, null] }), { encoding: "utf8" });
+  assert.equal(made.status, 0, made.stderr); assert.deepEqual(JSON.parse(made.stdout), { box: "a \"quoted\" word, a line\nbreak, \u2028 and </script>", list: [1, null] }, "the values arrive as they were, whatever letters they hold");
 });
 
 test("a step closed by the box alone gets its temp folder and its evidence, and its own folder holds its temp folder only", { skip: BOX }, async () => {
@@ -423,11 +450,11 @@ test("an output that holds, or lies in, what the box is made of is refused: its 
 });
 
 test("a step ends with the program that runs the box, killed outright, measured or not", { skip: BOX }, async () => {
-  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href);
+  const pause = (ms) => new Promise((next) => setTimeout(next, ms));
   for (const measure of [false, true]) {
     const home = scratch("box-killed-"), written = () => { try { return readFileSync(join(home, "out/alive"), "utf8").length; } catch { return 0; } };
     const entry = { run: ["sh", "-c", "while :; do echo x >> out/alive; sleep 0.05; done"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED };
-    const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${box}); await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)}, measure: ${measure} })(${JSON.stringify(entry)}, { timeoutMs: 20000 });`], { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
+    const parent = spawn(process.execPath, withValues(RUNS, { box: BOX_FILE, options: { home, runtime: RUNTIME, measure }, entry }), { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
     const gone = new Promise((done) => parent.on("exit", done));
     for (const until = Date.now() + 15000; !written() && Date.now() < until;) await pause(20);
     assert.ok(written() > 0, "it ran"); parent.kill("SIGKILL"); await gone; await pause(500);
@@ -442,7 +469,7 @@ test("Ctrl-C, SIGTERM and a closed terminal end the box's steps, remove their co
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     const home = scratch("box-signal-"), temp = scratch("temp-"), written = () => { try { return readFileSync(join(home, "out/alive"), "utf8").length; } catch { return 0; } };
     const entry = { run: ["sh", "-c", "while :; do echo x >> out/alive; sleep 0.05; done"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED };
-    const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${box}); await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)} })(${JSON.stringify(entry)}, { timeoutMs: 20000 });`], { stdio: "ignore", env: { ...process.env, TMPDIR: temp } });
+    const parent = spawn(process.execPath, withValues(RUNS, { box: BOX_FILE, options: { home, runtime: RUNTIME }, entry }), { stdio: "ignore", env: { ...process.env, TMPDIR: temp } });
     const gone = new Promise((done) => parent.on("exit", (code, by) => done({ code, by })));
     for (const until = Date.now() + 15000; !written() && Date.now() < until;) await pause(20);
     assert.ok(written() > 0, "it ran"); parent.kill(signal);
@@ -455,10 +482,10 @@ test("Ctrl-C, SIGTERM and a closed terminal end the box's steps, remove their co
 });
 
 test("a program that listens for Ctrl-C itself keeps its signal: the box does nothing then, and the step goes on", { skip: BOX }, async () => {
-  const pause = (ms) => new Promise((next) => setTimeout(next, ms)), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href);
+  const pause = (ms) => new Promise((next) => setTimeout(next, ms));
   const home = scratch("box-signal-"), temp = scratch("temp-"), written = () => { try { return readFileSync(join(home, "out/alive"), "utf8").length; } catch { return 0; } };
   const entry = { run: ["sh", "-c", "i=0; while [ $i -lt 40 ]; do echo x >> out/alive; sleep 0.05; i=$((i+1)); done"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED };
-  const parent = spawn(process.execPath, ["--input-type=module", "-e", `process.on("SIGINT", () => {}); const { runEntry } = await import(${box}); const result = await runEntry(null, ["PATH"], [], { home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)}, say: () => {} })(${JSON.stringify(entry)}, { timeoutMs: 20000 }); process.exitCode = result.code === 0 ? 7 : 1;`], { stdio: "ignore", env: { ...process.env, TMPDIR: temp } });
+  const parent = spawn(process.execPath, withValues(RUNS_DEAF_TO_CTRL_C, { box: BOX_FILE, options: { home, runtime: RUNTIME }, entry }), { stdio: "ignore", env: { ...process.env, TMPDIR: temp } });
   const gone = new Promise((done) => parent.on("exit", (code, by) => done({ code, by })));
   for (const until = Date.now() + 15000; !written() && Date.now() < until;) await pause(20);
   parent.kill("SIGINT");
@@ -474,12 +501,9 @@ test("a caller's enter() that throws: the promise rejects with the caller's erro
 });
 
 test("a runner has a folder for its steps only while one of them runs: fifty runners with a step each, and one that never runs a step, leave nothing in the temp folder", { skip: BOX }, async () => {
-  const box = JSON.stringify(new URL("./box.mjs", import.meta.url).href), home = scratch("box-runners-"), temp = scratch("temp-"); mkdirSync(join(home, "out"));
-  const entry = { run: ["true"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED }, options = `{ home: ${JSON.stringify(home)}, runtime: ${JSON.stringify(RUNTIME)} }`;
-  const script = `import { readdirSync } from "node:fs"; const { runEntry } = await import(${box}); let ran = 0;
-    for (let n = 0; n < 50; n++) ran += (await runEntry(null, ["PATH"], [], ${options})(${JSON.stringify(entry)}, { timeoutMs: 20000 })).code === 0 ? 1 : 0;
-    runEntry(null, ["PATH"], [], ${options}); console.log(JSON.stringify({ ran, left: readdirSync(process.env.TMPDIR) }));`;
-  const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, TMPDIR: temp } });
+  const home = scratch("box-runners-"), temp = scratch("temp-"); mkdirSync(join(home, "out"));
+  const entry = { run: ["true"], reads: ["."], outputs: ["out/"], limits: LIMITS, wall: CLOSED }, options = { home, runtime: RUNTIME };
+  const child = spawn(process.execPath, withValues(RUNS_FIFTY, { box: BOX_FILE, options, entry }), { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, TMPDIR: temp } });
   let printed = ""; child.stdout.on("data", (chunk) => { printed += chunk; }); await new Promise((done) => child.on("close", done));
   assert.deepEqual(JSON.parse(printed), { ran: 50, left: [] }, "while the program still runs");
 });
@@ -501,10 +525,7 @@ test("the first runner for a tree of control groups removes the empty groups a w
 });
 
 test("a control group that a worker in another PID namespace has just made and not filled yet stays: neither what a first runner does here nor cleared() removes it, and its own worker removes it", { skip: BOX || (SPACE ? false : "this computer does not say which PID namespace a process lives in") }, async () => {
-  const limits = JSON.stringify(new URL("./limits.mjs", import.meta.url).href);
-  const worker = `import { dirname } from "node:path"; const { grouped } = await import(${limits}); const group = grouped({ memoryMb: 64, cpus: 1, processes: 8 });
-    console.log(JSON.stringify({ path: dirname(group.kills), pid: process.pid })); process.stdin.resume(); process.stdin.on("end", async () => { await group.close(); });`;
-  const child = spawn(bubblewrap(), ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc", process.execPath, "--input-type=module", "-e", worker], { stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(bubblewrap(), ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc", process.execPath, ...withValues(MAKES_A_GROUP, { limits: new URL("./limits.mjs", import.meta.url).href })], { stdio: ["pipe", "pipe", "inherit"] });
   const gone = new Promise((done) => child.on("exit", done));
   try {
     const made = JSON.parse(await new Promise((done) => child.stdout.once("data", (chunk) => done(String(chunk))))), [, pid, space] = /^ogygia-step-(\d+)-(\d+)-[0-9a-f]{12}$/.exec(made.path.slice(CGROUPS.length + 1)) ?? [];

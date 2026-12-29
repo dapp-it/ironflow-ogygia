@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CLEAN_MS, FLOOR, LEAVE_FREE_LEAST, claimed, emptied, leaveFree, notPlain, printed, roomFault, watched, watching } from "./room.mjs";
-import { PROGRAMS, below, noting, triedWithout, walled } from "./walls.fixture.mjs";
+import { PROGRAMS, below, noting, triedWithout, walled, withValues } from "./walls.fixture.mjs";
 import { runEntry as started } from "./box.mjs";
 import { drop, scratch } from "./scratch.mjs";
 import { BOX, FLOCK } from "./tiers.mjs";
@@ -17,6 +17,21 @@ const runEntry = walled(started);
 
 const RUNTIME = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], MB = 1024 * 1024;
 const ROOM = { memoryMb: 512, cpus: 2, processes: 64, diskMb: 8, printKb: 4 };
+// Program texts for a node of its own. Each is a constant: no value is ever put into it. Its values come as ONE JSON argument after it
+// (withValues in walls.fixture.mjs) and are read with JSON.parse(process.argv[1]), the address of the file it imports among them.
+const BOX_FILE = new URL("./box.mjs", import.meta.url).href;
+const WRITES_THEN_RUNS = `const { box, evidence, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); console.log("written before");
+    await runEntry(evidence, ["PATH"], [], options)(entry, { timeoutMs: 9000 });`;
+const SAYS_WHY_REFUSED = 'const { box, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); const result = await runEntry(null, ["PATH"], [], options)(entry, { timeoutMs: 5000 }); console.log(JSON.stringify(result.refused))';
+const RUNS_FOUR = `const { box, options, steps } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); const run = (entry) => runEntry(null, ["PATH"], [], options)(entry, { timeoutMs: 20000 });
+    const first = run(steps.first); await new Promise((next) => setTimeout(next, 300));
+    const second = await run(steps.second), alone = await run(steps.alone), ended = await first, after = await run(steps.after);
+    console.log(JSON.stringify([ended.code, second.refused ?? second.code, alone.refused ?? alone.code, after.refused ?? after.code]));`;
+const RUNS_ONE = 'const { box, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); const one = await runEntry(null, ["PATH"], [], options)(entry, { timeoutMs: 20000 }); console.log(JSON.stringify(one.refused ?? one.code));';
+// claims its disk and says so; with hold it keeps the claim until its input ends, and gives it back then
+const CLAIMS = 'const { room, diskMb, hold } = JSON.parse(process.argv[1]); const { claimed } = await import(room); const own = claimed(diskMb); console.log(JSON.stringify(own.fault ?? "taken")); if (hold) { process.stdin.on("end", () => own.release?.()); process.stdin.resume(); }';
+/** A closed step for the tests of the floor: this disk, this command. */
+const floored = (diskMb, run) => ({ run, outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb, printKb: 1 }, wall: { room: "closed", lighterBecause: "a test of the floor" } });
 function step(script, { limits = ROOM, timeoutMs = 20000, ...extra } = {}) {
   const evidence = scratch("ev-"), said = [], steps = scratch("steps-");
   mkdirSync(join(evidence, "out")); writeFileSync(join(evidence, "out/before"), "kept");
@@ -84,9 +99,8 @@ test("every mark that turns the reading direction (Unicode's Bidi_Control, the A
 
 test("a step holds neither the worker's input nor its log: it cannot erase what stands there", { skip: BOX }, () => {
   const dir = scratch("log-"), log = join(dir, "log"), asks = 'python3 -c "import os; print(os.read(0, 5)); os.ftruncate(1, 0)"; readlink /proc/self/fd/{0,1,2}';
-  const script = `const { runEntry } = await import(${JSON.stringify(new URL("./box.mjs", import.meta.url).href)}); console.log("written before");
-    await runEntry(${JSON.stringify(dir)}, ["PATH"], [], { runtime: ${JSON.stringify(RUNTIME)} })({ run: ["bash", "-c", ${JSON.stringify(asks)}], outputs: [], reads: [], limits: ${JSON.stringify(ROOM)}, wall: { room: "closed", lighterBecause: "a test" } }, { timeoutMs: 9000 });`;
-  spawnSync("bash", ["-c", 'node --input-type=module -e "$1" > "$2" 2>&1', "x", script, log], { input: "SECRET" });
+  const values = { box: BOX_FILE, evidence: dir, options: { runtime: RUNTIME }, entry: { run: ["bash", "-c", asks], outputs: [], reads: [], limits: ROOM, wall: { room: "closed", lighterBecause: "a test" } } };
+  spawnSync("bash", ["-c", 'node --input-type=module -e "$1" "$3" > "$2" 2>&1', "x", WRITES_THEN_RUNS, log, JSON.stringify(values)], { input: "SECRET" });
   const text = readFileSync(log, "utf8");
   assert.match(text, /^written before\n/); assert.match(text, /\| b''\n/); assert.ok(!text.includes("SECRET")); assert.match(text, /\| \/dev\/null\n\| (pipe|socket):/); assert.ok(!text.includes(log));
 });
@@ -133,9 +147,8 @@ test("steps at once: the disk of the steps of this box that run now, the new one
 
 test("the box's runner refuses a boxed step by name when OGYGIA_LEAVE_FREE is at fault or the step's disk is more than half of it, before its limits are set", () => {
   const parts = scratch("parts-"); for (const name of ["bwrap", "prlimit"]) writeFileSync(join(parts, name), "", { mode: 0o755 });
-  const box = JSON.stringify(new URL("./box.mjs", import.meta.url).href), step = (diskMb) => `{ run: ["true"], outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb: ${diskMb}, printKb: 1 }, wall: { room: "closed", lighterBecause: "a test of the floor" } }`;
   const ask = (floor, diskMb) => {
-    const one = spawnSync(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${box}); const result = await runEntry(null, ["PATH"], [], { cgroups: "/no/such/tree" })(${step(diskMb)}, { timeoutMs: 5000 }); console.log(JSON.stringify(result.refused))`],
+    const one = spawnSync(process.execPath, withValues(SAYS_WHY_REFUSED, { box: BOX_FILE, options: { cgroups: "/no/such/tree" }, entry: floored(diskMb, ["true"]) }),
       { encoding: "utf8", env: { OGYGIA_PROGRAMS: parts, OGYGIA_LEAVE_FREE: floor } });
     assert.equal(one.status, 0, one.stderr); return JSON.parse(one.stdout);
   };
@@ -152,25 +165,20 @@ test("the floor as a sum, as the install guide gives it beside OGYGIA_LEAVE_FREE
 });
 
 test("two steps at once in one box: the second is refused while the disk of both is more than half of what the box leaves free, and runs once the first has ended", { skip: BOX }, () => {
-  const box = JSON.stringify(new URL("./box.mjs", import.meta.url).href), step = (diskMb, run) => `{ run: ${JSON.stringify(run)}, outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb: ${diskMb}, printKb: 1 }, wall: { room: "closed", lighterBecause: "a test of the floor" } }`;
-  const script = `const { runEntry } = await import(${box}); const run = (entry) => runEntry(null, ["PATH"], [], { runtime: ${JSON.stringify(RUNTIME)} })(entry, { timeoutMs: 20000 });
-    const first = run(${step(400, ["sleep", "1.5"])}); await new Promise((next) => setTimeout(next, 300));
-    const second = await run(${step(200, ["true"])}), alone = await run(${step(100, ["true"])}), ended = await first, after = await run(${step(400, ["true"])});
-    console.log(JSON.stringify([ended.code, second.refused ?? second.code, alone.refused ?? alone.code, after.refused ?? after.code]));`;
-  const done = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: { ...process.env, XDG_STATE_HOME: scratch("state-"), OGYGIA_LEAVE_FREE: String(1024 * MB) } });
+  const steps = { first: floored(400, ["sleep", "1.5"]), second: floored(200, ["true"]), alone: floored(100, ["true"]), after: floored(400, ["true"]) };
+  const done = spawnSync(process.execPath, withValues(RUNS_FOUR, { box: BOX_FILE, options: { runtime: RUNTIME }, steps }), { encoding: "utf8", env: { ...process.env, XDG_STATE_HOME: scratch("state-"), OGYGIA_LEAVE_FREE: String(1024 * MB) } });
   assert.equal(done.status, 0, done.stderr);
   assert.deepEqual(JSON.parse(done.stdout.trim().split("\n").at(-1)), [0, "its diskMb 200 and the 400 MB of the 1 step of this box running now are more than half of the 1073741824 bytes the box leaves free (OGYGIA_LEAVE_FREE): each step may write all of its own between two looks of the watcher", 0, 0]);
 });
 
 /** A box of its own, in a process of its own, whose claims lie in state/ogygia: claimed(diskMb) said, and the claim held until end(). */
 function box(state, { floor = String(1024 * MB), programs } = {}) {
-  const room = JSON.stringify(new URL("./room.mjs", import.meta.url).href), env = { XDG_STATE_HOME: state, ...(programs ? { OGYGIA_PROGRAMS: programs } : PROGRAMS), ...(floor ? { OGYGIA_LEAVE_FREE: floor } : {}) };
-  const script = (diskMb) => `const { claimed } = await import(${room}); const own = claimed(${diskMb}); console.log(JSON.stringify(own.fault ?? "taken"));`;
+  const room = new URL("./room.mjs", import.meta.url).href, env = { XDG_STATE_HOME: state, ...(programs ? { OGYGIA_PROGRAMS: programs } : PROGRAMS), ...(floor ? { OGYGIA_LEAVE_FREE: floor } : {}) };
   return {
     // asks, and ends without giving its disk back: what a box that died leaves
-    ask: (diskMb) => { const one = spawnSync(process.execPath, ["--input-type=module", "-e", script(diskMb)], { env, encoding: "utf8" }); assert.equal(one.status, 0, one.stderr); return JSON.parse(one.stdout); },
+    ask: (diskMb) => { const one = spawnSync(process.execPath, withValues(CLAIMS, { room, diskMb, hold: false }), { env, encoding: "utf8" }); assert.equal(one.status, 0, one.stderr); return JSON.parse(one.stdout); },
     hold: (diskMb) => new Promise((done, failed) => {
-      const one = spawn(process.execPath, ["--input-type=module", "-e", `${script(diskMb)} process.stdin.on("end", () => own.release?.()); process.stdin.resume();`], { env, stdio: ["pipe", "pipe", "inherit"] });
+      const one = spawn(process.execPath, withValues(CLAIMS, { room, diskMb, hold: true }), { env, stdio: ["pipe", "pipe", "inherit"] });
       const gone = new Promise((ended) => one.once("exit", ended)), end = () => { one.stdin.end(); return gone; };
       let out = ""; one.once("error", failed);
       one.stdout.on("data", (chunk) => { out += chunk; if (out.includes("\n")) done({ said: JSON.parse(out), end }); });
@@ -233,11 +241,10 @@ test("where the box's folders hold no flock, each test that needs the lock on th
 });
 
 test("two boxes at once on one computer: the second box's step is refused while the disk of both is more than half of what the boxes leave free, and runs once the first box's step has ended", { skip: BOX, timeout: 60000 }, async () => {
-  const state = scratch("state-"), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href), env = { ...process.env, XDG_STATE_HOME: state, OGYGIA_LEAVE_FREE: String(1024 * MB) };
-  const step = (diskMb, run) => `{ run: ${JSON.stringify(run)}, outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb: ${diskMb}, printKb: 1 }, wall: { room: "closed", lighterBecause: "a test of the floor" } }`;
-  const script = (diskMb, run) => `const { runEntry } = await import(${box}); const one = await runEntry(null, ["PATH"], [], { runtime: ${JSON.stringify(RUNTIME)} })(${step(diskMb, run)}, { timeoutMs: 20000 }); console.log(JSON.stringify(one.refused ?? one.code));`;
-  const other = (diskMb) => { const one = spawnSync(process.execPath, ["--input-type=module", "-e", script(diskMb, ["true"])], { env, encoding: "utf8" }); assert.equal(one.status, 0, one.stderr); return JSON.parse(one.stdout.trim().split("\n").at(-1)); };
-  const first = spawn(process.execPath, ["--input-type=module", "-e", script(400, ["sleep", "4"])], { env, stdio: ["ignore", "pipe", "inherit"] });
+  const state = scratch("state-"), env = { ...process.env, XDG_STATE_HOME: state, OGYGIA_LEAVE_FREE: String(1024 * MB) };
+  const values = (diskMb, run) => ({ box: BOX_FILE, options: { runtime: RUNTIME }, entry: floored(diskMb, run) });
+  const other = (diskMb) => { const one = spawnSync(process.execPath, withValues(RUNS_ONE, values(diskMb, ["true"])), { env, encoding: "utf8" }); assert.equal(one.status, 0, one.stderr); return JSON.parse(one.stdout.trim().split("\n").at(-1)); };
+  const first = spawn(process.execPath, withValues(RUNS_ONE, values(400, ["sleep", "4"])), { env, stdio: ["ignore", "pipe", "inherit"] });
   let out = ""; first.stdout.on("data", (chunk) => { out += chunk; }); const ended = new Promise((done) => first.once("exit", done));
   const file = join(state, "ogygia", "claims.json"), until = Date.now() + 15000;
   while (!(existsSync(file) && JSON.parse(readFileSync(file, "utf8")).length === 1)) { assert.ok(Date.now() < until, "the first box claims its step's disk"); await new Promise((next) => setTimeout(next, 50)); }
