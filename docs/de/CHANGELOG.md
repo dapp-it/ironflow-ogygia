@@ -28,6 +28,12 @@ Tests auf einem installierten Ubuntu 22.04.
   (Check) `tests (Node.js 18.15.0)`, neben der Prüfung `tests` auf Node.js 24, deren Name bleibt, weil die Regeln von `main`
   ihn verlangen. `INSTALL.md` sagt, dass Node.js 18 von seinen Herstellern keine Sicherheitskorrekturen mehr bekommt (seit
   2025-04-30), und empfiehlt 24. Ein neuer Test hält `ci.yml` und beide Seiten daran (#14).
+- Der Teil für den Raspberry Pi in `INSTALL.md` empfiehlt Node.js 24 nicht mehr für jeden Pi. nodejs.org hat keine Fassung
+  `linux-armv7l` von 24 oder 26; für 32-Bit-Programme (armhf) empfiehlt der Teil deshalb 22, dessen neueste Veröffentlichung
+  eine hat und das bis 2027-04-30 Korrekturen bekommt; für 64-Bit-Programme (arm64) empfiehlt er 24. Der Satz, der sagte, das
+  sei nicht geprüft worden, ist ersetzt: Es wurde am 2026-12-29 geprüft. An diesem Tag liefen unsere Tests einmal auf Node.js
+  22.24.0, auf x86_64 mit angegebenem gVisor: 188 Tests, 186 bestanden, keiner schlug fehl, 2 übersprungen. Das „nimm also 24,
+  wenn du kannst“ der README nennt jetzt auch 22 für einen Raspberry Pi mit 32 Bit.
 - Auf einem Computer ohne `flock` (util-linux) waren drei Tests der Platzansprüche rot, und die Ausgabe des ersten sagte nur
   „expected 'function', actual 'undefined'“. Sie brauchen die Sperre, unter der die Box den Platz ihrer Schritte zählt, und
   keine Wand. Sie werden dort jetzt ausgelassen, mit einem Grund, der `flock` und die Ordner nennt, in denen die Box gesucht

@@ -220,9 +220,9 @@ your computer offers the box. Then the tests try the box on it.
 
 You need Linux with cgroup v2, Node.js 18.15.0 or newer (GitHub runs the tests on 24 and on 18.15.0; a user ran them on 26,
 see the known issues of 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 or newer, `prlimit` and `flock` (util-linux)
-and `python3`. Node.js 18 gets no more security fixes from its makers, so take 24 if you can. The box knows x86_64 (tested),
-arm64 and 32-bit arm (never run there). It uses no package. [INSTALL.md](INSTALL.md) goes step by step, on a PC and on a
-Raspberry Pi 2.
+and `python3`. Node.js 18 gets no more security fixes from its makers, so take one that does: 24, or 22 for the 32-bit
+programs of a Raspberry Pi, since nodejs.org has no build of 24 for 32-bit arm. The box knows x86_64 (tested), arm64 and
+32-bit arm (never run there). It uses no package. [INSTALL.md](INSTALL.md) goes step by step, on a PC and on a Raspberry Pi 2.
 
 No command, script or test of this repository calls `sudo`. The guides have a few commands for the computer's administrator, to
 install packages and to give one user one right; they are marked.

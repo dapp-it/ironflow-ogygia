@@ -245,8 +245,9 @@ nicht. Zuerst sieht der Doktor nach, was dein Computer der Box bietet. Dann prob
 Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (GitHub führt die Tests auf 24 und auf 18.15.0 aus; ein Benutzer
 ließ sie auf 26 laufen, siehe die bekannten Probleme von 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 oder neuer,
 `prlimit` und `flock` (util-linux) und `python3`. Node.js 18 bekommt von seinen Herstellern keine Sicherheitskorrekturen mehr,
-nimm also 24, wenn du kannst. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen). Sie benutzt kein
-Paket. [INSTALL.md](INSTALL.md) geht Schritt für Schritt vor, auf einem PC und auf einem Raspberry Pi 2.
+nimm also eines, das sie bekommt: 24, oder 22 für die 32-Bit-Programme eines Raspberry Pi, denn nodejs.org hat keine Fassung
+von 24 für 32-Bit-arm. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen). Sie benutzt kein Paket.
+[INSTALL.md](INSTALL.md) geht Schritt für Schritt vor, auf einem PC und auf einem Raspberry Pi 2.
 
 Kein Befehl, kein Skript und kein Test dieses Repositorys ruft `sudo` auf. Die Anleitungen haben ein paar Befehle für den
 Administrator des Computers, um Pakete zu installieren und einem Benutzer ein Recht zu geben; sie sind markiert.

@@ -334,16 +334,29 @@ it to hand the box a cgroup group of its own.
 
 **Node.js 18.15.0 or newer.** That is the oldest node the box's code can run on (`fs.statfsSync`, the newest of node's own
 functions it calls); GitHub runs our tests on node 24 and on 18.15.0, and a user ran them on 26 (the part for Ubuntu 22.04
-says with what result). Node.js 18 gets no more security fixes from its makers (since 2025-04-30), so we recommend 24, which
-does. `node --version` says which you have. Two ways to get one, both
-checked before they run; never pipe a downloaded script into a shell:
+says with what result). Node.js 18 gets no more security fixes from its makers (since 2025-04-30), so we recommend a version
+that does. Which one depends on your programs (`dpkg --print-architecture` above says which you have):
+
+- 32-bit programs (armhf, the build `linux-armv7l`): take 22. nodejs.org has no `linux-armv7l` build of 24, and none of 26.
+  Its newest 22 has one, and Node.js 22 gets fixes until 2027-04-30.
+- 64-bit programs (arm64, the build `linux-arm64`): take 24. It gets fixes until 2028-04-30.
+
+We looked on nodejs.org on 2026-12-29; the newest releases then were 22.24.0, 24.24.0 and 26.15.1. On Node.js 22 our tests ran
+once, on x86_64 and not on a Raspberry Pi: on 2026-12-29, for the commit 061bc77, with 22.24.0 (its build from nodejs.org,
+checked against that release's `SHASUMS256.txt`), `OGYGIA_TIER=2` and gVisor declared. The doctor ended with 0, and of 188
+tests 186 passed, none failed and 2 were skipped (the example's test of node, because that node lay in a folder the example
+shows no step, and the test that needs the header of 32-bit arm). GitHub does not run the tests on 22.
+
+`node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded script into a
+shell:
 
 - Raspberry Pi OS's own package, signed by its archive: as root, `apt install nodejs`. Which version it brings was not
   checked here: if `node --version` says less than 18.15.0, take the second way.
 - Node.js's own build for your processor (`linux-armv7l` for 32-bit programs, `linux-arm64` for 64-bit ones) from
   nodejs.org, with that release's `SHASUMS256.txt`: `sha256sum -c --ignore-missing SHASUMS256.txt` must say `OK` before you
-  unpack it into your home and put its `bin/` first on your `PATH`. Whether the release you choose still has a build for
-  32-bit arm was not checked here; its download folder lists the builds it has.
+  unpack it into your home and put its `bin/` first on your `PATH`. For 32-bit arm that is a release of 22: on 2026-12-29 no
+  release of 24 or 26 had a `linux-armv7l` build, and every release of 22 had one. A release's download folder lists the
+  builds it has.
 
 **The code:** a clone, `git clone https://github.com/dapp-it/ironflow-ogygia.git` (as root, `apt install git` if it is
 missing). No release has been published yet. Once there is one, its `ironflow-ogygia-<version>.tar.gz` and `SHA256SUMS` from the

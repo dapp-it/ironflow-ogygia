@@ -26,6 +26,11 @@ installed Ubuntu 22.04.
   check `tests` on Node.js 24, whose name stays because the rules of `main` ask for it. `INSTALL.md` says that Node.js 18 gets
   no more security fixes from its makers (since 2025-04-30) and recommends 24. A new test holds `ci.yml` and both pages to
   this (#14).
+- The Raspberry Pi part of `INSTALL.md` no longer recommends Node.js 24 for every Pi. nodejs.org has no `linux-armv7l` build
+  of 24 or 26, so for 32-bit programs (armhf) the part recommends 22, whose newest release has one and which gets fixes until
+  2027-04-30; for 64-bit programs (arm64) it recommends 24. The sentence that said this was not checked is replaced: it was
+  checked on 2026-12-29. On that day our tests ran once on Node.js 22.24.0, on x86_64 with gVisor declared: 188 tests, 186
+  passed, none failed, 2 skipped. The README's "take 24 if you can" now names 22 for a 32-bit Raspberry Pi too.
 - On a computer without `flock` (util-linux) three tests of the disk claims were red, and the output of the first one said
   only "expected 'function', actual 'undefined'". They need the lock under which the box counts the disk of its steps, and
   no wall. They are now left out there, with a reason that names `flock` and the folders the box looked in

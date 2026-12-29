@@ -364,16 +364,31 @@ Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
 der eigenen Funktionen von node, die er aufruft); GitHub führt unsere Tests auf node 24 und auf 18.15.0 aus, und ein Benutzer
 ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). Node.js 18 bekommt von seinen Herstellern keine
-Sicherheitskorrekturen mehr (seit 2025-04-30), wir empfehlen also 24, das sie bekommt. `node --version` sagt, welches du hast.
-Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
+Sicherheitskorrekturen mehr (seit 2025-04-30), wir empfehlen also eine Version, die sie bekommt. Welche, hängt von deinen
+Programmen ab (`dpkg --print-architecture` weiter oben sagt, welche du hast):
+
+- 32-Bit-Programme (armhf, die Fassung `linux-armv7l`): Nimm 22. nodejs.org hat keine Fassung `linux-armv7l` von 24 und keine
+  von 26. Sein neuestes 22 hat eine, und Node.js 22 bekommt Korrekturen bis 2027-04-30.
+- 64-Bit-Programme (arm64, die Fassung `linux-arm64`): Nimm 24. Es bekommt Korrekturen bis 2028-04-30.
+
+Wir haben am 2026-12-29 auf nodejs.org nachgesehen; die neuesten Veröffentlichungen waren da 22.24.0, 24.24.0 und 26.15.1. Auf
+Node.js 22 liefen unsere Tests einmal, auf x86_64 und nicht auf einem Raspberry Pi: am 2026-12-29, für den Commit 061bc77, mit
+22.24.0 (die fertige Fassung von nodejs.org, gegen die Datei `SHASUMS256.txt` dieser Veröffentlichung geprüft), mit
+`OGYGIA_TIER=2` und mit angegebenem gVisor. Der Doktor endete mit 0, und von 188 Tests haben 186 bestanden, keiner schlug
+fehl, und 2 wurden übersprungen (der Test des Beispiels für node, weil dieses node in einem Ordner lag, den das Beispiel
+keinem Schritt zeigt, und der Test, der die Header-Datei von 32-Bit-arm braucht). GitHub führt die Tests nicht auf 22 aus.
+
+`node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein
+heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es
   mitbringt, wurde hier nicht geprüft: Wenn `node --version` weniger als 18.15.0 sagt, nimm den zweiten Weg.
 - Die eigene fertige Fassung von Node.js für deinen Prozessor (`linux-armv7l` für 32-Bit-Programme, `linux-arm64` für
   64-Bit-Programme) von nodejs.org, mit der Datei `SHASUMS256.txt` dieser Veröffentlichung:
   `sha256sum -c --ignore-missing SHASUMS256.txt` muss `OK` sagen, bevor du sie in deinen persönlichen Ordner entpackst und
-  ihr `bin/` an die erste Stelle deines `PATH` setzt. Ob die Veröffentlichung, die du wählst, noch eine Fassung für
-  32-Bit-arm hat, wurde hier nicht geprüft; ihr Ordner zum Herunterladen listet die Fassungen auf, die sie hat.
+  ihr `bin/` an die erste Stelle deines `PATH` setzt. Für 32-Bit-arm ist das eine Veröffentlichung von 22: Am 2026-12-29
+  hatte keine Veröffentlichung von 24 oder 26 eine Fassung `linux-armv7l`, und jede von 22 hatte eine. Der Ordner zum
+  Herunterladen einer Veröffentlichung listet die Fassungen auf, die sie hat.
 
 **Der Code:** ein Klon, `git clone https://github.com/dapp-it/ironflow-ogygia.git` (als root `apt install git`, wenn es
 fehlt). Noch ist keine Veröffentlichung (Release) erschienen. Sobald es eine gibt, tun es auch ihr
