@@ -46,4 +46,4 @@ Die Anleitung hat die ganze Liste, unter „Was der Starter hält, und was nicht
 - Firecracker kann immer noch erfahren, dass es eine Datei gibt, und ihre Größe und ihre Zeiten.
 - Firecracker kann immer noch mit einem Dienst sprechen, über einen Socket im Dateisystem, zum Beispiel den von Docker.
 - Ein Loch im Kernel führt daran vorbei. Kein unabhängiger Fachmensch hat ihn getestet.
-- Er ist nur auf einem Computer gelaufen, mit Landlock in der Version 4.
+- Er hat nur auf einem Computer eine VM gestartet, mit Landlock in der Version 4.

@@ -36,8 +36,8 @@ Warum 3.1.0: Etwas Neues ist dazugekommen, und niemand, der die Box benutzt, mus
 - Was der Starter nicht hält, wie die Anleitung jetzt sagt: Firecracker kann immer noch erfahren, dass es eine Datei gibt,
   und ihre Größe und Zeiten; es kann immer noch mit einem Dienst sprechen, über einen Socket im Dateisystem, der Benutzer
   der VM darf also keinen Socket bekommen, der ihm antwortet, vor allem nicht den von Docker; ein Loch im Kernel führt daran
-  vorbei; und kein unabhängiger Fachmensch hat ihn getestet. Nicht ausprobiert: ein Kernel mit Landlock in der Version 5
-  oder neuer, wie ihn Debian 13 hat, Debian selbst und ARM.
+  vorbei; und kein unabhängiger Fachmensch hat ihn getestet. Nicht ausprobiert: eine VM hinter dem Starter auf einem Kernel
+  mit Landlock in der Version 5 oder neuer, wie ihn Debian 13 hat; Debian selbst; und ARM.
 - Der Starter kommt aus einem Entwurf des Eigentümers. Drei Dinge kamen nach dem Lesen dazu. Er lehnt ein Terminal als seine
   Ausgabe ab: Was vorher offen ist, bleibt hinter Landlock offen, und aus einem Terminal, das die Ausgabe eines Programms
   ist, kann auch gelesen werden; die Anleitung schickt die Ausgabe deshalb durch `cat`. Er lehnt eine Konfiguration ab, mit
@@ -57,7 +57,9 @@ Warum 3.1.0: Etwas Neues ist dazugekommen, und niemand, der die Box benutzt, mus
 - Auf GitHub führen jetzt beide Prüfungen auch die Tests des Starters aus, mit einer eigenen Untergrenze (14) und ohne
   `OGYGIA_TIER`, sodass jeder Test den Kernel des Runners selbst fragt. Die Untergrenze 60 der Box ist unverändert. Die
   Grenze von zehn Minuten gilt jetzt für alle Tests zusammen. Die Zeilen, die sagten, die kleine VM habe keine Tests, sind
-  korrigiert. `release.yml` packt auch `vm/` ein.
+  korrigiert. `release.yml` packt auch `vm/` ein. Gesehen für den Commit 047f944: Der Kernel von GitHubs Runner spricht
+  Landlock in der Version 8, und in beiden Prüfungen haben 14 der Tests des Starters bestanden, und 2 wurden übersprungen,
+  weil Firecracker fehlt. Sie starten keine VM.
 
 ## 3.0.1 (2026-12-29)
 

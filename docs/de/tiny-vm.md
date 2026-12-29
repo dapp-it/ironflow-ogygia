@@ -38,8 +38,9 @@ und der braucht root. Kein Code dieses Repositorys benutzt die VM: Was heute lä
 das Landlock seines Kernels hat die Version 4. Root wurde für Teil A und für die zwei Zeilen von Wand 5 benutzt. Die Teile A
 bis F und Teil W wurden ausgeführt. Teil E wurde mehr als dreimal gestartet, und jeder Start gab einmal `TINYVM-READY`,
 `root=/dev/vda ro` und `exit=0` aus. Die Wände 1 bis 12 hielten, Wand 5 diesmal mit beiden Hälften. Diesmal nicht ausgeführt:
-die Teile G und H, die zwei Benutzer sind also noch auf diesem Computer. Gar nicht ausprobiert: ein Kernel, dessen Landlock
-die Version 5 oder neuer hat, wie ihn Debian 13 hat. Dort hat niemand eine VM hinter dem Starter gestartet.
+die Teile G und H, die zwei Benutzer sind also noch auf diesem Computer. Nicht ausprobiert: eine VM hinter dem Starter auf
+einem Kernel, dessen Landlock die Version 5 oder neuer hat, wie ihn Debian 13 hat. Auf so einem Kernel sind nur die eigenen
+Tests des Starters gelaufen, auf GitHubs Runner mit der Version 8; sie haben bestanden, und sie starten keine VM.
 
 Zum Testen auf einem eigenen Computer, auf dem Debian 13 (x86_64) installiert ist, oder Debian 12 mit einem Kernel 6.2 oder
 neuer: Der Starter aus Teil E braucht Landlock in der Version 3, und der eigene Kernel 6.1 von Debian 12 ist dafür zu alt. Es
@@ -446,9 +447,10 @@ er geht also mit der zweiten `rm`-Zeile.
 - Ein Loch im Kernel führt daran vorbei. Kein unabhängiger Fachmensch hat den Starter getestet.
 - Die kleine VM bleibt ein Experiment. Sie ist immer noch keine Wand der Box.
 
-**Was nicht ausprobiert wurde:** ein Kernel, dessen Landlock die Version 5 oder neuer hat, wie ihn Debian 13 hat (dort bittet
-der Starter den Kernel, mehr abzulehnen: die Steueraufrufe eines Geräts und Signale an andere Programme); Debian selbst; ein
-64-Bit-ARM-Computer; eine VM mit einem Netzwerkgerät, die der Starter nicht startet.
+**Was nicht ausprobiert wurde:** eine VM hinter dem Starter auf einem Kernel, dessen Landlock die Version 5 oder neuer hat,
+wie ihn Debian 13 hat (dort bittet der Starter den Kernel, mehr abzulehnen: die Steueraufrufe eines Geräts und Signale an
+andere Programme; seine eigenen Tests bestehen auf GitHubs Runner mit der Version 8, aber sie starten keine VM); Debian
+selbst; ein 64-Bit-ARM-Computer; eine VM mit einem Netzwerkgerät, die der Starter nicht startet.
 
 ## Regeln, die hier gelten
 
@@ -496,7 +498,7 @@ Jeder dieser Punkte ist offen:
 | Startzeit, Arbeitsspeicher je VM, CPU im Leerlauf und zehn VMs gleichzeitig sind nur auf einem Computer gemessen, und der ist selbst eine VM | „Was sie kostet“ weiter oben ist verschachteltes KVM auf AMD; auf einem Computer, der keine VM ist, auf Intel und auf ARM ist nichts gemessen |
 | Die eigenen Tests der Box sind nicht in der kleinen VM gelaufen | die kleine VM ist noch keine Wand der Box (`docs/walls.md`) |
 | Eine VM hat keine Tür: nichts hinein, nichts heraus | die eine Tür soll ein vsock-Gerät sein, dessen Seite auf dem eigenen Computer für ein angegebenes Ziel antwortet, und nichts sonst ist erreichbar |
-| Der Starter, der Firecracker auf die Dateien seiner VM einsperrt, ist nur auf einem Computer gelaufen, mit Landlock in der Version 4 | der Kernel von Debian 13 spricht eine neuere Version, und dort hat niemand eine VM hinter dem Starter gestartet; was er nirgends hält, steht weiter oben |
+| Der Starter, der Firecracker auf die Dateien seiner VM einsperrt, hat nur auf einem Computer eine VM gestartet, mit Landlock in der Version 4 | der Kernel von Debian 13 spricht eine neuere Version, und dort hat niemand eine VM hinter dem Starter gestartet; was er nirgends hält, steht weiter oben |
 | Dem Kernel des Gastes wird beim ersten Gebrauch vertraut | sein Bucket veröffentlicht keine Signatur und keine Liste seiner Dateien (Manifest); er braucht eine bewiesene Herkunft oder einen Bau aus dem Quelltext, bevor das eine Wand werden kann |
 | Keine Obergrenze für den Arbeitsspeicher des Firecracker-Prozesses auf dem eigenen Computer ohne Teil G | `mem_size_mib` ist der Arbeitsspeicher des Gastes, nicht der des Prozesses auf dem eigenen Computer |
 | Jede VM läuft als der eine Benutzer `sandboxvm` | eine VM, die aus ihrem VMM ausgebrochen ist, könnte die Platte einer anderen VM öffnen; die eigene uid je VM, die der jailer vergibt, braucht root |

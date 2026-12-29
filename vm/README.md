@@ -46,4 +46,4 @@ The guide has the whole list, under "What the launcher holds, and what it does n
 - Firecracker can still learn that a file exists, and its size and its times.
 - Firecracker can still talk to a service through a socket in the file system, Docker's for example.
 - A hole in the kernel leads past it. No independent expert has tested it.
-- It has run on one computer only, with Landlock version 4.
+- It has started a VM on one computer only, with Landlock version 4.

@@ -36,8 +36,8 @@ root. No code of this repository uses the VM: what runs today is the box in `box
 Landlock of its kernel is version 4. Root was used for part A and for the two lines of wall 5. Parts A to F and part W were
 run. Part E was started more than three times, and each start printed `TINYVM-READY` once, `root=/dev/vda ro` and `exit=0`.
 Walls 1 to 12 held, wall 5 with both halves this time. Not run this time: parts G and H, so the two users are still on that
-computer. Not tried at all: a kernel whose Landlock is version 5 or newer, which Debian 13 has. Nobody has started a VM behind
-the launcher there.
+computer. Not tried: a VM behind the launcher on a kernel whose Landlock is version 5 or newer, which Debian 13 has. Only the
+launcher's own tests have run on such a kernel, on GitHub's runner with version 8; they passed, and they start no VM.
 
 To test on a machine of your own with Debian 13 (x86_64) installed, or with Debian 12 and a kernel 6.2 or newer: the launcher
 of part E needs Landlock version 3, and Debian 12's own kernel 6.1 is too old for that. It is Firecracker without its jailer:
@@ -415,9 +415,10 @@ not remove them. The folder `$HOME/tinyvm` holds the launcher too, so it goes wi
 - A hole in the kernel leads past it. No independent expert has tested the launcher.
 - The tiny VM stays an experiment. It is still no wall of the box.
 
-**What was not tried:** a kernel whose Landlock is version 5 or newer, as Debian 13 has (there the launcher asks the kernel to
-refuse more: a device's control calls, and signals to other programs); Debian itself; a 64-bit ARM computer; a VM with a
-network device, which the launcher refuses to start.
+**What was not tried:** a VM behind the launcher on a kernel whose Landlock is version 5 or newer, as Debian 13 has (there the
+launcher asks the kernel to refuse more: a device's control calls, and signals to other programs; its own tests pass on
+GitHub's runner with version 8, but they start no VM); Debian itself; a 64-bit ARM computer; a VM with a network device,
+which the launcher refuses to start.
 
 ## Rules that hold here
 
@@ -462,7 +463,7 @@ Each of these is open:
 | Start time, memory per VM, CPU at idle and ten VMs at once are measured on one computer only, and that one is itself a VM | "What it costs" above is nested KVM on AMD; on a computer that is no VM, on Intel and on ARM nothing is measured |
 | The box's own tests have not run inside the tiny VM | the tiny VM is not a wall of the box yet (`docs/walls.md`) |
 | A VM has no door: nothing in, nothing out | the one door is to be a vsock device whose host side answers for one declared target, with nothing else reachable |
-| The launcher that confines Firecracker to its VM's files has run on one computer only, with Landlock version 4 | Debian 13's kernel speaks a newer version, and nobody has started a VM behind the launcher there; what it does not hold anywhere is listed above |
+| The launcher that confines Firecracker to its VM's files has started a VM on one computer only, with Landlock version 4 | Debian 13's kernel speaks a newer version, and nobody has started a VM behind the launcher there; what it does not hold anywhere is listed above |
 | The guest kernel is trusted on first use | its bucket publishes no signature or manifest; it needs a proven origin or a build from source before this can become a wall |
 | No cap on the Firecracker process's host memory without part G | `mem_size_mib` is the guest's memory, not the host process's |
 | Every VM runs as the one user `sandboxvm` | a VM that escaped its VMM could open another VM's disk; the jailer's own uid per VM needs root |

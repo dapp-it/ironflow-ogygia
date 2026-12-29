@@ -32,7 +32,7 @@ Why 3.1.0: something new came, and nobody who uses the box has to change anythin
 - What the launcher does not hold, as the guide now says: Firecracker can still learn that a file exists, and its size and
   times; it can still talk to a service through a socket in the file system, so the VM's user must get no socket that
   answers it, Docker's above all; a hole in the kernel leads past it; and no independent expert has tested it. Not tried:
-  a kernel with Landlock version 5 or newer, as Debian 13 has, Debian itself, and ARM.
+  a VM behind the launcher on a kernel with Landlock version 5 or newer, as Debian 13 has; Debian itself; and ARM.
 - The launcher comes from a draft by the owner. Three things were added after reading it. It refuses a terminal as its
   output: what is open before stays open behind Landlock, and a terminal that is a program's output can also be read from,
   so the guide sends the output through `cat`. It refuses a configuration that would let the VM write its own configuration
@@ -49,7 +49,9 @@ Why 3.1.0: something new came, and nobody who uses the box has to change anythin
   left out. Two of the tests hold the guide to the launcher's sha256 and GitHub's floor to the number of these tests.
 - On GitHub both checks now run the launcher's tests too, with a floor of their own (14) and with `OGYGIA_TIER` unset, so
   each test asks the runner's kernel itself. The box's floor of 60 is unchanged. The limit of ten minutes now holds for all
-  tests together. The lines that said the tiny VM has no tests are corrected. `release.yml` packs `vm/` too.
+  tests together. The lines that said the tiny VM has no tests are corrected. `release.yml` packs `vm/` too. Seen for the
+  commit 047f944: the kernel of GitHub's runner speaks Landlock version 8, and on both checks 14 of the launcher's tests
+  passed and 2 were skipped for want of Firecracker. They start no VM.
 
 ## 3.0.1 (2026-12-29)
 
