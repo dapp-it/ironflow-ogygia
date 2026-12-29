@@ -28,11 +28,12 @@ which gets you one, has **not** been run by us, and neither has any line on a Ra
 gVisor was run whole on 2026-12-28, in such a container too (x86_64, Ubuntu 24.04, Linux 6.8, ext4, Node.js 24.22.2): the
 download of `release-20261214.0`, its check with `sha512sum -c`, the list of its files, the doctor's gVisor line and the tests of
 `box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. The part for Ubuntu 22.04 has not been run whole on
-an installed Ubuntu 22.04. A user saw the doctor's two NO lines there, and meson finding libcap. On 2026-12-29 we ran its build
-in a container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1
-built there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. The finished build on an installed Ubuntu 22.04, the
-doctor's `exit=0` there, the tests there and the systemd setting of its step 7 have not been confirmed. If a line does not do
-what it says, please open an issue.
+an installed Ubuntu 22.04. A user saw there the doctor's two NO lines, meson finding libcap, and `box/delegated.mjs` stopping
+with "the group offers no cpu", so the systemd setting of its step 6 is needed there. On 2026-12-29 we ran its build in a
+container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1 built
+there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. Not confirmed on an installed Ubuntu 22.04: the finished
+build, whether the box runs after the systemd setting, the doctor's `exit=0` and the tests. If a line does not do what it says,
+please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -153,13 +154,13 @@ NO  bubblewrap       0.6.1 at /usr/bin/bwrap; the box needs 0.8.0 or newer (--di
 This part gets you past that line. bubblewrap is made by other people, under its own licence. Nothing here downloads it for
 you: fetching it, and trusting its makers, is your own act.
 
-**What of this part was tried.** On an installed Ubuntu 22.04, a user saw that NO line, and saw meson find libcap (step 4).
-Nothing more is confirmed there: not the finished build, not the doctor's `exit=0`, not the tests and not step 7. On 2026-12-29
-we ran steps 2 and 3 in a container of Ubuntu 22.04, and they gave `bubblewrap 0.13.1`. With that program we ran the doctor and
-all tests of the box on Ubuntu 24.04 (x86_64, Linux 6.8): the doctor ended with `exit=0`, and of 172 tests 171 passed and one was
-skipped. A container is not an installed system: it has no systemd and no login of a user, so steps 6 and 7 did not run there.
-A few tests start `bwrap` by its bare name and not from the folders of step 5: on Ubuntu 22.04 they get the system's 0.6.1, and
-nobody has tried that (#31). If a line does not do what it says, please open an issue.
+**What of this part was tried.** On an installed Ubuntu 22.04, a user saw three things: that NO line; meson finding libcap
+(step 4); and, without the setting of step 6, `box/delegated.mjs` stopping with the message that step 6 quotes, and `exit=1`. So
+step 6 is needed there. Nothing more is confirmed there: not the finished build, not whether the box runs after step 6, not the
+doctor's `exit=0` and not the tests. On 2026-12-29 we ran steps 2 and 3 in a container of Ubuntu 22.04, and they gave
+`bubblewrap 0.13.1`. With that program we ran the doctor and all tests of the box on Ubuntu 24.04 (x86_64, Linux 6.8): the
+doctor ended with `exit=0`, and of 172 tests 171 passed and one was skipped. A container is not an installed system: it has no
+systemd and no login of a user, so steps 6 and 7 did not run there. If a line does not do what it says, please open an issue.
 
 1. **Why.** The package `bubblewrap` of Ubuntu 22.04 is version 0.6.1, and an update does not change that: its updates are
    0.6.1 too. The box needs 0.8.0 or newer. Leave the system's bubblewrap alone: other programs may use it. Build a newer one
@@ -203,12 +204,15 @@ write to any of them, as the README says: never name `~/bubblewrap`, or a folder
 copy gets no updates from `apt`. So watch for new releases of bubblewrap yourself, and build again when one comes, with its
 own name and checksum in step 3.
 
-6. **Ask the doctor,** as the guide says above: `run node box/doctor.mjs; echo "exit=$?"`. Its `bubblewrap` line now names
-   0.13.1 in your folder.
+6. **As root, once:** let systemd hand your user the processor's limits too. systemd 249, which Ubuntu 22.04 ships, hands a
+   user's own services only memory and pids (`Delegate=pids memory` in its `user@.service`). The box's limits need cpu too.
+   Without this step, `box/delegated.mjs` stops with `exit=1`, and its message begins:
 
-7. **Only if `box/delegated.mjs` then says `the group offers no cpu`.** systemd 249, which Ubuntu 22.04 ships, hands a user's
-   own services only memory and pids (`Delegate=pids memory` in its `user@.service`). The box's limits need cpu too. Run this in
-   a root shell, then `exit` back:
+```
+the group offers no cpu (cgroup.controllers: memory pids)
+```
+
+Run this in a root shell, then `exit` back:
 
 ```bash
 mkdir -p /etc/systemd/system/user@.service.d
@@ -218,6 +222,9 @@ systemctl daemon-reload
 
 Then restart the computer. This is a setting for the whole computer: every user on it can then set CPU limits for their own
 programs. To undo it, as root: delete that file, run `systemctl daemon-reload` and restart the computer.
+
+7. **Ask the doctor,** as the guide says above: `run node box/doctor.mjs; echo "exit=$?"`. Its `bubblewrap` line now names
+   0.13.1 in your folder.
 
 To take your bubblewrap away again, delete `~/bubblewrap` and what step 3 left in `~/src`, and no longer set `OGYGIA_PROGRAMS`.
 

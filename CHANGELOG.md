@@ -34,8 +34,9 @@ What else changed:
   or newer; the guide had no answer to that. The part says how to build a newer bubblewrap into a folder of your own and leave
   the system's alone, how to tell the box where it is (`OGYGIA_PROGRAMS`), and what to do when systemd 249 hands a user's
   services no cpu. No check of the box or the doctor changed. What was tried: the build in a container of Ubuntu 22.04, and the
-  doctor and all tests of the box with the bubblewrap 0.13.1 built there, on Ubuntu 24.04. Not yet confirmed on an installed
-  Ubuntu 22.04: the finished build, the doctor's `exit=0`, the tests and the systemd setting (#30).
+  doctor and all tests of the box with the bubblewrap 0.13.1 built there, on Ubuntu 24.04. A user saw on an installed
+  Ubuntu 22.04 that `box/delegated.mjs` stops with "the group offers no cpu", so the systemd setting is a step of its own. Not
+  yet confirmed there: the finished build, whether the box runs after that setting, the doctor's `exit=0` and the tests (#30).
 - Two helpers of the tests start bubblewrap from the folders the box starts its programs from (`OGYGIA_PROGRAMS`), no longer
   by its bare name: the one of `box/calls.test.mjs`, and the worker of one test in `box/box.test.mjs`. Until now they ran the
   first `bwrap` on `PATH`, which can be another one than the box uses. Where the folders hold none, such a test is left out

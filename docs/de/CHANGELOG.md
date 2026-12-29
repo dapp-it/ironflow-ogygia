@@ -38,8 +38,10 @@ Was sich sonst geändert hat:
   eigenen Ordner baust und das des Systems in Ruhe lässt, wie du der Box sagst, wo es liegt (`OGYGIA_PROGRAMS`), und was zu tun
   ist, wenn systemd 249 den Diensten eines Benutzers kein cpu weitergibt. Keine Prüfung der Box oder des Doktors hat sich
   geändert. Was ausprobiert wurde: der Bau in einem Container mit Ubuntu 22.04, und der Doktor und alle Tests der Box mit dem
-  dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04. Auf einem installierten Ubuntu 22.04 noch nicht bestätigt: der fertige
-  Bau, das `exit=0` des Doktors, die Tests und die Einstellung von systemd (#30).
+  dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04. Ein Benutzer hat auf einem installierten Ubuntu 22.04 gesehen, dass
+  `box/delegated.mjs` mit „the group offers no cpu“ stehen bleibt; die Einstellung von systemd ist also ein eigener Schritt.
+  Dort noch nicht bestätigt: der fertige Bau, ob die Box nach dieser Einstellung läuft, das `exit=0` des Doktors und die Tests
+  (#30).
 - Zwei Helfer der Tests starten bubblewrap aus den Ordnern, aus denen die Box ihre Programme startet (`OGYGIA_PROGRAMS`), nicht
   mehr mit seinem bloßen Namen: der von `box/calls.test.mjs` und der Arbeiter eines Tests in `box/box.test.mjs`. Bisher lief bei
   ihnen das erste `bwrap` im `PATH`, und das kann ein anderes sein als das, das die Box benutzt. Wo die Ordner keines enthalten,
