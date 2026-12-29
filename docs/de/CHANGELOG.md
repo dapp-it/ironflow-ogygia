@@ -45,7 +45,6 @@ Tests auf einem installierten Ubuntu 22.04.
   zwei mit 256 MB; ein zweiter Schritt mit 500 MB wird abgelehnt), unter 2 GiB zusammen 1024 MB (zwei Schritte mit 500 MB).
   Die Regel stand dort schon, in einem langen Satz ohne Zahl. Die Box ist unverändert. Zwei neue Tests halten die Box an diese
   Summen und beide Seiten an diese Zahlen (#17).
-
 - Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
   den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt
   auch, was der Code-Scan ist: GitHubs Standardeinrichtung von CodeQL, die keine Datei hier beschreibt, deren Version GitHub

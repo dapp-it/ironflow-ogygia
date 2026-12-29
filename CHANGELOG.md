@@ -41,7 +41,6 @@ installed Ubuntu 22.04.
   MB together (one step of 500 MB, or two of 256 MB; a second step of 500 MB is refused), under 2 GiB it is 1024 MB together
   (two steps of 500 MB). The rule stood there before, in one long sentence without a number. The box is unchanged. Two new
   tests hold the box to these sums and both pages to these numbers (#17).
-
 - The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
   scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:
   GitHub's default setup of CodeQL, which no file here describes, whose version GitHub chooses, and which writes what it finds

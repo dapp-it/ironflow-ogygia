@@ -330,8 +330,8 @@ it to hand the box a cgroup group of its own.
 
 **Node.js 18.15.0 or newer.** That is the oldest node the box's code can run on (`fs.statfsSync`, the newest of node's own
 functions it calls); GitHub runs our tests on node 24, they ran once on 18.15.0 (on x86_64, 2026-12-29), and a user ran them
-on 26 (the part for Ubuntu 22.04 says with what result). `node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded
-script into a shell:
+on 26 (the part for Ubuntu 22.04 says with what result). `node --version` says which you have. Two ways to get one, both
+checked before they run; never pipe a downloaded script into a shell:
 
 - Raspberry Pi OS's own package, signed by its archive: as root, `apt install nodejs`. Which version it brings was not
   checked here: if `node --version` says less than 18.15.0, take the second way.

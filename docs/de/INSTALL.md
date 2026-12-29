@@ -358,8 +358,9 @@ Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
 der eigenen Funktionen von node, die er aufruft); GitHub führt unsere Tests auf node 24 aus, sie liefen einmal auf 18.15.0
-(auf x86_64, 2026-12-29), und ein Benutzer ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen,
-beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
+(auf x86_64, 2026-12-29), und ein Benutzer ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis).
+`node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein
+heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es
   mitbringt, wurde hier nicht geprüft: Wenn `node --version` weniger als 18.15.0 sagt, nimm den zweiten Weg.
