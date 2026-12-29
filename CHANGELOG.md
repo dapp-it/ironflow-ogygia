@@ -8,6 +8,17 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 3.0.1 (not yet on main)
+
+This version changes texts only so far. It is on the branch `dev`; `main` holds 3.0.0. It waits for a run of the tests on an
+installed Ubuntu 22.04.
+
+- The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
+  scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:
+  GitHub's default setup of CodeQL, which no file here describes, whose version GitHub chooses, and which writes what it finds
+  into the repository's code scanning. The sentence on pinned actions and on who may write now speaks of the two workflow
+  files only. The decision that CodeQL stays is the owner's (#18).
+
 ## 3.0.0 (2026-12-29)
 
 This version renames things, and the install guide gets one new part. The box does what it did in 2.2.3, with one repair: when

@@ -246,11 +246,16 @@ no step may be able to write there.
 GitHub is the website that keeps this code. It can run the tests each time the code changes, so that a mistake is seen before
 it reaches you.
 
-On every pull request to `main` and every push to `main` or `dev` only the tests run (`ci.yml`). The tests begin with
-`box/doctor.mjs`: where it finds that the box cannot close a step, only the tests that need no box run. A run with fewer
-passed tests than the floor in `ci.yml` is red, and so is a skipped test that does not say why. No workflow fetches gVisor, so
-the tests of that wall do not run on GitHub. `release.yml` drafts a release from a signed tag `v*`, and a person publishes it.
-Every action is pinned to one commit, and only the release job may write.
+On every pull request to `main` and every push to `main`, GitHub runs two things: the tests (`ci.yml`) and the CodeQL code
+scan. On a push to `dev` only the tests run. The tests begin with `box/doctor.mjs`: where it finds that the box cannot close a
+step, only the tests that need no box run. A run with fewer passed tests than the floor in `ci.yml` is red, and so is a skipped
+test that does not say why. No workflow fetches gVisor, so the tests of that wall do not run on GitHub. `release.yml` drafts a
+release from a signed tag `v*`, and a person publishes it. Every action in these two files is pinned to one commit, and of
+their jobs only the release job may write.
+
+The code scan is GitHub's own default setup of CodeQL. It reads the JavaScript of this repository and its workflow files and
+looks for known kinds of mistakes. No file here describes it: it is turned on in the repository's settings, GitHub chooses its
+version, and it writes what it finds into the repository's code scanning, which only the maintainers see.
 
 ## Where Ogygia comes from
 

@@ -9,6 +9,18 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 3.0.1 (not yet on main)
+
+Diese Version ändert bisher nur Texte. Sie liegt auf dem Zweig `dev`; `main` enthält 3.0.0. Sie wartet auf einen Lauf der Tests
+auf einem installierten Ubuntu 22.04.
+
+- Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
+  den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt
+  auch, was der Code-Scan ist: GitHubs Standardeinrichtung von CodeQL, die keine Datei hier beschreibt, deren Version GitHub
+  wählt und die, was sie findet, in das Code-Scanning des Repositorys schreibt. Der Satz über gebundene Actions und darüber,
+  wer schreiben darf, spricht jetzt nur von den zwei Workflow-Dateien. Die Entscheidung, dass CodeQL bleibt, ist die des
+  Eigentümers (#18).
+
 ## 3.0.0 (2026-12-29)
 
 Diese Version benennt Dinge um, und die Installationsanleitung bekommt einen neuen Teil. Die Box tut, was sie in 2.2.3 tat,

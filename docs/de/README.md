@@ -271,12 +271,18 @@ Doppelpunkt dazwischen); kein Schritt darf dort schreiben können.
 GitHub ist die Webseite, die diesen Code aufbewahrt. Es kann die Tests jedes Mal ausführen, wenn sich der Code ändert, damit
 ein Fehler gesehen wird, bevor er dich erreicht.
 
-Bei jedem Pull Request nach `main` und bei jedem Push nach `main` oder `dev` laufen nur die Tests (`ci.yml`). Die Tests
-beginnen mit `box/doctor.mjs`: Wo er feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box
-brauchen. Ein Lauf mit weniger bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener
-Test, der nicht sagt, warum. Kein Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml`
-entwirft eine Veröffentlichung (Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action ist
-an genau einen Commit gebunden, und nur der Job für die Veröffentlichung darf schreiben.
+Bei jedem Pull Request nach `main` und bei jedem Push nach `main` führt GitHub zwei Dinge aus: die Tests (`ci.yml`) und den
+Code-Scan von CodeQL. Bei einem Push nach `dev` laufen nur die Tests. Die Tests beginnen mit `box/doctor.mjs`: Wo er
+feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box brauchen. Ein Lauf mit weniger
+bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener Test, der nicht sagt, warum. Kein
+Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml` entwirft eine Veröffentlichung
+(Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action in diesen zwei Dateien ist an genau
+einen Commit gebunden, und von ihren Jobs darf nur der Job für die Veröffentlichung schreiben.
+
+Der Code-Scan ist GitHubs eigene Standardeinrichtung von CodeQL (default setup). Er liest das JavaScript dieses Repositorys und
+seine Workflow-Dateien und sucht nach bekannten Arten von Fehlern. Keine Datei hier beschreibt ihn: Er ist in den Einstellungen
+des Repositorys eingeschaltet, GitHub wählt seine Version, und er schreibt, was er findet, in das Code-Scanning des
+Repositorys, das nur die Betreuer sehen.
 
 ## Woher Ogygia kommt
 
