@@ -1,6 +1,6 @@
 // The confinement of Firecracker (confine.py): which files it lets through, and that a file of the computer, readable before, is refused after.
 // A test that needs Landlock in this kernel says so and is skipped elsewhere; one that needs Firecracker itself runs where OGYGIA_FIRECRACKER
-// names it (an absolute path). No test here starts a VM: none needs /dev/kvm for this user. The last two hold the guide and GitHub's
+// names it (an absolute path). No test here starts a VM: none needs /dev/kvm for this user. The last ones hold the guide and GitHub's
 // workflow to this folder, and say so where the folder lies without its repository.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -309,6 +309,18 @@ test("the guide names the launcher by its sha256, in both languages: who copies 
   for (const page of ["docs/tiny-vm.md", "docs/de/tiny-vm.md"]) {
     const named = [...readFileSync(join(HOME, page), "utf8").matchAll(/^echo "([0-9a-f]{64})  \$T\/confine\.py" \| sha256sum -c/gm)].map(([, one]) => one);
     assert.deepEqual(named, [digest], `${page} checks the launcher against the digest of vm/confine.py as it is here`);
+  }
+});
+
+/** Each line of a page that begins a start, parts E and W, with the lines after it. */
+const starts = (page) => { const lines = readFileSync(join(HOME, page), "utf8").split("\n"); return lines.flatMap((line, at) => (/^timeout /.test(line) ? [{ at: at + 1, after: lines.slice(at + 1, at + 4) }] : [])); };
+
+test("the guide's two starts end with their first process: behind each timeout stands the kill at its death, or a killed timeout leaves the VM running", (t) => {
+  if (!existsSync(join(HOME, "docs/tiny-vm.md"))) return t.diagnostic("vm/ lies here without its repository, so there is no guide to hold");
+  for (const page of ["docs/tiny-vm.md", "docs/de/tiny-vm.md"]) {
+    const found = starts(page);
+    assert.equal(found.length, 2, `${page} starts something twice, in parts E and W`);
+    for (const { at, after } of found) assert.equal(after[0], "  setpriv --pdeathsig KILL -- \\", `${page}, the line after line ${at}`);
   }
 });
 

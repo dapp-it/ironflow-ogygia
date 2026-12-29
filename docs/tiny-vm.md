@@ -39,6 +39,9 @@ Walls 1 to 12 held, wall 5 with both halves this time. Not run this time: parts 
 computer. Not tried: a VM behind the launcher on a kernel whose Landlock is version 5 or newer, which Debian 13 has. Only the
 launcher's own tests have run on such a kernel, on GitHub's runner with version 8; they passed, and they start no VM.
 
+**Later that day one more thing was looked at,** on the same computer: what is left when a process of the start is killed.
+One thing was left, the start line of parts E and W got one more line against it, and wall 13 of part F shows it.
+
 To test on a machine of your own with Debian 13 (x86_64) installed, or with Debian 12 and a kernel 6.2 or newer: the launcher
 of part E needs Landlock version 3, and Debian 12's own kernel 6.1 is too old for that. It is Firecracker without its jailer:
 once part A is done, no command here uses root or sudo, but for wall 5 of part F and the clean-up, which take the one right
@@ -110,7 +113,7 @@ ls -l /dev/kvm; getfacl -p /dev/kvm              # user:sandboxvm:rw- through th
 test -r /dev/kvm -a -w /dev/kvm && echo kvm-ok   # kvm-ok
 unshare --user --map-root-user true && echo userns-ok   # userns-ok: Debian allows user namespaces by default
 ldd /bin/busybox 2>&1 | grep -q 'not a dynamic' && echo busybox-static-ok
-command -v mkfs.ext4 curl sha256sum python3 tar >/dev/null && echo tools-ok   # tools-ok: part A installed them
+command -v mkfs.ext4 curl sha256sum python3 tar setpriv >/dev/null && echo tools-ok   # tools-ok: part A installed them
 grep -qw landlock /sys/kernel/security/lsm && echo landlock-on   # landlock-on: part E needs Landlock, and asks for its version
 ```
 
@@ -243,6 +246,7 @@ sentence that begins with `the tiny VM does not start`: the VM will not start he
 ```bash
 T="$HOME/tinyvm"; W="$T/work"; cd "$W"
 timeout --kill-after=5s 60s \
+  setpriv --pdeathsig KILL -- \
   prlimit --nofile=256:256 --core=0:0 --cpu=60 -- \
   unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
   /usr/bin/python3 -I "$T/confine.py" start "$T/bin/firecracker" "$W/vm.json" 2>&1 | cat
@@ -253,6 +257,10 @@ The launcher is the last program after `unshare`: a confined program may mount n
 `2>&1 | cat` has to be there. What is open before the launcher confines itself stays open, and a terminal that is a
 program's output can also be read from: Firecracker could read there what you type. So the launcher refuses a terminal as its
 output, and `cat` stands between. `${PIPESTATUS[0]}` is the exit code of the start and not of `cat`.
+
+`setpriv --pdeathsig KILL` stands right behind `timeout`: it asks the kernel to kill what follows as soon as `timeout`
+dies. `timeout` watches the VM's time, and without that line a `timeout` that is killed leaves the VM running with nobody
+watching (wall F13). Part B checks that `setpriv` is there; on Ubuntu 24.04 it came with `util-linux`, as `unshare` does.
 
 **What it should print:** the kernel's lines (among them `Kernel command line:` with `root=/dev/vda ro`, added by
 Firecracker), then `TINYVM-READY uptime=0.8` (or so) once, then `reboot: Restarting system`, `Firecracker exiting
@@ -297,6 +305,7 @@ the closed box of `box/`, and much weaker: the command still sees every file its
 
 ```bash
 timeout --kill-after=5s 60s \
+  setpriv --pdeathsig KILL -- \
   prlimit --nofile=256:256 --core=0:0 --cpu=60 --nproc=64 -- \
   unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
   /bin/busybox sh -c 'echo "BOX-READY pids=$(ls -d /proc/[0-9]* | wc -l) uid_map=$(cat /proc/self/uid_map | tr -s " ")"'
@@ -313,8 +322,8 @@ thread `sandboxworker` runs on the machine, so end its other sessions (`ps -u sa
 ## F. Test the walls
 
 Each line is a claim; each should hold. On 2026-12-29 walls 1 to 11 held once without the launcher, of wall 5 only the first
-half; then walls 1 to 12 held once with the VM behind the launcher, wall 5 with both halves. Walls 1, 6, 8, 9, 10 and 11 change
-the init: build the disk as in part D afterwards.
+half; then walls 1 to 12 held once with the VM behind the launcher, wall 5 with both halves. Wall 13 came after that and held
+once. Walls 1, 6, 8, 9, 10, 11 and 13 change the init: build the disk as in part D afterwards.
 
 1. **The VM runs as `sandboxvm`, not root and not you.** Put `sleep 5` on its own line before `reboot -f` in the init, build
    the disk again (part D) and start part E. In a second terminal, as `sandboxvm`: `ps -o user:16=,pid=,args= -C firecracker`
@@ -359,6 +368,23 @@ the init: build the disk as in part D afterwards.
     (Seen on 2026-12-29 with Firecracker itself: its configuration named `/etc/passwd` as a second disk. Without the
     launcher Firecracker opened the file and the guest got it as `/dev/vdb`. Confined to the files of part D's VM, the same
     Firecracker ended with `Permission denied (os error 13) /etc/passwd`, and no VM started.)
+13. **Nothing is left when a process of the start is killed.** Replace `reboot -f` in the init with `sleep 600`, as for
+    wall 8, and build the disk again. Start part E. In a second terminal, as `sandboxvm`:
+    `kill -KILL $(pgrep -u sandboxvm -x timeout)`, then `ps -u sandboxvm -o pid=,ppid=,args=`. It shows no `timeout`, no
+    `unshare` and no `firecracker` any more, `lsns` lists no namespace of theirs, and part E ends with `exit=137`. Start
+    part E again and do the same with `-x unshare` (`exit=137`), and again with `-x firecracker` (`exit=1`, after the line
+    `unshare: sigprocmask unblock failed: Invalid argument`, which is what `unshare` says when its child was killed). If
+    one of them stays, `pkill -KILL -u sandboxvm -x firecracker` ends the VM; please report it as
+    [SECURITY.md](../SECURITY.md) says, not in a public issue. (Seen on 2026-12-29: after each of the three kills nothing
+    of the start was left 0.05 s later, no process and no namespace. No file of `sandboxvm` lay outside its home folder,
+    the work folder held the same files, and the disk had the same sha256 as before. Part E then started again and printed
+    `TINYVM-READY` once. Without the `setpriv` line the kill of `timeout` left `unshare` and Firecracker behind: 94
+    seconds later the VM still ran, past its 60 seconds, until Firecracker was killed by hand. With part W it was the same.
+    That is why the line is there. Three more were tried with the line: `kill -HUP` for `timeout`, as when its terminal
+    closes, left nothing (`exit=129`); after a killed `cat`, and after a killed shell that had started the line, the VM
+    ran on until `timeout` ended it after about 65 seconds, and then nothing was left.) One thing does stay, with a VM
+    other than this guide's: a VM with a vsock device leaves its socket file behind, also when it ends well. The next
+    start with the same path then ends with `Error binding to the host-side Unix socket`. Remove the file before each start.
 
 ## G. Optional: limits by cgroup (only if your systemd delegates them)
 
@@ -478,5 +504,5 @@ Each of these is open:
 ## What to send back
 
 Please open an issue in this repository, whether it works or not: the part and the line where it stopped, with the last ten
-lines of output; or, if all of F held, "F 1-12 held", the `uptime=` value of three runs of part E, its `Kernel command line:`
+lines of output; or, if all of F held, "F 1-13 held", the `uptime=` value of three runs of part E, its `Kernel command line:`
 line, the `exit=` value of wall 10, the `BOX-READY` line of part W, and what `uname -r` and `confine.py abi` print.

@@ -9,6 +9,30 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 3.1.1 (not yet on main)
+
+Diese Version repariert die Anleitung für die kleine VM, `docs/tiny-vm.md`. Die Box in `box/` und der Starter
+`vm/confine.py` haben sich nicht geändert. Die kleine VM bleibt ein Experiment und ist keine Wand der Box. Die bekannten
+Probleme von 3.0.1 weiter unten gelten weiter.
+
+Warum 3.1.1: Eine Anleitung wird repariert, und Tests halten sie daran fest; es gibt nichts Neues zu benutzen.
+
+- Repariert in der Anleitung: Ein beendetes `timeout` ließ die VM weiterlaufen. `timeout` ist das erste Programm der
+  Startzeile und wacht über die Zeit der VM. Gesehen am 2026-12-29 mit einem Gast, der nicht endet: Nach `kill -KILL` für
+  `timeout` waren `unshare` und Firecracker 94 Sekunden später noch da, über die 60 Sekunden hinaus, bis Firecracker von
+  Hand beendet wurde. Teil W, der Befehl ohne VM, tat dasselbe. Die Startzeilen der Teile E und W haben jetzt
+  `setpriv --pdeathsig KILL --` gleich hinter `timeout`: Der Kernel beendet alles Folgende, sobald `timeout` stirbt. Mit
+  dieser Zeile war 0,05 s nach dem `kill` nichts übrig. Teil B prüft, dass `setpriv` da ist (#36).
+- Neu in der Anleitung: Wand 13 in Teil F, „Nichts bleibt übrig, wenn ein Prozess des Starts beendet wird“. Einmal gesehen,
+  auf demselben Computer wie zuvor: Nach einem `kill` von `timeout`, von `unshare` und von Firecracker selbst war kein
+  Prozess und kein Namensraum des Starts übrig, keine Datei des Benutzers der VM lag außerhalb seines Home-Ordners, der
+  Arbeitsordner und die Platte waren wie vorher, und die VM startete wieder. Nach einem beendeten `cat` oder einer
+  beendeten Shell, die die Zeile gestartet hatte, lief die VM weiter, bis `timeout` sie nach etwa 65 Sekunden beendete.
+  Eines bleibt, bei einer anderen VM als der der Anleitung: Eine VM mit einem vsock-Gerät lässt ihre Socket-Datei zurück,
+  und der nächste Start mit demselben Pfad schlägt fehl, bis die Datei entfernt ist (#36).
+- Tests: Ein weiterer Test in `vm/confine.test.mjs` hält beide Startzeilen der Anleitung, in beiden Sprachen, an der Zeile
+  mit `setpriv` fest. Er war vor der Reparatur rot. GitHubs Untergrenze für diese Tests steigt von 14 auf 15.
+
 ## 3.1.0 (2026-12-29)
 
 Diese Version bringt ein Programm für das Experiment mit der kleinen VM: einen Starter, der Firecracker die Dateien seiner
