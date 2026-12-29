@@ -197,7 +197,9 @@ On 2026-12-25 these tests passed on one computer: x86_64 with Linux 6.8 and Node
 gVisor was declared there, so the tests behind gVisor did not run there. They ran for the commit eef3cc6 of 2.2.3 on
 2026-12-28, with every other test of the box, on another computer (x86_64 with 4 processors, Linux 6.8, ext4, Node.js 24.22.2,
 gVisor `release-20261214.0`): 18 of 18 passed. Of all 171 tests 170 passed there, and one was left out, because the header of
-32-bit ARM is not on that computer. A change after that commit needs a new run: until then they have not run for it.
+32-bit ARM is not on that computer. They ran again there on 2026-12-29 for the commit 462d68b of 3.0.0: 18 of 18 passed, and of
+all 180 tests 179 passed, with the same one left out. A change after that commit needs a new run: until then they have not run
+for it.
 
 No test here shows what these hold: `open`, and the tiny VM (section 5).
 

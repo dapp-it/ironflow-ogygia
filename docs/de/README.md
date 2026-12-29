@@ -242,9 +242,10 @@ Ende ausgeführt worden.
 Warum du Ogygia selbst testen solltest: Computer sind verschieden, und was auf unserem gehalten hat, hält auf deinem vielleicht
 nicht. Zuerst sieht der Doktor nach, was dein Computer der Box bietet. Dann probieren die Tests die Box darauf aus.
 
-Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (die Tests liefen nur auf 24), bubblewrap 0.8.0 oder neuer,
-`prlimit` und `flock` (util-linux) und `python3`. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen).
-Sie benutzt kein Paket. [INSTALL.md](INSTALL.md) geht Schritt für Schritt vor, auf einem PC und auf einem Raspberry Pi 2.
+Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (wir haben die Tests nur auf 24 laufen lassen; ein Benutzer auf 26,
+siehe die bekannten Probleme von 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 oder neuer, `prlimit` und `flock`
+(util-linux) und `python3`. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen). Sie benutzt kein Paket.
+[INSTALL.md](INSTALL.md) geht Schritt für Schritt vor, auf einem PC und auf einem Raspberry Pi 2.
 
 Kein Befehl, kein Skript und kein Test dieses Repositorys ruft `sudo` auf. Die Anleitungen haben ein paar Befehle für den
 Administrator des Computers, um Pakete zu installieren und einem Benutzer ein Recht zu geben; sie sind markiert.

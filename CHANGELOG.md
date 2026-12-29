@@ -8,11 +8,10 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
-## 3.0.0 (not yet on main)
+## 3.0.0 (2026-12-29)
 
 This version renames things, and the install guide gets one new part. The box does what it did in 2.2.3, with one repair: when
-a link in a step's outputs is called `old`. The other repairs are repairs of tests. This version is on the branch `dev`; `main`
-holds 2.2.3.
+a link in a step's outputs is called `old`. The other repairs are repairs of tests.
 
 This repository uses only its own names now. The names that an earlier project left are gone.
 
@@ -26,6 +25,17 @@ This repository uses only its own names now. The names that an earlier project l
   finds these groups by their name must change. A group that a box before 3.0.0 left behind carries the earlier name, so
   neither the first runner nor `cleared` removes it: do that yourself (`rmdir`) while no older box runs.
 
+**Known issues:**
+
+- On an installed Ubuntu 22.04 (Linux 5.15, ext4, Node.js 26 from nvm, a bubblewrap 0.13.1 built by the user) a user ran the
+  tests of the box twice for the commit 9a0e018, 174 tests each time. First run: 142 passed, 8 failed, 24 skipped. Second run:
+  145 passed, 5 failed, 24 skipped. The five are the ones repaired in this version (below).
+- Three tests were red in the first run only: "the example's program cannot change what it reads", "a link the example's
+  program leaves as its result", and "a step that reserves many files, each just under its limit". They passed in the second
+  run and in five more runs of `box/example.test.mjs` and `box/room.test.mjs`. The output of the first run was not kept, so the
+  cause is not known. If you see one of them red, please add its output, your kernel and your file system to issue #32.
+- Not confirmed on that computer yet: the doctor's `exit=0`, and a run of the tests with the repairs.
+
 What else changed:
 
 - The tests use names of this repository (`ogygia-test-`, `ogygia-worker`), and invented names for a caller's variables.
@@ -38,7 +48,7 @@ What else changed:
   doctor and all tests of the box with the bubblewrap 0.13.1 built there, on Ubuntu 24.04. A user saw on an installed
   Ubuntu 22.04 that `box/delegated.mjs` stops with "the group offers no cpu", so the systemd setting is a step of its own. That
   user then ran the tests there with a bubblewrap 0.13.1 of their own build: the box closes steps there, and the five tests
-  that were red are the five repairs below. Not yet confirmed there: the doctor's `exit=0`, and a run of the repaired tests
+  that were red in both runs are the five repairs below. The known issues above have the numbers and what is not confirmed
   (#30).
 - Two helpers of the tests start bubblewrap from the folders the box starts its programs from (`OGYGIA_PROGRAMS`), no longer
   by its bare name: the one of `box/calls.test.mjs`, and the worker of one test in `box/box.test.mjs`. Until now they ran the

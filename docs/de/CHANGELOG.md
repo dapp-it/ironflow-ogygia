@@ -9,11 +9,11 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
-## 3.0.0 (not yet on main)
+## 3.0.0 (2026-12-29)
 
 Diese Version benennt Dinge um, und die Installationsanleitung bekommt einen neuen Teil. Die Box tut, was sie in 2.2.3 tat,
 mit einer Reparatur: wann ein Link in den Ausgaben eines Schritts `old` heißt. Die anderen Reparaturen sind Reparaturen von
-Tests. Diese Version liegt auf dem Zweig `dev`; `main` enthält 2.2.3.
+Tests.
 
 Dieses Repository benutzt jetzt nur noch seine eigenen Namen. Die Namen, die ein früheres Projekt hinterlassen hat, sind weg.
 
@@ -27,6 +27,19 @@ Dieses Repository benutzt jetzt nur noch seine eigenen Namen. Die Namen, die ein
   dir, das diese Gruppen an ihrem Namen findet, muss geändert werden. Eine Gruppe, die eine Box vor 3.0.0 zurückgelassen hat,
   trägt den früheren Namen; weder der erste Runner noch `cleared` entfernt sie also: Tu das selbst (`rmdir`), solange keine
   ältere Box läuft.
+
+**Bekannte Probleme (Known issues):**
+
+- Auf einem installierten Ubuntu 22.04 (Linux 5.15, ext4, Node.js 26 von nvm, ein vom Benutzer gebautes bubblewrap 0.13.1) hat
+  ein Benutzer die Tests der Box zweimal für den Commit 9a0e018 laufen lassen, jedes Mal 174 Tests. Erster Lauf: 142 bestanden,
+  8 fehlgeschlagen, 24 übersprungen. Zweiter Lauf: 145 bestanden, 5 fehlgeschlagen, 24 übersprungen. Die fünf sind die, die in
+  dieser Version repariert sind (unten).
+- Drei Tests waren nur im ersten Lauf rot: „the example's program cannot change what it reads“, „a link the example's program
+  leaves as its result“ und „a step that reserves many files, each just under its limit“. Sie haben im zweiten Lauf bestanden
+  und in fünf weiteren Läufen von `box/example.test.mjs` und `box/room.test.mjs`. Die Ausgabe des ersten Laufs wurde nicht
+  aufbewahrt, also ist die Ursache nicht bekannt. Wenn du einen von ihnen rot siehst, trage bitte seine Ausgabe, deinen Kernel
+  und dein Dateisystem in Issue #32 ein.
+- Auf diesem Computer noch nicht bestätigt: das `exit=0` des Doktors und ein Lauf der Tests mit den Reparaturen.
 
 Was sich sonst geändert hat:
 
@@ -42,8 +55,8 @@ Was sich sonst geändert hat:
   dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04. Ein Benutzer hat auf einem installierten Ubuntu 22.04 gesehen, dass
   `box/delegated.mjs` mit „the group offers no cpu“ stehen bleibt; die Einstellung von systemd ist also ein eigener Schritt.
   Dieser Benutzer hat danach dort die Tests mit einem selbst gebauten bubblewrap 0.13.1 laufen lassen: Die Box schließt dort
-  Schritte ein, und die fünf Tests, die rot waren, sind die fünf Reparaturen unten. Dort noch nicht bestätigt: das `exit=0` des
-  Doktors und ein Lauf der reparierten Tests (#30).
+  Schritte ein, und die fünf Tests, die in beiden Läufen rot waren, sind die fünf Reparaturen unten. Die bekannten Probleme
+  oben nennen die Zahlen und was nicht bestätigt ist (#30).
 - Zwei Helfer der Tests starten bubblewrap aus den Ordnern, aus denen die Box ihre Programme startet (`OGYGIA_PROGRAMS`), nicht
   mehr mit seinem bloßen Namen: der von `box/calls.test.mjs` und der Arbeiter eines Tests in `box/box.test.mjs`. Bisher lief bei
   ihnen das erste `bwrap` im `PATH`, und das kann ein anderes sein als das, das die Box benutzt. Wo die Ordner keines enthalten,

@@ -30,11 +30,12 @@ download of `release-20261214.0`, its check with `sha512sum -c`, the list of its
 `box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. The part for Ubuntu 22.04 has not been run whole on
 an installed Ubuntu 22.04. A user saw there the doctor's two NO lines, meson finding libcap, and `box/delegated.mjs` stopping
 with "the group offers no cpu", so the systemd setting of its step 6 is needed there. That user then ran the tests of the box
-there, for the commit 9a0e018, with a bubblewrap 0.13.1 of their own build and a Node.js 26 from nvm: the box closes steps
-there, and five tests were red, none because a wall failed; all five are repaired since. On 2026-12-29 we ran its build in a
+there twice, for the commit 9a0e018, with a bubblewrap 0.13.1 of their own build and a Node.js 26 from nvm. The box closes
+steps there. Five tests failed both times and are repaired in 3.0.0. Three more were red in the first run only, and their cause
+is not known: that part has the numbers, and issue #32 collects what people see. On 2026-12-29 we ran its build in a
 container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1 built
 there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. Not confirmed on an installed Ubuntu 22.04: the doctor's
-`exit=0`, and a run of the tests with those repairs. If a line does not do what it says, please open an issue.
+`exit=0`, and a run of the tests with the repairs. If a line does not do what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -48,7 +49,7 @@ These six lines only look; they change nothing. Each prints what your computer h
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 only
+node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -156,17 +157,22 @@ This part gets you past that line. bubblewrap is made by other people, under its
 you: fetching it, and trusting its makers, is your own act.
 
 **What of this part was tried.** On an installed Ubuntu 22.04, a user saw three things: that NO line; meson finding libcap
-(step 4); and, without the setting of step 6, `box/delegated.mjs` stopping with the message that step 6 quotes, and `exit=1`. So
-step 6 is needed there. That user then ran the tests of the box there (Linux 5.15, ext4), for the commit 9a0e018, with a
-bubblewrap 0.13.1 of their own build named in `OGYGIA_PROGRAMS` and a Node.js 26 from nvm. The tests that need the box ran, so
-the box closes steps there. Five tests were red, and none of them because a wall failed: a count of system calls that the
-headers of Linux 5.15 do not reach, `OGYGIA_PROGRAMS` lost on the way to a child, twice a `node` in the home folder, which no
-step sees, and a link made again within one tick of the clock that was called `old`. All five are repaired since (CHANGELOG,
-3.0.0). Not confirmed there yet: the doctor's `exit=0`, and a run of the tests with these repairs. On 2026-12-29 we ran steps 2
-and 3 in a container of Ubuntu 22.04, and they gave
-`bubblewrap 0.13.1`. With that program we ran the doctor and all tests of the box on Ubuntu 24.04 (x86_64, Linux 6.8): the
-doctor ended with `exit=0`, and of 172 tests 171 passed and one was skipped. A container is not an installed system: it has no
-systemd and no login of a user, so steps 6 and 7 did not run there. If a line does not do what it says, please open an issue.
+(step 4); and, without the setting of step 6, `box/delegated.mjs` stopping with the message that step 6 quotes, and `exit=1`.
+So step 6 is needed there. That user then ran the tests of the box there twice (Linux 5.15, ext4), for the commit 9a0e018, with
+a bubblewrap 0.13.1 of their own build named in `OGYGIA_PROGRAMS` and a Node.js 26 from nvm: 174 tests each time. First run:
+142 passed, 8 failed, 24 skipped. Second run: 145 passed, 5 failed, 24 skipped. The tests that need the box ran, so the box
+closes steps there. The five that failed both times are repaired in 3.0.0, and none of the five was red because a wall failed:
+a count of system calls that the headers of Linux 5.15 do not reach, `OGYGIA_PROGRAMS` lost on the way to a child, twice a
+`node` in the home folder, which no step sees, and a link made again within one tick of the clock that was called `old`. Three
+tests were red in the first run only: "the example's program cannot change what it reads", "a link the example's program leaves
+as its result", and "a step that reserves many files, each just under its limit". They passed in the second run and in five
+more runs of `box/example.test.mjs` and `box/room.test.mjs`. The output of the first run was not kept, so the cause is not
+known. If you see one of them red, please add its output, your kernel and your file system to issue #32. Not confirmed there
+yet: the doctor's `exit=0`, and a run of the tests with the repairs. On 2026-12-29 we ran steps 2 and 3 in a container of
+Ubuntu 22.04, and they gave `bubblewrap 0.13.1`. With that program we ran the doctor and all tests of the box on Ubuntu 24.04
+(x86_64, Linux 6.8): the doctor ended with `exit=0`, and of 172 tests 171 passed and one was skipped. A container is not an
+installed system: it has no systemd and no login of a user, so steps 6 and 7 did not run there. If a line does not do what it
+says, please open an issue.
 
 1. **Why.** The package `bubblewrap` of Ubuntu 22.04 is version 0.6.1, and an update does not change that: its updates are
    0.6.1 too. The box needs 0.8.0 or newer. Leave the system's bubblewrap alone: other programs may use it. Build a newer one
@@ -318,8 +324,9 @@ Log in as `sandboxworker` over ssh or at the console. Not with `su`: `su` starts
 it to hand the box a cgroup group of its own.
 
 **Node.js 18.15.0 or newer.** That is the oldest node the box's code can run on (`fs.statfsSync`, the newest of node's own
-functions it calls); its tests ran on node 24 only. `node --version` says which you have. Two ways to get one, both
-checked before they run; never pipe a downloaded script into a shell:
+functions it calls); our tests ran on node 24 only, and a user ran them on 26 (the part for Ubuntu 22.04 says with what
+result). `node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded
+script into a shell:
 
 - Raspberry Pi OS's own package, signed by its archive: as root, `apt install nodejs`. Which version it brings was not
   checked here: if `node --version` says less than 18.15.0, take the second way.

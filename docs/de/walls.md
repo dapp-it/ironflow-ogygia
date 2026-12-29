@@ -225,7 +225,9 @@ und Node.js 24.22.2; dort war kein gVisor angegeben, also liefen die Tests hinte
 eef3cc6 von 2.2.3 am 2026-12-28 zusammen mit allen anderen Tests der Box auf einem anderen Computer gelaufen (x86_64 mit
 4 Prozessoren, Linux 6.8, ext4, Node.js 24.22.2, gVisor `release-20261214.0`): 18 von 18 haben bestanden. Von allen 171 Tests
 haben dort 170 bestanden, und einer wurde ausgelassen, weil der Header von 32-Bit-ARM auf diesem Computer nicht vorhanden ist.
-Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis dahin sind sie für sie nicht gelaufen.
+Am 2026-12-29 sind sie dort für den Commit 462d68b von 3.0.0 wieder gelaufen: 18 von 18 haben bestanden, und von allen 180
+Tests haben 179 bestanden, und derselbe eine wurde ausgelassen. Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis
+dahin sind sie für sie nicht gelaufen.
 
 Hier zeigt kein Test, was diese halten: `open` und die kleine VM (Abschnitt 5).
 

@@ -33,12 +33,13 @@ seiner Dateien, die gVisor-Zeile des Doktors und die Tests von `box/gvisor.test.
 bestanden, keiner übersprungen. Der Teil für Ubuntu 22.04 wurde nicht ganz auf einem installierten Ubuntu 22.04 ausgeführt.
 Ein Benutzer hat dort die zwei NO-Zeilen des Doktors gesehen, dass meson libcap findet, und dass `box/delegated.mjs` mit
 „the group offers no cpu“ stehen bleibt; die Einstellung von systemd in seinem Schritt 6 ist dort also nötig. Dieser Benutzer
-hat danach dort die Tests der Box laufen lassen, für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1 und einem
-Node.js 26 von nvm: Die Box schließt dort Schritte ein, und fünf Tests waren rot, keiner, weil eine Wand versagt hätte; alle
-fünf sind seitdem repariert. Am 2026-12-29 haben wir seinen Bau in einem Container mit Ubuntu 22.04 ausgeführt, und den Doktor
+hat danach dort die Tests der Box zweimal laufen lassen, für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1 und
+einem Node.js 26 von nvm. Die Box schließt dort Schritte ein. Fünf Tests schlugen beide Male fehl und sind in 3.0.0 repariert.
+Drei weitere waren nur im ersten Lauf rot, und ihre Ursache ist nicht bekannt: Jener Teil nennt die Zahlen, und Issue #32
+sammelt, was Leute sehen. Am 2026-12-29 haben wir seinen Bau in einem Container mit Ubuntu 22.04 ausgeführt, und den Doktor
 und alle Tests der Box, für den Commit cc25656, mit dem dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04: Von 172 Tests
 haben 171 bestanden, und einer wurde übersprungen. Auf einem installierten Ubuntu 22.04 nicht bestätigt: das `exit=0` des
-Doktors und ein Lauf der Tests mit diesen Reparaturen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
+Doktors und ein Lauf der Tests mit den Reparaturen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
 Meldung auf GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren
@@ -55,7 +56,7 @@ braucht.
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 only
+node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -174,18 +175,24 @@ Nichts hier lädt es für dich herunter: Es zu holen und seinen Machern zu vertr
 
 **Was von diesem Teil ausprobiert wurde.** Auf einem installierten Ubuntu 22.04 hat ein Benutzer drei Dinge gesehen: diese
 NO-Zeile; dass meson libcap findet (Schritt 4); und dass `box/delegated.mjs` ohne die Einstellung von Schritt 6 mit der Meldung
-stehen bleibt, die Schritt 6 zitiert, und mit `exit=1`. Schritt 6 ist dort also nötig. Dieser Benutzer hat danach dort die Tests
-der Box laufen lassen (Linux 5.15, ext4), für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1, das in
-`OGYGIA_PROGRAMS` genannt war, und einem Node.js 26 von nvm. Die Tests, die die Box brauchen, liefen; die Box schließt dort
-also Schritte ein. Fünf Tests waren rot, und keiner davon, weil eine Wand versagt hätte: eine Zahl von Systemaufrufen, die die
-Header von Linux 5.15 nicht erreichen, `OGYGIA_PROGRAMS`, das auf dem Weg zu einem Kindprozess verloren ging, zweimal ein
-`node` im Home-Ordner, den kein Schritt sieht, und ein Link, der innerhalb eines Ticks der Uhr neu angelegt wurde und `old`
-hieß. Alle fünf sind seitdem repariert (CHANGELOG, 3.0.0). Dort noch nicht bestätigt: das `exit=0` des Doktors und ein Lauf der
-Tests mit diesen Reparaturen. Am 2026-12-29 haben wir die Schritte 2 und 3 in einem Container mit Ubuntu 22.04 ausgeführt, und
-sie ergaben `bubblewrap 0.13.1`. Mit diesem Programm haben wir den Doktor und alle Tests der Box unter Ubuntu 24.04 (x86_64,
-Linux 6.8) laufen lassen: Der Doktor endete mit `exit=0`, und von 172 Tests haben 171 bestanden, und einer wurde übersprungen.
-Ein Container ist kein installiertes System: Er hat kein systemd und keine Anmeldung eines Benutzers, also liefen die Schritte
-6 und 7 dort nicht. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue.
+stehen bleibt, die Schritt 6 zitiert, und mit `exit=1`. Schritt 6 ist dort also nötig. Dieser Benutzer hat danach dort die
+Tests der Box zweimal laufen lassen (Linux 5.15, ext4), für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1,
+das in `OGYGIA_PROGRAMS` genannt war, und einem Node.js 26 von nvm: jedes Mal 174 Tests. Erster Lauf: 142 bestanden, 8
+fehlgeschlagen, 24 übersprungen. Zweiter Lauf: 145 bestanden, 5 fehlgeschlagen, 24 übersprungen. Die Tests, die die Box
+brauchen, liefen; die Box schließt dort also Schritte ein. Die fünf, die beide Male fehlschlugen, sind in 3.0.0 repariert, und
+keiner der fünf war rot, weil eine Wand versagt hätte: eine Zahl von Systemaufrufen, die die Header von Linux 5.15 nicht
+erreichen, `OGYGIA_PROGRAMS`, das auf dem Weg zu einem Kindprozess verloren ging, zweimal ein `node` im Home-Ordner, den kein
+Schritt sieht, und ein Link, der innerhalb eines Ticks der Uhr neu angelegt wurde und `old` hieß. Drei Tests waren nur im
+ersten Lauf rot: „the example's program cannot change what it reads“, „a link the example's program leaves as its result“ und
+„a step that reserves many files, each just under its limit“. Sie haben im zweiten Lauf bestanden und in fünf weiteren Läufen
+von `box/example.test.mjs` und `box/room.test.mjs`. Die Ausgabe des ersten Laufs wurde nicht aufbewahrt, also ist die Ursache
+nicht bekannt. Wenn du einen von ihnen rot siehst, trage bitte seine Ausgabe, deinen Kernel und dein Dateisystem in Issue #32
+ein. Dort noch nicht bestätigt: das `exit=0` des Doktors und ein Lauf der Tests mit den Reparaturen. Am 2026-12-29 haben wir
+die Schritte 2 und 3 in einem Container mit Ubuntu 22.04 ausgeführt, und sie ergaben `bubblewrap 0.13.1`. Mit diesem Programm
+haben wir den Doktor und alle Tests der Box unter Ubuntu 24.04 (x86_64, Linux 6.8) laufen lassen: Der Doktor endete mit
+`exit=0`, und von 172 Tests haben 171 bestanden, und einer wurde übersprungen. Ein Container ist kein installiertes System: Er
+hat kein systemd und keine Anmeldung eines Benutzers, also liefen die Schritte 6 und 7 dort nicht. Wenn eine Zeile nicht tut,
+was sie sagt, eröffne bitte ein Issue.
 
 1. **Warum.** Das Paket `bubblewrap` von Ubuntu 22.04 hat die Version 0.6.1, und ein Update ändert das nicht: Auch seine
    Updates sind 0.6.1. Die Box braucht 0.8.0 oder neuer. Lass das bubblewrap des Systems in Ruhe: Andere Programme benutzen es
@@ -344,8 +351,9 @@ Melde dich als `sandboxworker` über ssh oder an der Konsole an. Nicht mit `su`:
 Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
-der eigenen Funktionen von node, die er aufruft); seine Tests liefen nur auf node 24. `node --version` sagt, welches du hast.
-Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
+der eigenen Funktionen von node, die er aufruft); unsere Tests liefen nur auf node 24, und ein Benutzer ließ sie auf 26 laufen
+(der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen,
+beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es
   mitbringt, wurde hier nicht geprüft: Wenn `node --version` weniger als 18.15.0 sagt, nimm den zweiten Weg.
