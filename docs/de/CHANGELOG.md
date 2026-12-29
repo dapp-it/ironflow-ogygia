@@ -39,6 +39,12 @@ Tests auf einem installierten Ubuntu 22.04.
   `box/result.test.mjs`, „a named pipe a step left is refused at once“, braucht `mkfifo` (coreutils), weil Node.js allein
   keine Pipe anlegen kann. Ohne `mkfifo` ist er rot und sagt „mkfifo (coreutils) makes the pipe“; er wird nicht ausgelassen
   (#12).
+- `INSTALL.md`, Teil 3 der Anleitung für den Raspberry Pi, sagt jetzt neben seiner Zeile
+  `export OGYGIA_LEAVE_FREE=1073741824`, wie groß die Untergrenze sein muss: mindestens das Doppelte des `diskMb` aller
+  Schritte zusammen, die gleichzeitig laufen, in Bytes. Unter 1 GiB sind das zusammen 512 MB (ein Schritt mit 500 MB oder
+  zwei mit 256 MB; ein zweiter Schritt mit 500 MB wird abgelehnt), unter 2 GiB zusammen 1024 MB (zwei Schritte mit 500 MB).
+  Die Regel stand dort schon, in einem langen Satz ohne Zahl. Die Box ist unverändert. Zwei neue Tests halten die Box an diese
+  Summen und beide Seiten an diese Zahlen (#17).
 
 - Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
   den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt

@@ -144,6 +144,13 @@ test("the box's runner refuses a boxed step by name when OGYGIA_LEAVE_FREE is at
   assert.match(ask("1073741824", 512), /^its limits cannot be set here \(ENOENT\)$/, "within the floor it goes on to its limits, which /no/such/tree cannot hold");
 });
 
+test("the floor as a sum, as the install guide gives it beside OGYGIA_LEAVE_FREE: under 1 GiB steps of 512 MB together run, under 2 GiB steps of 1024 MB together", { skip: FLOCK }, () => {
+  const under = (bytes, ...disks) => { const floor = { bytes, from: "OGYGIA_LEAVE_FREE" }, running = new Set(), claims = scratch("state-"); return disks.map((diskMb) => (claimed(diskMb, { floor, running, claims }).fault === undefined ? "runs" : "refused")); };
+  assert.deepEqual(under(1073741824, 500), ["runs"]); assert.deepEqual(under(1073741824, 256, 256), ["runs", "runs"]);
+  assert.deepEqual(under(1073741824, 512, 1), ["runs", "refused"]); assert.deepEqual(under(1073741824, 500, 500), ["runs", "refused"], "a second step of 500 MB does not fit under 1 GiB");
+  assert.deepEqual(under(2147483648, 500, 500), ["runs", "runs"]); assert.deepEqual(under(2147483648, 512, 512, 1), ["runs", "runs", "refused"]);
+});
+
 test("two steps at once in one box: the second is refused while the disk of both is more than half of what the box leaves free, and runs once the first has ended", { skip: BOX }, () => {
   const box = JSON.stringify(new URL("./box.mjs", import.meta.url).href), step = (diskMb, run) => `{ run: ${JSON.stringify(run)}, outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb: ${diskMb}, printKb: 1 }, wall: { room: "closed", lighterBecause: "a test of the floor" } }`;
   const script = `const { runEntry } = await import(${box}); const run = (entry) => runEntry(null, ["PATH"], [], { runtime: ${JSON.stringify(RUNTIME)} })(entry, { timeoutMs: 20000 });

@@ -100,6 +100,15 @@ test("no name that an earlier project left is in a file of this repository, or i
   for (const page of ["CHANGELOG.md", "docs/de/CHANGELOG.md"]) assert.ok(found.filter((hit) => hit.file === page).length <= 1, `${page} names the old variable in one line at most`);
 });
 
+test("the install guide gives the floor as a sum beside its OGYGIA_LEAVE_FREE line, in both languages: 512 MB together under 1 GiB, 1024 MB together under 2 GiB (box/room.test.mjs holds the box to these sums)", (t) => {
+  if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no texts to hold");
+  for (const page of ["INSTALL.md", "docs/de/INSTALL.md"]) {
+    const text = readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ");
+    assert.match(text, /- 1073741824 \(1 GiB\): [^-]*512 MB[^-]*500 MB[^-]*256 MB/, `${page} gives the sum and the examples for 1 GiB`);
+    assert.match(text, /- 2147483648 \(2 GiB\): [^-]*1024 MB[^-]*500 MB/, `${page} gives the sum and the example for 2 GiB`);
+  }
+});
+
 test("the README's commands: the program reads in/, writes out/, and does not see a file of the computer it was not given", { skip: BOX }, () => {
   const { dir, stdout, stderr, status } = typed(COMMANDS);
   assert.match(stdout, /^3$/m, stderr); assert.equal(readFileSync(join(dir, "try/out/count"), "utf8").trim(), "3");

@@ -36,6 +36,11 @@ installed Ubuntu 22.04.
   test runs it where `PATH` names one empty folder. Still open: one test of `box/result.test.mjs`, "a named pipe a step left
   is refused at once", needs `mkfifo` (coreutils), because Node.js cannot make a pipe by itself. Without `mkfifo` it is red
   and says "mkfifo (coreutils) makes the pipe"; it is not left out (#12).
+- `INSTALL.md`, part 3 of the Raspberry Pi guide, now says beside its `export OGYGIA_LEAVE_FREE=1073741824` line how large
+  the floor must be: at least twice the `diskMb` of all steps that run at once, added up, in bytes. Under 1 GiB that is 512
+  MB together (one step of 500 MB, or two of 256 MB; a second step of 500 MB is refused), under 2 GiB it is 1024 MB together
+  (two steps of 500 MB). The rule stood there before, in one long sentence without a number. The box is unchanged. Two new
+  tests hold the box to these sums and both pages to these numbers (#17).
 
 - The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
   scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:

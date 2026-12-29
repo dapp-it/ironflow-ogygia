@@ -400,7 +400,17 @@ annimmt:
 export OGYGIA_LEAVE_FREE=1073741824           # bytes; 1 GiB is the least, your system may need more
 ```
 
-Mit dieser Untergrenze bestehen die Tests der Box auf unserem x86_64-Computer.
+Wie groß die Untergrenze für deine Schritte sein muss: Zähle das `diskMb` aller Schritte zusammen, die gleichzeitig laufen, in
+jeder Box dieses Benutzers auf diesem Computer. Diese Summe darf höchstens die Hälfte der Untergrenze sein. Die Untergrenze
+ist also mindestens das Doppelte dieser Summe, in Bytes (1 MB sind 1048576 Bytes):
+
+- 1073741824 (1 GiB): Schritte mit zusammen 512 MB, zum Beispiel einer mit 500 MB oder zwei mit 256 MB. Ein zweiter Schritt
+  mit 500 MB neben dem ersten wird abgelehnt.
+- 2147483648 (2 GiB): Schritte mit zusammen 1024 MB, zum Beispiel zwei mit 500 MB.
+
+Das Beispiel der README (`diskMb: 50`) passt unter 1 GiB. Ein Schritt, der nicht passt, wird abgelehnt, bevor er startet, und
+die Ablehnung nennt die Untergrenze und die Summe. Mit der Untergrenze von 1 GiB bestehen die Tests der Box auf unserem
+x86_64-Computer.
 
 Wenn `/tmp` ein kleines tmpfs ist (die Zeile `disk` sagt es), gib auch einen Ordner auf der SD-Karte an; ein Pfad über einen
 Link ist in Ordnung, die Box legt ihre Ordner dort an, wo sie wirklich liegen: `mkdir -p ~/tmp && export TMPDIR=~/tmp`.

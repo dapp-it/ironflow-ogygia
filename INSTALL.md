@@ -368,7 +368,16 @@ On a small SD card, declare what your system should keep, for the whole session;
 export OGYGIA_LEAVE_FREE=1073741824           # bytes; 1 GiB is the least, your system may need more
 ```
 
-With that floor the box's tests pass on our x86_64 computer.
+How large the floor must be for your steps: add up the `diskMb` of all steps that run at once, in every box of this user on
+this computer. That sum may be at most half the floor. So the floor is at least twice that sum, in bytes (1 MB is 1048576
+bytes):
+
+- 1073741824 (1 GiB): steps of 512 MB together, for example one of 500 MB, or two of 256 MB. A second step of 500 MB beside
+  the first is refused.
+- 2147483648 (2 GiB): steps of 1024 MB together, for example two of 500 MB.
+
+The README's example (`diskMb: 50`) fits under 1 GiB. A step that does not fit is refused before it starts, and the refusal
+names the floor and the sum. With the floor of 1 GiB the box's tests pass on our x86_64 computer.
 
 If `/tmp` is a small tmpfs (the `disk` line says), name a folder on the SD card as well; a path through a link is fine, the box
 makes its folders where they really lie: `mkdir -p ~/tmp && export TMPDIR=~/tmp`.
