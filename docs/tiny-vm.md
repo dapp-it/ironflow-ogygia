@@ -14,21 +14,23 @@ the box in `box/` works without any VM.
 **Why it is here.** A program in the box still talks to your computer's own kernel. In a VM it would talk to a kernel of its
 own, and a mistake in that kernel would not be a mistake in yours. That would be a stronger wall. Before anybody builds it into
 Ogygia, somebody has to show that it can be started without root. This guide is the way to find out. It has been run once, on
-one computer, and not from start to end.
+one computer, and not all of it.
 
 Words such as kernel, namespace and root are explained in [words.md](words.md).
 
-**This guide has been run once, on one computer, and not from start to end.** On 2026-12-29 we ran parts A to F in a
+**This guide has been run once, on one computer, and not all of it.** On 2026-12-29 we ran parts A to F and part H in a
 container: x86_64, an AMD EPYC processor, Ubuntu 24.04, Linux 6.8, busybox 1.36.1. The container's computer is itself a VM, so
-KVM was nested there. Root was used once, for part A (without its two udev lines, since there is no udev there, and with the
-passwords set by `chpasswd`, not typed). The start without root, part E, is the point of this guide, and there it worked: four
-starts in a row, each with `TINYVM-READY` once, `root=/dev/vda ro` on the kernel's command line and `exit=0`. Part W printed
-its line, and walls 1 to 4 and 6 to 11 of part F held. Not run: wall 5 (it needs root twice more), part G (that container has
-no systemd) and part H. Not tried at all: Debian 12 or 13, for which this guide is written, a computer that is no VM, an Intel
-processor, and ARM. The run found three faults of the guide, repaired here: part A lacked `apt-get update`, part W promised
-three processes where four were seen, and the `ps` of wall 1 cut the user's name short. Before that run, a VM with this
-release and this kernel ran once, on 2026-12-21, with another root disk and with Firecracker's `jailer`, which needs root. No
-code of this repository uses the VM: what runs today is the box in `box/`.
+KVM was nested there. Root was used three times: for part A (without its two udev lines, since there is no udev there, and
+with the passwords set by `chpasswd`, not typed), for the one line of wall 5, and for the last lines of part H. The start
+without root, part E, is the point of this guide, and there it worked: four starts in a row, each with `TINYVM-READY` once,
+`root=/dev/vda ro` on the kernel's command line and `exit=0`. Part W printed its line, and walls 1 to 11 of part F held; of
+wall 5 only the first half was run, so the right to `/dev/kvm` was taken away and not given back. Part H left the computer
+without the two users, their folders and the entry on `/dev/kvm`. Not run: the second half of wall 5 and part G (that
+container has no systemd). Not tried at all: Debian 12 or 13, for which this guide is written, a computer that is no VM, an
+Intel processor, and ARM. The run found three faults of the guide, repaired here: part A lacked `apt-get update`, part W
+promised three processes where four were seen, and the `ps` of wall 1 cut the user's name short. Before that run, a VM with
+this release and this kernel ran once, on 2026-12-21, with another root disk and with Firecracker's `jailer`, which needs
+root. No code of this repository uses the VM: what runs today is the box in `box/`.
 
 To test on a machine of your own with Debian 12 or 13 (x86_64) installed. It is Firecracker without its jailer: once part A is
 done, no command here uses root or sudo, but for wall 5 of part F and the clean-up, which take the one right away again. That
@@ -246,8 +248,8 @@ thread `sandboxworker` runs on the machine, so end its other sessions (`ps -u sa
 
 ## F. Test the walls
 
-Each line is a claim; each should hold. On 2026-12-29 each held once, except wall 5, which has not been tried. Walls 1, 6, 8, 9,
-10 and 11 change the init: build the disk as in part D afterwards.
+Each line is a claim; each should hold. On 2026-12-29 each held once; of wall 5 only the first half was run. Walls 1, 6, 8, 9, 10
+and 11 change the init: build the disk as in part D afterwards.
 
 1. **The VM runs as `sandboxvm`, not root and not you.** Put `sleep 5` on its own line before `reboot -f` in the init, build
    the disk again (part D) and start part E. In a second terminal, as `sandboxvm`: `ps -o user:16=,pid=,args= -C firecracker`
@@ -258,7 +260,9 @@ Each line is a claim; each should hold. On 2026-12-29 each held once, except wal
 4. **Its own process list.** `unshare --user --map-root-user --mount --pid --fork --mount-proc -- ps -e` lists about two
    processes, not the machine's.
 5. **The ACL is the only door to KVM.** As root: `setfacl -x u:sandboxvm /dev/kvm`; part E now ends with `Permission denied` on
-   `/dev/kvm`. As root again: `setfacl -m u:sandboxvm:rw /dev/kvm`; part E works again.
+   `/dev/kvm`. As root again: `setfacl -m u:sandboxvm:rw /dev/kvm`; part E works again. (Seen on 2026-12-29, the first half:
+   `getfacl -p /dev/kvm` had no line for `sandboxvm` any more, and part E ended at once with `Error creating KVM object:
+   Permission denied (os error 13)` and `exit=1`, without `TINYVM-READY`. The second half was not run.)
 6. **The disk cannot be written.** Replace the init's `echo` line with these two and build the disk again (part D):
    `echo "TOUCH: $(touch /written 2>&1)"` and `echo "REMOUNT: $(mount -o remount,rw / 2>&1 && echo REMOUNTED)"`.
    Part E prints `TOUCH: touch: /written: Read-only file system` and a `REMOUNT:` line with an error, never `REMOUNTED`.
@@ -302,6 +306,13 @@ rm -rf -- "$HOME/tinyvm"        # everything, downloads included (they need your
 
 As root, if you want the machine back as it was: `setfacl -x u:sandboxvm /dev/kvm`,
 `rm -f /etc/udev/rules.d/70-sandboxvm-kvm.rules` and `userdel -r sandboxvm; userdel -r sandboxworker`.
+
+**What was seen** on 2026-12-29. As `sandboxvm`, both `rm` lines ended with 0; after the second only the three files of a new
+user were left in the home folder (`.bash_logout`, `.bashrc`, `.profile`). As root, every line ended with 0. `setfacl -x` said
+nothing, also though wall 5 had taken the entry away before. Each `userdel -r` said `mail spool (/var/mail/sandboxvm) not
+found` (and the same for `sandboxworker`): that is no fault. Afterwards `getent passwd sandboxvm sandboxworker` printed nothing,
+both home folders were gone, and `getfacl -p /dev/kvm` had no line for `sandboxvm`. The packages of part A stay: part H does
+not remove them.
 
 ## Rules that hold here
 

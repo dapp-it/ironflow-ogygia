@@ -234,8 +234,8 @@ Im Code gibt es eine dritte Wand, `open`: der ganze Computer, nur lesbar, mit se
 ab, selbst Dateien zu schreiben, und von wenig anderem.
 
 **Die kleine VM ist nicht gebaut.** Sie würde einem Schritt einen eigenen Kernel geben. Hier gibt es keinen Code dafür, nur
-eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)), und diese Anleitung ist nicht von Anfang bis
-Ende ausgeführt worden.
+eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)). Diese Anleitung ist einmal ausgeführt worden, auf
+einem Computer, und nicht ganz.
 
 ## Teste Ogygia selbst
 

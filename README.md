@@ -211,7 +211,7 @@ There is a third wall in the code, `open`: the whole computer, read-only, with i
 itself and from little else.
 
 **The tiny VM is not built.** It would give a step a kernel of its own. There is no code for it here, only a guide to try one by
-hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from start to end.
+hand ([docs/tiny-vm.md](docs/tiny-vm.md)). That guide has been run once, on one computer, and not all of it.
 
 ## Test Ogygia yourself
 

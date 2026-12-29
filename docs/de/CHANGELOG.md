@@ -60,9 +60,12 @@ Tests auf einem installierten Ubuntu 22.04.
   Zeilenumbrüchen so ankommen, wie sie waren. Jede Prüfung dieser Tests ist geblieben; keine Unterdrückung wurde hinzugefügt,
   und die Einstellungen des Scans sind unberührt. Der Scan läuft bei einem Pull Request nach `main`, seine Antwort auf diese
   Änderung ist also noch nicht bekannt.
-- Die Anleitung für die kleine VM, `docs/tiny-vm.md`, wurde jetzt einmal ausgeführt: die Teile A bis F am 2026-12-29, in
-  einem Container auf einem Computer, der selbst eine VM ist (x86_64, AMD, Linux 6.8), mit einmal root, für Teil A. Der Start
-  ohne root hat geklappt, und die Wände 1 bis 4 und 6 bis 11 hielten. Wand 5, Teil G und Teil H wurden nicht ausgeführt. Drei
+- Die Anleitung für die kleine VM, `docs/tiny-vm.md`, wurde jetzt einmal ausgeführt: die Teile A bis F und Teil H am
+  2026-12-29, in einem Container auf einem Computer, der selbst eine VM ist (x86_64, AMD, Linux 6.8). Root wurde für Teil A
+  benutzt, für die eine Zeile von Wand 5 und für die letzten Zeilen von Teil H. Der Start ohne root hat geklappt, und die
+  Wände 1 bis 11 hielten; von Wand 5 wurde nur die erste Hälfte ausgeführt, das Recht auf `/dev/kvm` wurde also weggenommen
+  (Teil E endet dann mit „Permission denied“) und nicht zurückgegeben. Teil H hat aufgeräumt, wie die Anleitung es sagt, und
+  die Anleitung sagt jetzt, was zu sehen war. Teil G wurde nicht ausgeführt. Drei
   Fehler der Anleitung sind repariert: In Teil A fehlte `apt-get update`, Teil W versprach `pids=3`, wo 4 zu sehen waren, und
   das `ps` von Wand 1 schnitt den Namen des Benutzers zu `sandbox+` ab. Ein neuer Teil, „Was sie kostet, einmal gemessen“,
   hat die ersten gemessenen Zahlen, jede der Median aus 7 Läufen: etwa 1,2 s bis zur ersten Zeile des Gastes, 52 MiB je VM,

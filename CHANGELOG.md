@@ -55,9 +55,11 @@ installed Ubuntu 22.04.
   to this and shows that values with quotes and line breaks arrive as they were. Every check of these tests stayed; no
   suppression was added and the scan's settings are untouched. The scan runs on a pull request to `main`, so its answer to
   this change is not known yet.
-- The guide for the tiny VM, `docs/tiny-vm.md`, has now been run once: parts A to F on 2026-12-29, in a container on a
-  computer that is itself a VM (x86_64, AMD, Linux 6.8), with root used once, for part A. The start without root worked, and
-  walls 1 to 4 and 6 to 11 held. Wall 5, part G and part H were not run. Three faults of the guide are repaired: part A lacked
+- The guide for the tiny VM, `docs/tiny-vm.md`, has now been run once: parts A to F and part H on 2026-12-29, in a container
+  on a computer that is itself a VM (x86_64, AMD, Linux 6.8). Root was used for part A, for the one line of wall 5 and for the
+  last lines of part H. The start without root worked, and walls 1 to 11 held; of wall 5 only the first half was run, so the
+  right to `/dev/kvm` was taken away (part E then ends with "Permission denied") and not given back. Part H cleaned up as the
+  guide says, and the guide now tells what was seen. Part G was not run. Three faults of the guide are repaired: part A lacked
   `apt-get update`, part W promised `pids=3` where 4 were seen, and the `ps` of wall 1 cut the user's name to `sandbox+`. A
   new part, "What it costs, measured once", has the first measured numbers, each the median of 7 runs: about 1.2 s to the
   guest's first line, 52 MiB for each VM, next to no processor time for a VM that sleeps, ten VMs ready after 3.6 s. All of

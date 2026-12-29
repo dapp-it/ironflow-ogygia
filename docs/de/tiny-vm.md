@@ -14,23 +14,25 @@ brauchst du sie nicht: Die Box in `box/` arbeitet ohne jede VM.
 **Warum es sie gibt.** Ein Programm in der Box spricht immer noch mit dem eigenen Kernel deines Computers. In einer VM würde
 es mit einem eigenen Kernel sprechen, und ein Fehler in diesem Kernel wäre kein Fehler in deinem. Das wäre eine stärkere Wand.
 Bevor jemand das in Ogygia einbaut, muss jemand zeigen, dass sich die VM ohne root starten lässt. Diese Anleitung ist der Weg,
-das herauszufinden. Sie wurde einmal ausgeführt, auf einem Computer, und nicht von Anfang bis Ende.
+das herauszufinden. Sie wurde einmal ausgeführt, auf einem Computer, und nicht ganz.
 
 Wörter wie Kernel, Namensraum und root sind in [words.md](words.md) erklärt.
 
-**Diese Anleitung wurde einmal ausgeführt, auf einem Computer, und nicht von Anfang bis Ende.** Am 2026-12-29 haben wir die
-Teile A bis F in einem Container ausgeführt: x86_64, ein Prozessor AMD EPYC, Ubuntu 24.04, Linux 6.8, busybox 1.36.1. Der
-Computer des Containers ist selbst eine VM, KVM war dort also verschachtelt. Root wurde einmal benutzt, für Teil A (ohne seine
-zwei udev-Zeilen, weil es dort kein udev gibt, und mit Passwörtern, die `chpasswd` gesetzt hat, nicht eingetippt). Der Start
-ohne root, Teil E, ist der Sinn dieser Anleitung, und dort hat er geklappt: vier Starts hintereinander, jeder mit einmal
-`TINYVM-READY`, mit `root=/dev/vda ro` in der Befehlszeile des Kernels und mit `exit=0`. Teil W gab seine Zeile aus, und die
-Wände 1 bis 4 und 6 bis 11 von Teil F hielten. Nicht ausgeführt: Wand 5 (sie braucht noch zweimal root), Teil G (dieser
-Container hat kein systemd) und Teil H. Gar nicht ausprobiert: Debian 12 oder 13, für das diese Anleitung geschrieben ist, ein
-Computer, der keine VM ist, ein Prozessor von Intel und ARM. Der Lauf fand drei Fehler der Anleitung, die hier repariert sind:
-In Teil A fehlte `apt-get update`, Teil W versprach drei Prozesse, wo vier zu sehen waren, und das `ps` von Wand 1 schnitt den
-Namen des Benutzers ab. Vor diesem Lauf lief eine VM mit dieser Veröffentlichung (Release) und diesem Kernel einmal, am
-2026-12-21, mit einer anderen Root-Platte (der Platte mit dem System der VM) und mit dem `jailer` von Firecracker, und der
-braucht root. Kein Code dieses Repositorys benutzt die VM: Was heute läuft, ist die Box in `box/`.
+**Diese Anleitung wurde einmal ausgeführt, auf einem Computer, und nicht ganz.** Am 2026-12-29 haben wir die Teile A bis F und
+Teil H in einem Container ausgeführt: x86_64, ein Prozessor AMD EPYC, Ubuntu 24.04, Linux 6.8, busybox 1.36.1. Der Computer
+des Containers ist selbst eine VM, KVM war dort also verschachtelt. Root wurde dreimal benutzt: für Teil A (ohne seine zwei
+udev-Zeilen, weil es dort kein udev gibt, und mit Passwörtern, die `chpasswd` gesetzt hat, nicht eingetippt), für die eine
+Zeile von Wand 5 und für die letzten Zeilen von Teil H. Der Start ohne root, Teil E, ist der Sinn dieser Anleitung, und dort
+hat er geklappt: vier Starts hintereinander, jeder mit einmal `TINYVM-READY`, mit `root=/dev/vda ro` in der Befehlszeile des
+Kernels und mit `exit=0`. Teil W gab seine Zeile aus, und die Wände 1 bis 11 von Teil F hielten; von Wand 5 wurde nur die
+erste Hälfte ausgeführt, das Recht auf `/dev/kvm` wurde also weggenommen und nicht zurückgegeben. Teil H ließ den Computer
+ohne die zwei Benutzer, ihre Ordner und den Eintrag an `/dev/kvm` zurück. Nicht ausgeführt: die zweite Hälfte von Wand 5 und
+Teil G (dieser Container hat kein systemd). Gar nicht ausprobiert: Debian 12 oder 13, für das diese Anleitung geschrieben ist,
+ein Computer, der keine VM ist, ein Prozessor von Intel und ARM. Der Lauf fand drei Fehler der Anleitung, die hier repariert
+sind: In Teil A fehlte `apt-get update`, Teil W versprach drei Prozesse, wo vier zu sehen waren, und das `ps` von Wand 1
+schnitt den Namen des Benutzers ab. Vor diesem Lauf lief eine VM mit dieser Veröffentlichung (Release) und diesem Kernel
+einmal, am 2026-12-21, mit einer anderen Root-Platte (der Platte mit dem System der VM) und mit dem `jailer` von Firecracker,
+und der braucht root. Kein Code dieses Repositorys benutzt die VM: Was heute läuft, ist die Box in `box/`.
 
 Zum Testen auf einem eigenen Computer, auf dem Debian 12 oder 13 (x86_64) installiert ist. Es ist Firecracker ohne seinen
 jailer: Sobald Teil A erledigt ist, benutzt hier kein Befehl root oder sudo, außer für Wand 5 von Teil F und für das
@@ -260,8 +262,8 @@ Es zählt jeden Thread, den `sandboxworker` auf dem Computer laufen hat. Beende 
 
 ## F. Die Wände testen
 
-Jede Zeile ist eine Behauptung; jede soll halten. Am 2026-12-29 hielt jede einmal, außer Wand 5: Die wurde nicht ausprobiert.
-Die Wände 1, 6, 8, 9, 10 und 11 ändern das init: Baue danach die Platte wie in Teil D.
+Jede Zeile ist eine Behauptung; jede soll halten. Am 2026-12-29 hielt jede einmal; von Wand 5 wurde nur die erste Hälfte
+ausgeführt. Die Wände 1, 6, 8, 9, 10 und 11 ändern das init: Baue danach die Platte wie in Teil D.
 
 1. **Die VM läuft als `sandboxvm`, nicht als root und nicht als du.** Setze `sleep 5` auf eine eigene Zeile vor `reboot -f`
    im init, baue die Platte neu (Teil D) und starte Teil E. In einem zweiten Terminal, als `sandboxvm`:
@@ -273,7 +275,10 @@ Die Wände 1, 6, 8, 9, 10 und 11 ändern das init: Baue danach die Platte wie in
 4. **Eine eigene Prozessliste.** `unshare --user --map-root-user --mount --pid --fork --mount-proc -- ps -e` listet etwa zwei
    Prozesse auf, nicht die des Computers.
 5. **Der ACL-Eintrag ist die einzige Tür zu KVM.** Als root: `setfacl -x u:sandboxvm /dev/kvm`; Teil E endet jetzt mit
-   `Permission denied` bei `/dev/kvm`. Wieder als root: `setfacl -m u:sandboxvm:rw /dev/kvm`; Teil E klappt wieder.
+   `Permission denied` bei `/dev/kvm`. Wieder als root: `setfacl -m u:sandboxvm:rw /dev/kvm`; Teil E klappt wieder. (Gesehen
+   am 2026-12-29, die erste Hälfte: `getfacl -p /dev/kvm` hatte keine Zeile mehr für `sandboxvm`, und Teil E endete sofort mit
+   `Error creating KVM object: Permission denied (os error 13)` und `exit=1`, ohne `TINYVM-READY`. Die zweite Hälfte wurde
+   nicht ausgeführt.)
 6. **Auf die Platte kann nicht geschrieben werden.** Ersetze die `echo`-Zeile des init durch diese zwei und baue die Platte
    neu (Teil D):
    `echo "TOUCH: $(touch /written 2>&1)"` und `echo "REMOUNT: $(mount -o remount,rw / 2>&1 && echo REMOUNTED)"`.
@@ -322,6 +327,13 @@ rm -rf -- "$HOME/tinyvm"        # everything, downloads included (they need your
 
 Als root, wenn du den Computer wieder so haben willst, wie er war: `setfacl -x u:sandboxvm /dev/kvm`,
 `rm -f /etc/udev/rules.d/70-sandboxvm-kvm.rules` und `userdel -r sandboxvm; userdel -r sandboxworker`.
+
+**Was zu sehen war** am 2026-12-29. Als `sandboxvm` endeten beide `rm`-Zeilen mit 0; nach der zweiten lagen im Home-Ordner nur
+noch die drei Dateien eines neuen Benutzers (`.bash_logout`, `.bashrc`, `.profile`). Als root endete jede Zeile mit 0.
+`setfacl -x` sagte nichts, auch obwohl Wand 5 den Eintrag vorher schon weggenommen hatte. Jedes `userdel -r` sagte
+`mail spool (/var/mail/sandboxvm) not found` (und dasselbe für `sandboxworker`): Das ist kein Fehler. Danach gab
+`getent passwd sandboxvm sandboxworker` nichts aus, beide Home-Ordner waren weg, und `getfacl -p /dev/kvm` hatte keine Zeile
+für `sandboxvm`. Die Pakete aus Teil A bleiben: Teil H entfernt sie nicht.
 
 ## Regeln, die hier gelten
 
