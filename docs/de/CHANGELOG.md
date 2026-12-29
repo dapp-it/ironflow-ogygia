@@ -45,6 +45,15 @@ Tests auf einem installierten Ubuntu 22.04.
   zwei mit 256 MB; ein zweiter Schritt mit 500 MB wird abgelehnt), unter 2 GiB zusammen 1024 MB (zwei Schritte mit 500 MB).
   Die Regel stand dort schon, in einem langen Satz ohne Zahl. Die Box ist unverändert. Zwei neue Tests halten die Box an diese
   Summen und beide Seiten an diese Zahlen (#17).
+- Die Anleitung für die kleine VM, `docs/tiny-vm.md`, wurde jetzt einmal ausgeführt: die Teile A bis F am 2026-12-29, in
+  einem Container auf einem Computer, der selbst eine VM ist (x86_64, AMD, Linux 6.8), mit einmal root, für Teil A. Der Start
+  ohne root hat geklappt, und die Wände 1 bis 4 und 6 bis 11 hielten. Wand 5, Teil G und Teil H wurden nicht ausgeführt. Drei
+  Fehler der Anleitung sind repariert: In Teil A fehlte `apt-get update`, Teil W versprach `pids=3`, wo 4 zu sehen waren, und
+  das `ps` von Wand 1 schnitt den Namen des Benutzers zu `sandbox+` ab. Ein neuer Teil, „Was sie kostet, einmal gemessen“,
+  hat die ersten gemessenen Zahlen, jede der Median aus 7 Läufen: etwa 1,2 s bis zur ersten Zeile des Gastes, 52 MiB je VM,
+  fast keine Rechenzeit für eine VM, die schläft, zehn VMs bereit nach 3,6 s. All das ist verschachteltes KVM, ein Computer,
+  der keine VM ist, wird also andere Zahlen zeigen. Die kleine VM ist weiterhin nicht gebaut, und kein Code hat sich geändert
+  (#20).
 - Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
   den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt
   auch, was der Code-Scan ist: GitHubs Standardeinrichtung von CodeQL, die keine Datei hier beschreibt, deren Version GitHub

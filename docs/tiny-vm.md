@@ -13,15 +13,22 @@ the box in `box/` works without any VM.
 
 **Why it is here.** A program in the box still talks to your computer's own kernel. In a VM it would talk to a kernel of its
 own, and a mistake in that kernel would not be a mistake in yours. That would be a stronger wall. Before anybody builds it into
-Ogygia, somebody has to show that it can be started without root. This guide is the way to find out, and it has not been
-run from start to end.
+Ogygia, somebody has to show that it can be started without root. This guide is the way to find out. It has been run once, on
+one computer, and not from start to end.
 
 Words such as kernel, namespace and root are explained in [words.md](words.md).
 
-**This guide has not been run from start to end.** We ran the disk build (part D), the namespaces around the start (part E)
-and walls 2, 3 and 4 of part F by hand, without a VM in them. A VM with this release and this kernel ran once, on 2026-12-21,
-with another root disk, but that start used Firecracker's `jailer`, which needs root. The start without root, part E, is the
-point of this guide, and it is not proven. No code of this repository uses the VM: what runs today is the box in `box/`.
+**This guide has been run once, on one computer, and not from start to end.** On 2026-12-29 we ran parts A to F in a
+container: x86_64, an AMD EPYC processor, Ubuntu 24.04, Linux 6.8, busybox 1.36.1. The container's computer is itself a VM, so
+KVM was nested there. Root was used once, for part A (without its two udev lines, since there is no udev there, and with the
+passwords set by `chpasswd`, not typed). The start without root, part E, is the point of this guide, and there it worked: four
+starts in a row, each with `TINYVM-READY` once, `root=/dev/vda ro` on the kernel's command line and `exit=0`. Part W printed
+its line, and walls 1 to 4 and 6 to 11 of part F held. Not run: wall 5 (it needs root twice more), part G (that container has
+no systemd) and part H. Not tried at all: Debian 12 or 13, for which this guide is written, a computer that is no VM, an Intel
+processor, and ARM. The run found three faults of the guide, repaired here: part A lacked `apt-get update`, part W promised
+three processes where four were seen, and the `ps` of wall 1 cut the user's name short. Before that run, a VM with this
+release and this kernel ran once, on 2026-12-21, with another root disk and with Firecracker's `jailer`, which needs root. No
+code of this repository uses the VM: what runs today is the box in `box/`.
 
 To test on a machine of your own with Debian 12 or 13 (x86_64) installed. It is Firecracker without its jailer: once part A is
 done, no command here uses root or sudo, but for wall 5 of part F and the clean-up, which take the one right away again. That
@@ -53,7 +60,7 @@ Every part from C on sets its own paths first, so it also works in a new shell (
 
 | Computer | The tiny VM | Why |
 |---|---|---|
-| x86_64 Linux whose user may read and write `/dev/kvm` | expected, not proven without root | this guide downloads and checks Firecracker's x86_64 build |
+| x86_64 Linux whose user may read and write `/dev/kvm` | ran once without root, on AMD and nested in a VM (2026-12-29); not tried on Intel or on a computer that is no VM | this guide downloads and checks Firecracker's x86_64 build |
 | aarch64 Linux with KVM for the user | not tried | Firecracker's v1.19.0 API description names x86_64 and aarch64; we did not download or run its aarch64 build |
 | Raspberry Pi 2 v1.1 (BCM2836, 32-bit Cortex-A7) | no | a 32-bit processor; Firecracker names no 32-bit arm |
 | Raspberry Pi 2 v1.2 (BCM2837, Cortex-A53) with a 64-bit system | not tried | whether its kernel offers `/dev/kvm` was not checked; `node box/doctor.mjs` says it on the Pi |
@@ -62,6 +69,7 @@ Every part from C on sets its own paths first, so it also works in a new shell (
 ## A. Prepare the machine (once, as root: `su -`)
 
 ```bash
+apt-get update                                   # the list of packages: a fresh system finds neither acl nor busybox-static without it
 apt-get install -y acl e2fsprogs curl python3 busybox-static iproute2 util-linux procps
 useradd --create-home --shell /bin/bash --user-group sandboxvm
 useradd --create-home --shell /bin/bash --user-group sandboxworker
@@ -206,7 +214,7 @@ echo "exit=$?"
 
 **What it should print:** the kernel's lines (among them `Kernel command line:` with `root=/dev/vda ro`, added by
 Firecracker), then `TINYVM-READY uptime=0.8` (or so) once, then `reboot: Restarting system`, `Firecracker exiting
-successfully. exit_code=0` and `exit=0`. It takes about a second.
+successfully. exit_code=0` and `exit=0`. It takes about a second: 1.2 s in the run of 2026-12-29 ("What it costs" below).
 
 **When it does not,** read the last lines first:
 - `Permission denied` on `/dev/kvm`: the ACL of part A is missing (`getfacl -p /dev/kvm`), or you are not `sandboxvm` (`id -un`).
@@ -228,20 +236,22 @@ timeout --kill-after=5s 60s \
   /bin/busybox sh -c 'echo "BOX-READY pids=$(ls -d /proc/[0-9]* | wc -l) uid_map=$(cat /proc/self/uid_map | tr -s " ")"'
 ```
 
-**When it works:** one line, `BOX-READY pids=3 uid_map= 0 <sandboxworker's uid> 1`: the box sees only its own three
-processes (its shell, the shell's subshell and `ls`), and uid 0 inside is `sandboxworker` outside and nothing else.
+**When it works:** one line, `BOX-READY pids=4 uid_map= 0 <sandboxworker's uid> 1`: the box sees only its own processes (its
+shell, the shell's subshell, `ls` and `wc`), and uid 0 inside is `sandboxworker` outside and nothing else. We saw `pids=4` six
+times of six on 2026-12-29. A `pids=3` is as good: then `wc` had not started yet when `ls` looked. A number like the machine's
+own hundreds is not.
 
 **When it does not:** `unshare: fork failed: Resource temporarily unavailable` means `--nproc=64` was reached: it counts every
 thread `sandboxworker` runs on the machine, so end its other sessions (`ps -u sandboxworker`).
 
 ## F. Test the walls
 
-Each line is a claim; each should hold. We have tried 2, 3 and 4 only. Walls 1, 6, 8, 9, 10 and 11 change the init: build the
-disk as in part D afterwards.
+Each line is a claim; each should hold. On 2026-12-29 each held once, except wall 5, which has not been tried. Walls 1, 6, 8, 9,
+10 and 11 change the init: build the disk as in part D afterwards.
 
 1. **The VM runs as `sandboxvm`, not root and not you.** Put `sleep 5` on its own line before `reboot -f` in the init, build
-   the disk again (part D) and start part E. In a second terminal, as `sandboxvm`: `ps -o user=,pid=,args= -C firecracker`
-   prints `sandboxvm`.
+   the disk again (part D) and start part E. In a second terminal, as `sandboxvm`: `ps -o user:16=,pid=,args= -C firecracker`
+   prints `sandboxvm`. (Without the `:16`, `ps` cuts the name to `sandbox+`, and that would fit `sandboxworker` too.)
 2. **Root inside the namespace is the user outside.** `unshare --user --map-root-user -- cat /proc/self/uid_map` prints `0
    <that user's uid> 1`, as `sandboxvm` and as `sandboxworker`.
 3. **No network.** `unshare --user --map-root-user --net -- ip -brief link` shows only `lo`, and it is DOWN.
@@ -300,13 +310,38 @@ As root, if you want the machine back as it was: `setfacl -x u:sandboxvm /dev/kv
 - No VM gets a network device. A connection will be one declared door (vsock), and there is none yet.
 - A newer Firecracker or kernel is a new download: your yes, part C again, with new sizes and digests.
 
+## What it costs, measured once
+
+Measured on 2026-12-29 on the computer of the run above: x86_64 with 4 processors (AMD EPYC), Linux 6.8. That computer is
+itself a VM, so KVM is nested there, and on a computer that is no VM the numbers will differ. Firecracker v1.19.0, the guest
+kernel 6.18.65, 1 processor and 128 MiB for the guest, the disk of part D. The machine was quiet (a load below 1 at the
+start). Each number is the median of 7 runs, with the least and the most in brackets. For the first two rows the VM and the
+namespaces alone took turns.
+
+| What | Measured |
+|---|---|
+| From the start of part E's command to the first line of the program in the guest | 1.21 s (1.14 to 1.26); the guest's own clock says 0.81 s at that line |
+| From the start of that command to its end | 1.24 s (1.16 to 1.29) |
+| For comparison, the same namespaces and limits around one `busybox sh -c 'echo …'`, no VM: to its line | 0.006 s |
+| Processor time of one start, up to 5 s after the guest's line | 0.82 s (0.75 to 0.87) |
+| Memory of the Firecracker process on the host, 5 s after the guest's line, the guest only sleeping | 52 MiB resident (51.8 to 52.7) |
+| Processor time of that VM over the next 20 s | 0.05 % of one processor (0 to 0.1); that is one tick of the 10 ms clock in 20 s, so it says "next to nothing" and no more |
+| Ten VMs started at once: until the last guest's line | 3.56 s (3.40 to 3.61) |
+| Ten VMs at once: memory | 51 MiB resident for each process, 49 MiB of it its own (Pss); the host had about 400 MiB less available (316 to 477) |
+| Ten VMs at once, every guest sleeping: processor time over 20 s | 0.45 % of one processor for all ten together (0.35 to 0.55) |
+
+The memory is what the guest has touched of its 128 MiB, plus Firecracker itself. A guest that uses all of its memory can take
+all 128 MiB on the host and a little more (not measured here), and nothing here caps that (the gaps below). The makers' own
+numbers (up to 125 ms to the guest's first program, up to 5 MiB besides the guest's memory: `docs/walls.md`, section 5) are
+for a computer that is no VM; this run does not test them.
+
 ## What the tiny VM does not do yet
 
 Each of these is open:
 
 | Gap | Why |
 |---|---|
-| Start time, memory per VM, CPU at idle and ten VMs at once are not measured | they need a quiet machine, and medians of 7 runs taken in turns; part E's "about a second" comes from the one run of 2026-12-21 |
+| Start time, memory per VM, CPU at idle and ten VMs at once are measured on one computer only, and that one is itself a VM | "What it costs" above is nested KVM on AMD; on a computer that is no VM, on Intel and on ARM nothing is measured |
 | The box's own tests have not run inside the tiny VM | the tiny VM is not a wall of the box yet (`docs/walls.md`) |
 | A VM has no door: nothing in, nothing out | the one door is to be a vsock device whose host side answers for one declared target, with nothing else reachable |
 | The Firecracker process still sees every host file `sandboxvm` may read | a mount namespace hides nothing by itself; the jailer's chroot needs root. Landlock needs none (tried once on another computer: one folder readable, the rest denied, inherited) |

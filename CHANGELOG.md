@@ -41,6 +41,14 @@ installed Ubuntu 22.04.
   MB together (one step of 500 MB, or two of 256 MB; a second step of 500 MB is refused), under 2 GiB it is 1024 MB together
   (two steps of 500 MB). The rule stood there before, in one long sentence without a number. The box is unchanged. Two new
   tests hold the box to these sums and both pages to these numbers (#17).
+- The guide for the tiny VM, `docs/tiny-vm.md`, has now been run once: parts A to F on 2026-12-29, in a container on a
+  computer that is itself a VM (x86_64, AMD, Linux 6.8), with root used once, for part A. The start without root worked, and
+  walls 1 to 4 and 6 to 11 held. Wall 5, part G and part H were not run. Three faults of the guide are repaired: part A lacked
+  `apt-get update`, part W promised `pids=3` where 4 were seen, and the `ps` of wall 1 cut the user's name to `sandbox+`. A
+  new part, "What it costs, measured once", has the first measured numbers, each the median of 7 runs: about 1.2 s to the
+  guest's first line, 52 MiB for each VM, next to no processor time for a VM that sleeps, ten VMs ready after 3.6 s. All of
+  this is nested KVM, so a computer that is no VM will show other numbers. The tiny VM is still not built, and no code
+  changed (#20).
 - The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
   scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:
   GitHub's default setup of CodeQL, which no file here describes, whose version GitHub chooses, and which writes what it finds
