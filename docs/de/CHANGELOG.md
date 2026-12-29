@@ -47,6 +47,9 @@ Was sich sonst geändert hat:
   ihnen das erste `bwrap` im `PATH`, und das kann ein anderes sein als das, das die Box benutzt. Wo die Ordner keines enthalten,
   wird ein solcher Test mit diesem Grund ausgelassen, oder er ist damit rot, wo Stufe 2 erzwungen ist. Keine Wand hat sich
   geändert (#31).
+- GitHub führt die Tests auch bei einem Push nach `dev` aus (`ci.yml`). Bisher liefen sie nur für `main`: bei einem Pull
+  Request dorthin und bei einem Push dorthin. Sonst hat sich in dieser Datei nichts geändert: derselbe Job, dieselben
+  gebundenen Actions, dasselbe Recht, nur zu lesen.
 
 ## 2.2.3 (2026-12-28)
 

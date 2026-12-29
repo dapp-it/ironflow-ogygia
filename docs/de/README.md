@@ -257,8 +257,8 @@ Doppelpunkt dazwischen); kein Schritt darf dort schreiben können.
 GitHub ist die Webseite, die diesen Code aufbewahrt. Es kann die Tests jedes Mal ausführen, wenn sich der Code ändert, damit
 ein Fehler gesehen wird, bevor er dich erreicht.
 
-Bei jedem Pull Request nach `main` und bei jedem Push nach `main` laufen nur die Tests (`ci.yml`). Die Tests beginnen mit
-`box/doctor.mjs`: Wo er feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box
+Bei jedem Pull Request nach `main` und bei jedem Push nach `main` oder `dev` laufen nur die Tests (`ci.yml`). Die Tests
+beginnen mit `box/doctor.mjs`: Wo er feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box
 brauchen. Ein Lauf mit weniger bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener
 Test, der nicht sagt, warum. Kein Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml`
 entwirft eine Veröffentlichung (Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action ist

@@ -41,6 +41,8 @@ What else changed:
   by its bare name: the one of `box/calls.test.mjs`, and the worker of one test in `box/box.test.mjs`. Until now they ran the
   first `bwrap` on `PATH`, which can be another one than the box uses. Where the folders hold none, such a test is left out
   with that reason, or is red with it where tier 2 is forced. No wall changed (#31).
+- GitHub runs the tests on a push to `dev` too (`ci.yml`). Until now they ran only for `main`: on a pull request to it and on a
+  push to it. Nothing else in that file changed: the same job, the same pinned actions, the same read-only permission.
 
 ## 2.2.3 (2026-12-28)
 
