@@ -42,10 +42,20 @@ function alone(file, pattern, programs, tier) {
  *  start (words, one line a start) and then becomes the box's own. The tier is the one of this run. So a test can see whether a box that
  *  the other test starts, also one in a child with an env of its own, takes its programs from the folders OGYGIA_PROGRAMS names. */
 export function noting(file, pattern, scratch, name = "bwrap") {
+  const own = program(name); assert.ok(own, `${name === "bwrap" ? NO_BWRAP : `${name}${name === "flock" ? " (util-linux)" : ""} is not in the folders the box starts its programs from`} (OGYGIA_PROGRAMS names others)`);
   const other = scratch(`other-${name}-`), marker = join(scratch("marker-"), "words");
-  writeFileSync(join(other, name), `#!/bin/sh\necho "$*" >> ${marker}\nexec ${program(name)} "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(other, name), `#!/bin/sh\necho "$*" >> ${marker}\nexec ${own} "$@"\n`, { mode: 0o755 });
   const made = alone(file, pattern, [other, ...FOLDERS.folders].join(":"), process.env.OGYGIA_TIER);
   return { ...made, words: existsSync(marker) ? readFileSync(marker, "utf8").split("\n").filter(Boolean) : [] };
+}
+
+/** The tests of a test file whose names hold pattern, run twice where the box's folders hold every program it starts but this one:
+ *  left with OGYGIA_TIER=1, forced with OGYGIA_TIER=2. So a test can see that a test which needs this program is left out with a reason
+ *  that names it, and is red and names it where a tier is forced. */
+export function triedWithout(file, pattern, scratch, name) {
+  const none = scratch(`no-${name}-`);
+  for (const one of ["bwrap", "prlimit", "sh", "python3", "flock"]) { const found = program(one); if (found && one !== name) symlinkSync(found, join(none, one)); }
+  return { left: alone(file, pattern, none, "1"), forced: alone(file, pattern, none, "2") };
 }
 
 /** That one test, run three times, to see which bubblewrap a helper of that test starts. other: noting() of it. left: the folders hold no

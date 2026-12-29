@@ -25,6 +25,13 @@ Tests auf einem installierten Ubuntu 22.04.
   Doktor und alle Tests einmal auf 18.15.0: 181 Tests, 179 bestanden, keiner schlug fehl, 2 übersprungen; `INSTALL.md` sagt,
   wo. Die Texte und die node-Zeile des Doktors sagen nicht mehr, dass die Tests nur auf 24 liefen. Ob 18.15.0 die älteste
   Version bleibt und ob GitHub die Tests auch darauf ausführt, entscheidet der Eigentümer; das ist noch offen (#14).
+- Auf einem Computer ohne `flock` (util-linux) waren drei Tests der Platzansprüche rot, und die Ausgabe des ersten sagte nur
+  „expected 'function', actual 'undefined'“. Sie brauchen die Sperre, unter der die Box den Platz ihrer Schritte zählt, und
+  keine Wand. Sie werden dort jetzt ausgelassen, mit einem Grund, der `flock` und die Ordner nennt, in denen die Box gesucht
+  hat (`FLOCK` in `box/tiers.mjs`); der Workflow kennt diesen Grund. Mit `OGYGIA_TIER=2` laufen sie weiter und sind rot, wie
+  bei jedem fehlenden Teil, und der erste gibt jetzt den eigenen Satz der Box aus, der `flock` nennt. Ein neuer Test führt
+  die drei auf beide Arten mit einem Ordner von Programmen aus, in dem kein `flock` liegt. Die Box hatte schon vorher recht
+  und ist unverändert: Sie lehnt ab und sagt, warum (#29).
 
 - Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
   den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt

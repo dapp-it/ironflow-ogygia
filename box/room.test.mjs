@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CLEAN_MS, FLOOR, LEAVE_FREE_LEAST, claimed, emptied, leaveFree, notPlain, printed, roomFault, watched, watching } from "./room.mjs";
-import { PROGRAMS, below, noting, walled } from "./walls.fixture.mjs";
+import { PROGRAMS, below, noting, triedWithout, walled } from "./walls.fixture.mjs";
 import { runEntry as started } from "./box.mjs";
 import { drop, scratch } from "./scratch.mjs";
-import { BOX } from "./tiers.mjs";
+import { BOX, FLOCK } from "./tiers.mjs";
 
 const runEntry = walled(started);
 
@@ -112,10 +112,11 @@ test("a step's own disk must be at most half of what the box leaves free, and a 
   assert.equal(watched([folder], 8, { free: () => 2000, floor: 2001, end: () => ended++ }).over(), "the disk of this computer is nearly full, so it was ended"); assert.equal(ended, 1);
 });
 
-test("steps at once: the disk of the steps of this box that run now, the new one's with it, may be at most half of what the box leaves free; a step gives its own back, once", () => {
+test("steps at once: the disk of the steps of this box that run now, the new one's with it, may be at most half of what the box leaves free; a step gives its own back, once", { skip: FLOCK }, () => {
   const floor = { bytes: 1024 * MB, from: "OGYGIA_LEAVE_FREE" }, running = new Set(), claims = scratch("state-"), take = (diskMb) => claimed(diskMb, { floor, running, claims });
   const over = (diskMb, taken, steps) => ({ fault: `its diskMb ${diskMb} and the ${taken} MB of the ${steps} of this box running now are more than half of the 1073741824 bytes the box leaves free (OGYGIA_LEAVE_FREE): each step may write all of its own between two looks of the watcher` });
   const first = take(300), second = take(200);
+  assert.equal(first.fault, undefined, first.fault);
   assert.equal(typeof first.release, "function"); assert.equal(typeof second.release, "function");
   assert.deepEqual(take(13), over(13, 500, "2 steps")); assert.equal(running.size, 2, "a refused step takes nothing");
   const third = take(12); assert.equal(typeof third.release, "function", "512 MB of 1 GiB is half, not more");
@@ -170,7 +171,7 @@ function box(state, { floor = String(1024 * MB), programs } = {}) {
   };
 }
 
-test("two boxes on one computer count each other's steps: their claims of disk lie in this user's own state folder, changed under flock's lock, and a box that ended leaves nothing that counts", { timeout: 60000 }, async (t) => {
+test("two boxes on one computer count each other's steps: their claims of disk lie in this user's own state folder, changed under flock's lock, and a box that ended leaves nothing that counts", { skip: FLOCK, timeout: 60000 }, async (t) => {
   const state = scratch("state-"), claims = join(state, "ogygia"), one = box(state), other = box(state);
   const over = (diskMb, taken, steps, floor = "OGYGIA_LEAVE_FREE") => `its diskMb ${diskMb} and the ${taken} MB of the ${steps} of the boxes of this user on this computer running now are more than half of the 1073741824 bytes the box leaves free (${floor}): each step may write all of its own between two looks of the watcher`;
   const first = await one.hold(400); t.after(first.end); assert.equal(first.said, "taken");
@@ -203,10 +204,25 @@ test("two boxes on one computer count each other's steps: their claims of disk l
   }
 });
 
-test("the boxes of that test take flock from the folders this run names: with OGYGIA_PROGRAMS naming a folder that holds another flock, their claims are locked by that one", { timeout: 120000 }, () => {
+test("the boxes of that test take flock from the folders this run names: with OGYGIA_PROGRAMS naming a folder that holds another flock, their claims are locked by that one", { skip: FLOCK, timeout: 120000 }, () => {
   const seen = noting(fileURLToPath(import.meta.url), "two boxes on one computer count each other's steps", scratch, "flock");
   assert.equal(seen.status, 0, seen.said); assert.match(seen.said, /^# pass 1$/m, "the one test ran there");
   assert.ok(seen.words.length > 0 && seen.words.every((words) => words.startsWith("--exclusive --wait ")), `the flock that OGYGIA_PROGRAMS names noted ${seen.words.length} starts`);
+});
+
+test("where the box's folders hold no flock, each test that needs the lock on the claims of disk is left out and its reason names flock; with OGYGIA_TIER=2 each is red, and its output names flock too", { timeout: 120000 }, () => {
+  const needing = ["steps at once: the disk of the steps of this box", "two boxes on one computer count each other's steps", "the boxes of that test take flock from the folders"];
+  const { left, forced } = triedWithout(fileURLToPath(import.meta.url), needing.join("|"), scratch, "flock");
+  const lines = (said, word) => said.split("\n").filter((line) => new RegExp(`^${word} \\d+ - `).test(line) && needing.some((name) => line.includes(name)));
+  assert.equal(left.status, 0, left.said);
+  assert.equal(lines(left.said, "ok").length, 3, left.said);
+  for (const line of lines(left.said, "ok")) assert.match(line, / # SKIP flock \(util-linux\) is not in the folders the box starts its programs from/, "left out, and the reason names flock");
+  assert.notEqual(forced.status, 0, "a forced tier leaves none of them out");
+  assert.equal(lines(forced.said, "not ok").length, 3, forced.said);
+  for (const name of needing) {
+    const from = forced.said.indexOf(`not ok ${lines(forced.said, "not ok").find((line) => line.includes(name)).match(/\d+/)[0]} - `), to = forced.said.indexOf("\n  ...", from);
+    assert.match(forced.said.slice(from, to), /flock \(util-linux\)/, `the output of the red test "${name}" names flock`);
+  }
 });
 
 test("two boxes at once on one computer: the second box's step is refused while the disk of both is more than half of what the boxes leave free, and runs once the first box's step has ended", { skip: BOX, timeout: 60000 }, async () => {

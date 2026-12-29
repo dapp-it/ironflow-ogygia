@@ -23,6 +23,13 @@ installed Ubuntu 22.04.
   and all tests ran once on 18.15.0: 181 tests, 179 passed, none failed, 2 skipped; `INSTALL.md` says where. The texts and
   the doctor's node line no longer say that the tests ran on 24 only. Whether 18.15.0 stays the oldest version, and whether
   GitHub runs the tests on it too, is the owner's decision and still open (#14).
+- On a computer without `flock` (util-linux) three tests of the disk claims were red, and the output of the first one said
+  only "expected 'function', actual 'undefined'". They need the lock under which the box counts the disk of its steps, and
+  no wall. They are now left out there, with a reason that names `flock` and the folders the box looked in
+  (`FLOCK` in `box/tiers.mjs`); the workflow knows this reason. With `OGYGIA_TIER=2` they still run and are red, as for
+  every missing part, and the first one now prints the box's own sentence, which names `flock`. A new test runs the three
+  both ways with a folder of programs that holds no `flock`. The box was right before and is unchanged: it refuses and says
+  why (#29).
 
 - The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
   scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:
