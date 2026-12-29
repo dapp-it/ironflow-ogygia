@@ -43,6 +43,9 @@ What else changed:
   with that reason, or is red with it where tier 2 is forced. No wall changed (#31).
 - GitHub runs the tests on a push to `dev` too (`ci.yml`). Until now they ran only for `main`: on a pull request to it and on a
   push to it. Nothing else in that file changed: the same job, the same pinned actions, the same read-only permission.
+- The test of the system calls from 424 on asks for at least 25 of them, no longer 30. The headers of Linux 5.15 (Ubuntu 22.04)
+  name 424 to 448, which is 25, so the test was red there with nothing wrong. Every call a header names is still compared name
+  for name.
 
 ## 2.2.3 (2026-12-28)
 

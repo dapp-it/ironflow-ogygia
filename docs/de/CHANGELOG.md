@@ -50,6 +50,9 @@ Was sich sonst geändert hat:
 - GitHub führt die Tests auch bei einem Push nach `dev` aus (`ci.yml`). Bisher liefen sie nur für `main`: bei einem Pull
   Request dorthin und bei einem Push dorthin. Sonst hat sich in dieser Datei nichts geändert: derselbe Job, dieselben
   gebundenen Actions, dasselbe Recht, nur zu lesen.
+- Der Test der Systemaufrufe ab 424 verlangt mindestens 25 davon, nicht mehr 30. Die Header von Linux 5.15 (Ubuntu 22.04)
+  nennen 424 bis 448, das sind 25; der Test war dort also rot, ohne dass etwas falsch war. Jeder Aufruf, den ein Header nennt,
+  wird weiterhin Name für Name verglichen.
 
 ## 2.2.3 (2026-12-28)
 

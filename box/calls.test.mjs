@@ -354,7 +354,9 @@ test("since Linux 5.1 a new call has one number on every processor: from 424 on,
     if (shared[number] && shared[number].name !== name) assert.fail(`${number} is ${shared[number].name} on ${shared[number].arch} and ${name} on ${arch}`);
     shared[number] = { name, arch };
   }
-  assert.ok(Object.keys(shared).length >= 30, `${Object.keys(shared).length} calls from 424 on`);
+  // 25: what the oldest headers this is run with name, those of Linux 5.15 (Ubuntu 22.04): 424 to 448. A newer header names more, and
+  // every one of them is compared below, name for name; the 25 only says that a source was read at all and not an empty one.
+  assert.ok(Object.keys(shared).length >= 25, `${Object.keys(shared).length} calls from 424 on`);
   // up to the newest call a source here names (an older header or Go names fewer; above it, the Go table the review read holds them)
   const newest = Math.max(...Object.keys(shared).map(Number).filter((number) => number < ARM_OWN.from));
   for (const arch of Object.keys(ARCHES)) for (const [name, number] of Object.entries(ALL(arch))) if (number >= 424 && number <= newest) assert.equal(shared[number]?.name, name, `${arch} ${name}`);
