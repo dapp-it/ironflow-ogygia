@@ -39,8 +39,10 @@ Walls 1 to 12 held, wall 5 with both halves this time. Not run this time: parts 
 computer. Not tried: a VM behind the launcher on a kernel whose Landlock is version 5 or newer, which Debian 13 has. Only the
 launcher's own tests have run on such a kernel, on GitHub's runner with version 8; they passed, and they start no VM.
 
-**Later that day one more thing was looked at,** on the same computer: what is left when a process of the start is killed.
-One thing was left, the start line of parts E and W got one more line against it, and wall 13 of part F shows it.
+**Later that day two more things were looked at,** on the same computer. First, what is left when a process of the start
+is killed: one thing was left, the start line of parts E and W got one more line against it, and wall 13 of part F shows it.
+Second, whether a limit on the number of processes holds in the VM's namespaces: it does, part E now names one, and wall 14
+shows it.
 
 To test on a machine of your own with Debian 13 (x86_64) installed, or with Debian 12 and a kernel 6.2 or newer: the launcher
 of part E needs Landlock version 3, and Debian 12's own kernel 6.1 is too old for that. It is Firecracker without its jailer:
@@ -247,7 +249,7 @@ sentence that begins with `the tiny VM does not start`: the VM will not start he
 T="$HOME/tinyvm"; W="$T/work"; cd "$W"
 timeout --kill-after=5s 60s \
   setpriv --pdeathsig KILL -- \
-  prlimit --nofile=256:256 --core=0:0 --cpu=60 -- \
+  prlimit --nofile=256:256 --core=0:0 --cpu=60 --nproc=64 -- \
   unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
   /usr/bin/python3 -I "$T/confine.py" start "$T/bin/firecracker" "$W/vm.json" 2>&1 | cat
 echo "exit=${PIPESTATUS[0]}"
@@ -261,6 +263,11 @@ output, and `cat` stands between. `${PIPESTATUS[0]}` is the exit code of the sta
 `setpriv --pdeathsig KILL` stands right behind `timeout`: it asks the kernel to kill what follows as soon as `timeout`
 dies. `timeout` watches the VM's time, and without that line a `timeout` that is killed leaves the VM running with nobody
 watching (wall F13). Part B checks that `setpriv` is there; on Ubuntu 24.04 it came with `util-linux`, as `unshare` does.
+
+`--nproc=64` bounds the number of processes and threads: this start can make no new one while `sandboxvm` runs 64 on the
+whole computer. One VM is six of them: `timeout`, `unshare`, `cat` and three threads of Firecracker. The limit counts every
+thread of `sandboxvm` on the whole computer, so ten VMs at once is about the most (wall F14). The processes inside the guest
+are not meant: the guest's own kernel counts them.
 
 **What it should print:** the kernel's lines (among them `Kernel command line:` with `root=/dev/vda ro`, added by
 Firecracker), then `TINYVM-READY uptime=0.8` (or so) once, then `reboot: Restarting system`, `Firecracker exiting
@@ -293,6 +300,9 @@ disk that can be written and a socket for vsock. Firecracker opened these four a
     network device for example. The launcher lets through only what it can name.
 - `Permission denied` on `/dev/kvm`: the ACL of part A is missing (`getfacl -p /dev/kvm`), or you are not `sandboxvm` (`id -un`).
 - `unshare: ... Operation not permitted`: user namespaces are off on this machine; part B's `userns-ok` did not print.
+- `unshare: fork failed: Resource temporarily unavailable`, `Failed to spawn vCPU thread`, or no line of the guest at all
+  until `timeout` ends the VM (`exit=124` or `exit=137`): `--nproc=64` was reached. It counts every thread `sandboxvm` runs
+  on the machine, so end its other sessions and VMs (`ps -u sandboxvm -L`).
 - `Kernel panic ... VFS: Unable to mount root fs`: the disk is not ext4; part D again.
 - no `TINYVM-READY`: busybox is not the static one (`busybox-static-ok` in part B), or the init is not executable.
 - `exit=137` after about 65 seconds: the guest did not end and `timeout` ended it (wall F8); `TINYVM-READY` twice or
@@ -322,8 +332,8 @@ thread `sandboxworker` runs on the machine, so end its other sessions (`ps -u sa
 ## F. Test the walls
 
 Each line is a claim; each should hold. On 2026-12-29 walls 1 to 11 held once without the launcher, of wall 5 only the first
-half; then walls 1 to 12 held once with the VM behind the launcher, wall 5 with both halves. Wall 13 came after that and held
-once. Walls 1, 6, 8, 9, 10, 11 and 13 change the init: build the disk as in part D afterwards.
+half; then walls 1 to 12 held once with the VM behind the launcher, wall 5 with both halves. Walls 13 and 14 came after that and
+held once. Walls 1, 6, 8, 9, 10, 11 and 13 change the init: build the disk as in part D afterwards.
 
 1. **The VM runs as `sandboxvm`, not root and not you.** Put `sleep 5` on its own line before `reboot -f` in the init, build
    the disk again (part D) and start part E. In a second terminal, as `sandboxvm`: `ps -o user:16=,pid=,args= -C firecracker`
@@ -385,6 +395,18 @@ once. Walls 1, 6, 8, 9, 10, 11 and 13 change the init: build the disk as in part
     ran on until `timeout` ended it after about 65 seconds, and then nothing was left.) One thing does stay, with a VM
     other than this guide's: a VM with a vsock device leaves its socket file behind, also when it ends well. The next
     start with the same path then ends with `Error binding to the host-side Unix socket`. Remove the file before each start.
+14. **The number of processes is bounded.** As `sandboxvm`, take the start of part E and put a loop in place of its line
+    with the launcher: `/bin/busybox sh -c 'trap "echo STARTED=\$i" EXIT; i=0; while [ $i -lt 200 ]; do sleep 20 & i=$((i+1)); done' 2>&1 | cat`.
+    It prints `sh: can't fork: Resource temporarily unavailable`, then `STARTED=` with a number below 64, and `exit=2`. Now
+    see that this check can fail: take `--nproc=64` out of the line, and it prints `STARTED=200` and `exit=0`. (Seen on
+    2026-12-29: `STARTED=59` with the limit and `STARTED=200` without. The limit holds for root inside the user namespace,
+    for processes and for threads: a program that started them without end stopped at 20 and at 40 as well. It counts
+    every thread `sandboxvm` runs on the whole computer, not this start's alone. One VM is six, and with the one shell
+    that starts it seven: the VM of part E booted with `--nproc=7`, twice of two. With one less, three times of three,
+    Firecracker said `Successfully started microvm`, but no line of the guest came and `timeout` ended the VM. With two
+    less it said `Failed to spawn vCPU thread`, and below that `unshare` said `fork failed`. With three more processes of
+    `sandboxvm` beside it, the VM needed three more. Ten VMs at once all booted with 64.) This bounds the number, not the
+    memory: the cap on the host memory of Firecracker is still open (part G).
 
 ## G. Optional: limits by cgroup (only if your systemd delegates them)
 
@@ -504,5 +526,5 @@ Each of these is open:
 ## What to send back
 
 Please open an issue in this repository, whether it works or not: the part and the line where it stopped, with the last ten
-lines of output; or, if all of F held, "F 1-13 held", the `uptime=` value of three runs of part E, its `Kernel command line:`
+lines of output; or, if all of F held, "F 1-14 held", the `uptime=` value of three runs of part E, its `Kernel command line:`
 line, the `exit=` value of wall 10, the `BOX-READY` line of part W, and what `uname -r` and `confine.py abi` print.

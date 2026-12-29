@@ -27,8 +27,15 @@ Why 3.1.1: a guide is repaired and tests hold it to that; there is nothing new t
   the VM started again. After a killed `cat`, or a killed shell that had started the line, the VM ran on until `timeout`
   ended it after about 65 seconds. One thing stays, with a VM other than the guide's: a VM with a vsock device leaves its
   socket file behind, and the next start with the same path fails until the file is removed (#36).
-- Tests: one more test in `vm/confine.test.mjs` holds both start lines of the guide, in both languages, to the line with
-  `setpriv`. It was red before the repair. GitHub's floor for these tests goes from 14 to 15.
+- New in the guide: the start of the VM, part E, bounds the number of processes with `--nproc=64`, as part W did. Before,
+  Firecracker could start as many processes and threads on the host as its user may. Two things were found out first, on
+  2026-12-29. The limit holds for root inside the VM's user namespace: a program that started processes or threads without
+  end stopped at the number, and without the limit it did not stop. And one VM is six threads (`timeout`, `unshare`, `cat`
+  and three of Firecracker): with the one shell that starts it the VM booted with a limit of 7 and not with 6, and ten VMs
+  at once booted with 64. The limit counts every thread of the VM's user on the whole computer. Wall 14 of part F shows
+  it, with a case in which the check fails. The cap on the host memory of Firecracker is still open (#24).
+- Tests: two more tests in `vm/confine.test.mjs` hold both start lines of the guide, in both languages, to the line with
+  `setpriv` and to `--nproc=64`. Each was red before its repair. GitHub's floor for these tests goes from 14 to 16.
 
 ## 3.1.0 (2026-12-29)
 

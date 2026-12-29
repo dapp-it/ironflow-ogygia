@@ -324,6 +324,12 @@ test("the guide's two starts end with their first process: behind each timeout s
   }
 });
 
+test("the guide's two starts bound the number of processes: the VM's line names the same number as the worker's, or Firecracker may start as many as its user may", (t) => {
+  if (!existsSync(join(HOME, "docs/tiny-vm.md"))) return t.diagnostic("vm/ lies here without its repository, so there is no guide to hold");
+  for (const page of ["docs/tiny-vm.md", "docs/de/tiny-vm.md"])
+    for (const { at, after } of starts(page)) assert.equal(after[1], "  prlimit --nofile=256:256 --core=0:0 --cpu=60 --nproc=64 -- \\", `${page}, the second line after line ${at}`);
+});
+
 test("GitHub holds these tests to a floor of their own: every test here that needs no Firecracker, so one of them lost or left out is red there", (t) => {
   if (!existsSync(join(HOME, ".github"))) return t.diagnostic("vm/ lies here without its repository, so there is no workflow to hold");
   const workflow = readFileSync(join(HOME, ".github/workflows/ci.yml"), "utf8"), own = readFileSync(fileURLToPath(import.meta.url), "utf8");

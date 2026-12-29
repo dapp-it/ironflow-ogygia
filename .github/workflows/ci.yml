@@ -71,7 +71,7 @@ jobs:
           # the tests of the tiny VM's launcher (vm/) that need Landlock in the runner's kernel, Python and nothing else, all of
           # them: the two others need Firecracker itself, which no workflow here fetches. A runner whose kernel has no Landlock
           # passes fewer and is red: then nothing here shows that the launcher confines anything
-          FLOOR_VM: '15'
+          FLOOR_VM: '16'
           # the most seconds all tests together may take. They take about twenty. Tests that do not end say nothing by themselves:
           # GitHub ends the job at its own limit, and what the tests had printed into their file by then is lost. So the step ends
           # them long before that, shows what still ran, and is red.

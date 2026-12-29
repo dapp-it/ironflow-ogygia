@@ -30,8 +30,17 @@ Warum 3.1.1: Eine Anleitung wird repariert, und Tests halten sie daran fest; es 
   beendeten Shell, die die Zeile gestartet hatte, lief die VM weiter, bis `timeout` sie nach etwa 65 Sekunden beendete.
   Eines bleibt, bei einer anderen VM als der der Anleitung: Eine VM mit einem vsock-Gerät lässt ihre Socket-Datei zurück,
   und der nächste Start mit demselben Pfad schlägt fehl, bis die Datei entfernt ist (#36).
-- Tests: Ein weiterer Test in `vm/confine.test.mjs` hält beide Startzeilen der Anleitung, in beiden Sprachen, an der Zeile
-  mit `setpriv` fest. Er war vor der Reparatur rot. GitHubs Untergrenze für diese Tests steigt von 14 auf 15.
+- Neu in der Anleitung: Der Start der VM, Teil E, begrenzt die Zahl der Prozesse mit `--nproc=64`, wie Teil W es schon
+  tat. Vorher konnte Firecracker auf dem Host so viele Prozesse und Threads starten, wie sein Benutzer darf. Zwei Dinge
+  wurden zuerst herausgefunden, am 2026-12-29. Die Grenze hält für root im Benutzer-Namensraum der VM: Ein Programm, das
+  Prozesse oder Threads ohne Ende startete, hörte bei der Zahl auf, und ohne die Grenze hörte es nicht auf. Und eine VM
+  sind sechs Threads (`timeout`, `unshare`, `cat` und drei von Firecracker): Mit der einen Shell, die sie startet, startete
+  die VM mit einer Grenze von 7 und nicht mit 6, und zehn VMs gleichzeitig starteten mit 64. Die Grenze zählt jeden Thread
+  des Benutzers der VM auf dem ganzen Computer. Wand 14 in Teil F zeigt es, mit einem Fall, in dem die Prüfung
+  fehlschlägt. Die Obergrenze für den Speicher von Firecracker auf dem Host ist weiter offen (#24).
+- Tests: Zwei weitere Tests in `vm/confine.test.mjs` halten beide Startzeilen der Anleitung, in beiden Sprachen, an der
+  Zeile mit `setpriv` und an `--nproc=64` fest. Jeder war vor seiner Reparatur rot. GitHubs Untergrenze für diese Tests
+  steigt von 14 auf 16.
 
 ## 3.1.0 (2026-12-29)
 
