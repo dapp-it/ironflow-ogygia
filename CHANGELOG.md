@@ -36,9 +36,11 @@ installed Ubuntu 22.04.
 - The test "outputs that cannot be watched are said before a step runs, and a folder is removed whatever lies in it" no
   longer starts `python3`. It was red where `python3` is missing, though it tries no wall. It now builds its folder, 400
   folders deep, with Node.js itself, one step at a time, and checks that the folder is deeper than a path can name. A new
-  test runs it where `PATH` names one empty folder. Still open: one test of `box/result.test.mjs`, "a named pipe a step left
-  is refused at once", needs `mkfifo` (coreutils), because Node.js cannot make a pipe by itself. Without `mkfifo` it is red
-  and says "mkfifo (coreutils) makes the pipe"; it is not left out (#12).
+  test runs it where `PATH` names one empty folder. One more test of tier 1 needs a program: "a named pipe a step left is
+  refused at once" in `box/result.test.mjs` needs `mkfifo` (coreutils), because Node.js cannot make a pipe by itself. It was
+  red without `mkfifo`. It is now left out there, with a reason of its own that names `mkfifo` (`MKFIFO` in `box/tiers.mjs`),
+  and the workflow knows this reason. With `OGYGIA_TIER=2` it still runs and is red, and says "mkfifo (coreutils) makes the
+  pipe". A new test runs it both ways where `PATH` names one empty folder (#12).
 - `INSTALL.md`, part 3 of the Raspberry Pi guide, now says beside its `export OGYGIA_LEAVE_FREE=1073741824` line how large
   the floor must be: at least twice the `diskMb` of all steps that run at once, added up, in bytes. Under 1 GiB that is 512
   MB together (one step of 500 MB, or two of 256 MB; a second step of 500 MB is refused), under 2 GiB it is 1024 MB together

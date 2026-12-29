@@ -38,10 +38,12 @@ Tests auf einem installierten Ubuntu 22.04.
 - Der Test „outputs that cannot be watched are said before a step runs, and a folder is removed whatever lies in it“ startet
   kein `python3` mehr. Er war rot, wo `python3` fehlt, obwohl er keine Wand ausprobiert. Er baut seinen Ordner, 400 Ordner
   tief, jetzt mit Node.js selbst, Schritt für Schritt, und prüft, dass der Ordner tiefer ist, als ein Pfad benennen kann. Ein
-  neuer Test führt ihn dort aus, wo `PATH` einen einzigen leeren Ordner nennt. Noch offen: Ein Test von
-  `box/result.test.mjs`, „a named pipe a step left is refused at once“, braucht `mkfifo` (coreutils), weil Node.js allein
-  keine Pipe anlegen kann. Ohne `mkfifo` ist er rot und sagt „mkfifo (coreutils) makes the pipe“; er wird nicht ausgelassen
-  (#12).
+  neuer Test führt ihn dort aus, wo `PATH` einen einzigen leeren Ordner nennt. Noch ein Test der Stufe 1 braucht ein
+  Programm: „a named pipe a step left is refused at once“ in `box/result.test.mjs` braucht `mkfifo` (coreutils), weil Node.js
+  allein keine Pipe anlegen kann. Ohne `mkfifo` war er rot. Er wird dort jetzt ausgelassen, mit einem eigenen Grund, der
+  `mkfifo` nennt (`MKFIFO` in `box/tiers.mjs`), und der Workflow kennt diesen Grund. Mit `OGYGIA_TIER=2` läuft er weiter und
+  ist rot und sagt „mkfifo (coreutils) makes the pipe“. Ein neuer Test führt ihn auf beide Arten dort aus, wo `PATH` einen
+  einzigen leeren Ordner nennt (#12).
 - `INSTALL.md`, Teil 3 der Anleitung für den Raspberry Pi, sagt jetzt neben seiner Zeile
   `export OGYGIA_LEAVE_FREE=1073741824`, wie groß die Untergrenze sein muss: mindestens das Doppelte des `diskMb` aller
   Schritte zusammen, die gleichzeitig laufen, in Bytes. Unter 1 GiB sind das zusammen 512 MB (ein Schritt mit 500 MB oder
