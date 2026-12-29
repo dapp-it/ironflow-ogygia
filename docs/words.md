@@ -2,7 +2,7 @@
 
 **Deutsch:** [de/words.md](de/words.md)
 
-What this page is: a short explanation of each special word in the texts of ogygia, and why the word matters here. Read it
+What this page is: a short explanation of each special word in the texts of Ogygia, and why the word matters here. Read it
 when a word in another page stops you. The words are in the order of the alphabet.
 
 ### Administrator, root, sudo
@@ -106,7 +106,7 @@ the program needs.
 ### Release, tag
 
 A tag is a name that is fixed to one exact state of the code. A release is a tag with a packed copy of the code that people
-can download. Why it matters here: no release of ogygia has been published yet.
+can download. Why it matters here: no release of Ogygia has been published yet.
 
 ### Runtime
 

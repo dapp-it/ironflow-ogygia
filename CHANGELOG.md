@@ -8,6 +8,83 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 3.0.0 (2026-12-29)
+
+This version renames things, and the install guide gets one new part. The box does what it did in 2.2.3, with one repair: when
+a link in a step's outputs is called `old`. The other repairs are repairs of tests.
+
+This repository uses only its own names now. The names that an earlier project left are gone.
+
+**Breaking:**
+
+- The variable in which a step finds its evidence folder is now `OGYGIA_OUT`. Until 2.2.3 it was `LAB_OUT`. A program in a
+  step that reads the old variable must change: the box no longer sets it. A caller who passes on or declares the new
+  variable is refused with the same sentence as for `TMPDIR`, since the box sets both alone. The old name is an ordinary name
+  now: the box neither sets it nor refuses it.
+- The name of a step's control group now starts with `ogygia-step-` (`GROUP` in `box/limits.mjs`). A program of yours that
+  finds these groups by their name must change. A group that a box before 3.0.0 left behind carries the earlier name, so
+  neither the first runner nor `cleared` removes it: do that yourself (`rmdir`) while no older box runs.
+
+**Known issues:**
+
+- On an installed Ubuntu 22.04 (Linux 5.15, ext4, Node.js 26 from nvm, a bubblewrap 0.13.1 built by the user) a user ran the
+  tests of the box twice for the commit 9a0e018, 174 tests each time. First run: 142 passed, 8 failed, 24 skipped. Second run:
+  145 passed, 5 failed, 24 skipped. The five are the ones repaired in this version (below).
+- Three tests were red in the first run only: "the example's program cannot change what it reads", "a link the example's
+  program leaves as its result", and "a step that reserves many files, each just under its limit". They passed in the second
+  run and in five more runs of `box/example.test.mjs` and `box/room.test.mjs`. The output of the first run was not kept, so the
+  cause is not known. If you see one of them red, please add its output, your kernel and your file system to issue #32.
+- Not confirmed on that computer yet: the doctor's `exit=0`, and a run of the tests with the repairs.
+
+What else changed:
+
+- The tests use names of this repository (`ogygia-test-`, `ogygia-worker`), and invented names for a caller's variables.
+- A test fails when one of the old names returns in a file of this repository. The line above that says what the variable
+  was called is its only exception.
+- INSTALL.md has a part for Ubuntu 22.04 (jammy). Its package of bubblewrap is 0.6.1, updates included, and the box needs 0.8.0
+  or newer; the guide had no answer to that. The part says how to build a newer bubblewrap into a folder of your own and leave
+  the system's alone, how to tell the box where it is (`OGYGIA_PROGRAMS`), and what to do when systemd 249 hands a user's
+  services no cpu. No check of the box or the doctor changed. What was tried: the build in a container of Ubuntu 22.04, and the
+  doctor and all tests of the box with the bubblewrap 0.13.1 built there, on Ubuntu 24.04. A user saw on an installed
+  Ubuntu 22.04 that `box/delegated.mjs` stops with "the group offers no cpu", so the systemd setting is a step of its own. That
+  user then ran the tests there with a bubblewrap 0.13.1 of their own build: the box closes steps there, and the five tests
+  that were red in both runs are the five repairs below. The known issues above have the numbers and what is not confirmed
+  (#30).
+- Two helpers of the tests start bubblewrap from the folders the box starts its programs from (`OGYGIA_PROGRAMS`), no longer
+  by its bare name: the one of `box/calls.test.mjs`, and the worker of one test in `box/box.test.mjs`. Until now they ran the
+  first `bwrap` on `PATH`, which can be another one than the box uses. Where the folders hold none, such a test is left out
+  with that reason, or is red with it where tier 2 is forced. No wall changed (#31).
+- GitHub runs the tests on a push to `dev` too (`ci.yml`). Until now they ran only for `main`: on a pull request to it and on a
+  push to it. Nothing else in that file changed: the same job, the same pinned actions, the same read-only permission.
+- The test of the system calls from 424 on asks for at least 25 of them, no longer 30. The headers of Linux 5.15 (Ubuntu 22.04)
+  name 424 to 448, which is 25, so the test was red there with nothing wrong. Every call a header names is still compared name
+  for name.
+- Three tests gave a child an env of their own and lost `OGYGIA_PROGRAMS` in it, so the box in the child took the system's
+  folders: the test of `box/delegated.mjs` and the test of `OGYGIA_TIER` in `box/doctor.test.mjs`, and the boxes of the test of
+  two boxes in `box/room.test.mjs`. Where the system's bubblewrap is too old (Ubuntu 22.04), the first one was red. They hand
+  the variable on now when it is set. Two new tests hold that: a bubblewrap, and a `flock`, that `OGYGIA_PROGRAMS` names and
+  that notes each start is the one these children start. No wall changed.
+- The test "a boxed step runs under the filter" started `node` by its bare name. A Node.js installed with nvm lies in the home
+  folder, which the box rightly shows no step, so the step found no `node` and the test was red. Where the node that runs the
+  tests lies outside the test's `runtime`, the test now adds that one version's own folder to it, read-only, and starts node by
+  its real path. It never adds the home folder or a folder that holds it: then the test is red and says so. The box did not change.
+- The test "node, python3 and sh run in the closed box" is two tests now. `sh` and `python3` are always tested. The part for
+  `node` is a test of its own. It is left out, with the reason "no node lies in the folders box/example.mjs shows a step", where
+  the only `node` lies outside those folders, as one installed with nvm does: a node in the home folder is no missing part of
+  the box, so this holds where tier 2 is forced too. `box/example.mjs` stays as it is, since the README shows it word for word.
+  `ci.yml` knows the new reason; a new test holds when the reason is given.
+- A link in a step's outputs is called `old` only when it is the one that was there before the step. Until now the box knew
+  that by the link's number on the disk and the time of its last change. A link that is removed and made again within one tick
+  of the file system's clock can have both again (ext4 hands a freed number out again at once), and was then called `old`. Now
+  where the link points is compared too, read and never followed, so a link that points elsewhere is new however fast it was
+  made. A test makes that change 300 times without a pause and is red without the repair. The older test of `old` waits 20 ms
+  between the look and the step's changes, since a real step starts some time after the look; on a fast computer that test
+  was red at times.
+- The README, below its example, and the part of INSTALL.md for Ubuntu 22.04 say what to do with a Node.js installed with nvm:
+  it lies in the home folder, so a step does not see it. They show how to add the folder of that one version to `runtime`, and
+  say never to add the home folder or the whole `.nvm` folder. The part for Ubuntu 22.04 also says what a user's run of the
+  tests on an installed Ubuntu 22.04 showed.
+
 ## 2.2.3 (2026-12-28)
 
 A security repair first. Then repairs to the box, one for each issue named.
@@ -80,8 +157,8 @@ The repairs to the box:
   program that is killed outright (`SIGKILL`): its groups until the next runner, and its folder, which you remove yourself
   (docs/walls.md, section 1) (#6).
 - Wrong input is refused with a sentence (`refused` in the result), and nothing of the step runs. Before, a step without a command
-  (`run`), a call without its second argument, an evidence folder, tree or checkout that is not there, and `TMPDIR` or `LAB_OUT` in
-  the step's environment made `runEntry` throw; a `run` that is a text ran letter by letter; and a missing time limit
+  (`run`), a call without its second argument, an evidence folder, tree or checkout that is not there, and `TMPDIR` or the variable for the
+  evidence folder in the step's environment made `runEntry` throw; a `run` that is a text ran letter by letter; and a missing time limit
   (`timeoutMs`) started the step and ended it at once. Now `run`, and `then` when there is one, must be a list of at least one
   text, and `timeoutMs` a whole number of milliseconds from 1 to 2147483647: node's timer turned a longer one into one millisecond.
   What you gave is looked at before what the computer lacks. What your own `stepEnv` (`adds`) throws stays thrown. Taken away:

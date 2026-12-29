@@ -14,7 +14,7 @@ const closed = { room: "closed", lighterBecause: WHY }, open = { room: "open", l
 /** Starts a step that leaves a file behind; answers why it was refused and whether it ran. */
 async function started(more, options = {}) {
   const evidence = scratch("walls-"); mkdirSync(join(evidence, "out"));
-  const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, ...options })({ run: ["bash", "-c", 'echo here > "$LAB_OUT/out/ran"'], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, ...more }, { timeoutMs: 20000 });
+  const result = await runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, ...options })({ run: ["bash", "-c", 'echo here > "$OGYGIA_OUT/out/ran"'], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS, ...more }, { timeoutMs: 20000 });
   return { refused: result.refused, code: result.code, ran: existsSync(join(evidence, "out/ran")) };
 }
 

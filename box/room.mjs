@@ -222,7 +222,7 @@ export function watched(paths, diskMb, { end = () => {}, free = freeAt, floor = 
       if (one.fault) fault ??= `what lies in its outputs already cannot be measured (${one.fault})`;
       if (!one.kind) continue;
       const id = itself(one.kind); old.set(id, { born: born(one.kind), size: Math.max(one.size, old.get(id)?.size ?? 0) });
-      if (whatIs(one.kind)) was.set(one.key, same(one.kind));
+      if (whatIs(one.kind)) was.set(one.key, same(one.kind, one.kind.isSymbolicLink() ? pointsTo(one.at) : undefined));
     }
     if (limited) seen = frees();
   } catch (error) { fault = `its outputs cannot be watched (${error.code ?? error.message})`; }
@@ -404,9 +404,15 @@ const shown = (name, long) => { const text = String(name).replace(/\\/g, "\\\\")
 const whatIs = (kind) => kind.isFile() || kind.isDirectory() ? null : kind.isSymbolicLink() ? "link" : kind.isFIFO() ? "pipe" : kind.isSocket() ? "socket" : "device";
 const pointsTo = (at) => { try { return readlinkSync(at, { encoding: "buffer" }); } catch { return undefined; } };
 
-/** What says that an entry is the one that was there before: its place on the disk and when it was last changed. A link cannot be pointed
- *  elsewhere without a new one being made, which has another of both. */
-const same = (kind) => `${kind.dev}:${kind.ino}:${kind.ctimeMs}`;
+/** What says that an entry is the one that was there before: its place on the disk, when it was last changed, and for a link where it
+ *  points (to: as pointsTo() read it, never followed). A link cannot be pointed elsewhere without a new one being made, but the new one
+ *  can have the old one's number and time: a file system hands a freed number out again (ext4 at once), and its clock moves in ticks of
+ *  some milliseconds, so a link removed and made again within one tick has both. Then only where it points tells the two apart. A link
+ *  made again in the same tick that points where the old one did says what the old one said, and is taken for it. null: a link that
+ *  cannot be read, which is never the one that was there. */
+const same = (kind, to) => (kind.isSymbolicLink() && to === undefined ? null : `${kind.dev}:${kind.ino}:${kind.ctimeMs}${kind.isSymbolicLink() ? `:${to.toString("base64")}` : ""}`);
+/** Is this entry the one watched() noted at this key before the step? */
+const wasThere = (was, key, kind, to) => { const now = same(kind, to); return now !== null && was?.get(key) === now; };
 
 /** What lies in these places ({ pattern, path }: a step's outputs) and is neither a plain file nor a folder: a link, a named pipe, a socket,
  *  a device, and what could not be looked at. { count, entries: [{ path, kind, to, old }], more, unfinished } or null when there is none.
@@ -428,12 +434,12 @@ export function notPlain(places, { most = 32, long = 160, was = null, lookMs = C
     let fd; try { fd = openSync(path, HOLD); } catch (error) { if (error.code !== "ENOENT") note(pattern, `cannot be looked at (${error.code ?? error.message})`); continue; }
     try {
       const top = fstatSync(fd), trail = [], below = (depth) => Buffer.concat([Buffer.from(pattern.replace(/\/*$/, "")), ...trail.slice(0, depth).flatMap((name) => [Buffer.from("/"), name])]);
-      if (whatIs(top)) note(pattern, whatIs(top), top.isSymbolicLink() ? pointsTo(path) : undefined, was?.get(path) === same(top));
+      if (whatIs(top)) { const to = top.isSymbolicLink() ? pointsTo(path) : undefined; note(pattern, whatIs(top), to, wasThere(was, path, top, to)); }
       if (top.isDirectory()) for (const one of within(fd, path, by(fd), 1)) {
         if (Date.now() > until) { unfinished = `the look at its outputs was not done after ${lookMs / 1000} s: there may be more than these`; break; }
         if (one.name) trail[one.depth - 1] = one.name;
         if (one.fault) note(below(one.depth), `cannot be looked at (${one.fault})`);
-        else if (whatIs(one.kind)) note(below(one.depth), whatIs(one.kind), one.kind.isSymbolicLink() ? pointsTo(one.at) : undefined, was?.get(one.key) === same(one.kind));
+        else if (whatIs(one.kind)) { const to = one.kind.isSymbolicLink() ? pointsTo(one.at) : undefined; note(below(one.depth), whatIs(one.kind), to, wasThere(was, one.key, one.kind, to)); }
       }
     } catch (error) { note(pattern, `cannot be looked at (${error.code ?? error.message})`); } finally { closeSync(fd); }
   }

@@ -8,12 +8,12 @@
 your computer, with an operating system of its own. This page shows how to start a very small one by hand, without being the
 administrator while it runs.
 
-**When you need it.** Only when you want to try this yourself and tell us what happened. To use ogygia you do not need it:
+**When you need it.** Only when you want to try this yourself and tell us what happened. To use Ogygia you do not need it:
 the box in `box/` works without any VM.
 
 **Why it is here.** A program in the box still talks to your computer's own kernel. In a VM it would talk to a kernel of its
 own, and a mistake in that kernel would not be a mistake in yours. That would be a stronger wall. Before anybody builds it into
-ogygia, somebody has to show that it can be started without root. This guide is the way to find out, and it has not been
+Ogygia, somebody has to show that it can be started without root. This guide is the way to find out, and it has not been
 run from start to end.
 
 Words such as kernel, namespace and root are explained in [words.md](words.md).
@@ -26,7 +26,7 @@ point of this guide, and it is not proven. No code of this repository uses the V
 To test on a machine of your own with Debian 12 or 13 (x86_64) installed. It is Firecracker without its jailer: once part A is
 done, no command here uses root or sudo, but for wall 5 of part F and the clean-up, which take the one right away again. That
 right is one ACL entry for one user on one path. On which computers the tiny VM could run at all:
-[below](#on-which-computers-it-could-run). What each wall holds, and why Firecracker: `docs/walls.md`. On a Raspberry Pi 2,
+[below](#on-which-computers-the-tiny-vm-could-run). What each wall holds, and why Firecracker: `docs/walls.md`. On a Raspberry Pi 2,
 test the box instead: `INSTALL.md`.
 
 **Two users:**
@@ -49,7 +49,7 @@ as `sandboxvm` or `sandboxworker`. Where a later part needs root again, it says 
 
 Every part from C on sets its own paths first, so it also works in a new shell (after `su -`, or after a root step of F).
 
-## On which computers it could run
+## On which computers the tiny VM could run
 
 | Computer | The tiny VM | Why |
 |---|---|---|
@@ -300,7 +300,7 @@ As root, if you want the machine back as it was: `setfacl -x u:sandboxvm /dev/kv
 - No VM gets a network device. A connection will be one declared door (vsock), and there is none yet.
 - A newer Firecracker or kernel is a new download: your yes, part C again, with new sizes and digests.
 
-## What it does not do yet
+## What the tiny VM does not do yet
 
 Each of these is open:
 

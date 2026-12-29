@@ -1,11 +1,13 @@
 // node --test box/calls.test.mjs - a boxed step may not ask the kernel for what no step needs, on each processor with a list
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { ARCHES, ARM_OWN, GVISOR_ASKS, REVIEWED, filter, judgedOn, refusedOn, requestsOn, reservesOn } from "./calls.mjs";
-import { walled } from "./walls.fixture.mjs";
+import { NO_BWRAP, bubblewrap, triedElsewhere, walled } from "./walls.fixture.mjs";
 import { runEntry as started, sandboxed } from "./box.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
@@ -77,7 +79,7 @@ const answers = (calls, refusal) => asked([ASK, JSON.stringify(calls)], refusal)
 function asked(script, refusal, write = []) {
   const file = join(scratch("calls-"), "filter"); if (refusal) writeFileSync(file, filter({ refusal }));
   const fd = refusal ? openSync(file, "r") : "ignore";
-  const made = spawnSync("bwrap", ["--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...write.flatMap((one) => ["--bind", one, one]), "--cap-drop", "ALL", ...(refusal ? ["--seccomp", "3"] : []), "--", "python3", "-c", ...script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe", fd] });
+  const made = spawnSync(bubblewrap(), ["--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...write.flatMap((one) => ["--bind", one, one]), "--cap-drop", "ALL", ...(refusal ? ["--seccomp", "3"] : []), "--", "python3", "-c", ...script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe", fd] });
   if (refusal) closeSync(fd);
   assert.equal(made.status, 0, made.stderr); return JSON.parse(made.stdout);
 }
@@ -353,7 +355,9 @@ test("since Linux 5.1 a new call has one number on every processor: from 424 on,
     if (shared[number] && shared[number].name !== name) assert.fail(`${number} is ${shared[number].name} on ${shared[number].arch} and ${name} on ${arch}`);
     shared[number] = { name, arch };
   }
-  assert.ok(Object.keys(shared).length >= 30, `${Object.keys(shared).length} calls from 424 on`);
+  // 25: what the oldest headers this is run with name, those of Linux 5.15 (Ubuntu 22.04): 424 to 448. A newer header names more, and
+  // every one of them is compared below, name for name; the 25 only says that a source was read at all and not an empty one.
+  assert.ok(Object.keys(shared).length >= 25, `${Object.keys(shared).length} calls from 424 on`);
   // up to the newest call a source here names (an older header or Go names fewer; above it, the Go table the review read holds them)
   const newest = Math.max(...Object.keys(shared).map(Number).filter((number) => number < ARM_OWN.from));
   for (const arch of Object.keys(ARCHES)) for (const [name, number] of Object.entries(ALL(arch))) if (number >= 424 && number <= newest) assert.equal(shared[number]?.name, name, `${arch} ${name}`);
@@ -385,6 +389,14 @@ test("a socket of the old type 10 (SOCK_PACKET), which the kernel turns into a p
 test("asked of this kernel, a socket of the old type 10 gets the filter's answer, not the kernel's own", { skip: LISTED || BOX }, () => {
   const { socket } = judgedOn(HERE), AF = { unix: 1, inet: 2, inet6: 10 }, PACKET = 10, CLOEXEC = 0o2000000;
   assert.deepEqual(answers([[socket, AF.inet, PACKET, 0], [socket, AF.inet, PACKET | CLOEXEC, 0x0300], [socket, AF.inet6, PACKET, 0], [socket, AF.unix, PACKET, 0]], MARK), [MARK, MARK, MARK, MARK]);
+});
+
+test("what these tests ask the kernel, they ask through the bubblewrap the box starts: with OGYGIA_PROGRAMS naming a folder that holds another bwrap it is that one, never the first on PATH; where the folders hold none, such a test is left out with that reason, and is red with it where tier 2 is forced", { skip: LISTED || BOX }, () => {
+  const seen = triedElsewhere(fileURLToPath(import.meta.url), "asked of this kernel, a socket of the old type 10", scratch);
+  assert.equal(seen.other.status, 0, seen.other.said); assert.match(seen.other.said, /^# pass 1$/m, "the one test ran there");
+  assert.equal(seen.other.words.some((words) => words.startsWith("--unshare-all --ro-bind / / --dev /dev --proc /proc ")), true, "its helper started the bwrap that OGYGIA_PROGRAMS names");
+  assert.equal(seen.left.status, 0, seen.left.said); assert.match(seen.left.said, /# SKIP tier 2: .*bwrap is not in the folders the box starts its programs from/, "without one it is left out, and says why");
+  assert.notEqual(seen.forced.status, 0, "forced, it is red"); assert.equal(seen.forced.said.includes(NO_BWRAP), true, `and says why: ${seen.forced.said}`);
 });
 
 test("a new namespace, a raw or an odd socket and a pushed keystroke are refused by what is asked, the plain call is not", { skip: LISTED || BOX }, () => {
@@ -419,13 +431,35 @@ test("x86_64's other doors, the 32-bit one and x32's numbers, end the process th
   assert.equal(asked([OLD_DOOR], MARK), "SIGSYS"); assert.ok(asked([OLD_DOOR]) > 0, "open without the filter, so it was asked");
 });
 
+/** The node these tests run with, for a step: { node, runtime }. Where it lies in what `runtime` shows a step, runtime stays as it is. A
+ *  Node.js installed with nvm lies in the home folder, which the box rightly shows no step; then the step is shown that one version's own
+ *  folder too (…/v26.1.0 of …/v26.1.0/bin/node), read-only as all of runtime is. Never more: where that folder is the home folder or holds
+ *  it, as for a node at ~/bin/node, the test is red and says so. within: is path this folder or below it. */
+const within = (path, folder) => path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`);
+function nodeFor(runtime, node = realpathSync(process.execPath), home = realpathSync(homedir())) {
+  if (runtime.filter(existsSync).some((one) => within(node, realpathSync(one)))) return { node, runtime };
+  const version = dirname(dirname(node));
+  assert.ok(!within(home, version), `node lies at ${node}: to show it to a step, ${version} would have to be shown, which is the home folder or holds it. Run these tests with a node in a version's folder of its own, as nvm makes it`);
+  return { node, runtime: [...runtime, version] };
+}
+
+test("a step is shown a node from the home folder by its own version's folder alone, never the home folder or a folder above it", () => {
+  const usr = realpathSync("/usr");
+  assert.deepEqual(nodeFor(["/usr", "/no/such/folder"], `${usr}/bin/node`, "/home/me"), { node: `${usr}/bin/node`, runtime: ["/usr", "/no/such/folder"] }, "a node in runtime: nothing is added");
+  assert.deepEqual(nodeFor(["/usr"], "/home/me/.nvm/versions/node/v26.1.0/bin/node", "/home/me").runtime, ["/usr", "/home/me/.nvm/versions/node/v26.1.0"], "nvm: the one version, not .nvm");
+  assert.deepEqual(nodeFor(["/usr"], `${usr}local/v1/bin/node`, "/home/me").runtime, ["/usr", `${usr}local/v1`], "/usrlocal is not in /usr");
+  for (const node of ["/home/me/bin/node", "/home/me/node", "/home/node", "/node"]) assert.throws(() => nodeFor(["/usr"], node, "/home/me"), /is the home folder or holds it/, node);
+});
+
 test("a boxed step runs under the filter, and what our steps are made of still works: node, python with threads, git, Java", { skip: LISTED || BOX }, async () => {
   const java = "/usr/local/sdkman/candidates/java/current/bin/java", evidence = scratch("ev-");
   // five steps at once: each declares 20 MB, so with the steps of the box's other tests they fit in half of the least floor, 1 GiB
-  const run = (argv) => runEntry(evidence, ["PATH", "HOME"], [], { runtime: RUNTIME })({ run: argv, outputs: ["{evidence}/out/"], reads: [], limits: { ...ROOM, diskMb: 20 } }, { timeoutMs: 30000 });
+  // node is started by its real path: the one these tests run with, wherever PATH would find another
+  const { node, runtime } = nodeFor(RUNTIME);
+  const run = (argv) => runEntry(evidence, ["PATH", "HOME"], [], { runtime })({ run: argv, outputs: ["{evidence}/out/"], reads: [], limits: { ...ROOM, diskMb: 20 } }, { timeoutMs: 30000 });
   const results = await Promise.all([
-    run(["bash", "-c", 'grep ^Seccomp: /proc/self/status > "$LAB_OUT/out/status"; unshare -U true 2> "$LAB_OUT/out/unshare"; ls /proc/self/fd > "$LAB_OUT/out/open"']),
-    run(["node", "-e", 'const { Worker } = require("node:worker_threads"); const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { s.close(); require("node:child_process").execFileSync("true"); new Worker("", { eval: true }).on("exit", (c) => process.exit(c)); })']),
+    run(["bash", "-c", 'grep ^Seccomp: /proc/self/status > "$OGYGIA_OUT/out/status"; unshare -U true 2> "$OGYGIA_OUT/out/unshare"; ls /proc/self/fd > "$OGYGIA_OUT/out/open"']),
+    run([node, "-e", 'const { Worker } = require("node:worker_threads"); const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { s.close(); require("node:child_process").execFileSync("true"); new Worker("", { eval: true }).on("exit", (c) => process.exit(c)); })']),
     run(["python3", "-c", "import threading, subprocess, socket, tempfile; t = threading.Thread(target=print); t.start(); t.join(); subprocess.run(['true'], check=True); socket.create_server(('127.0.0.1', 0)).close(); tempfile.TemporaryFile()"]),
     ...(existsSync("/usr/bin/git") ? [run(["git", "--version"])] : []), ...(existsSync(java) ? [run([java, "-version"])] : [])]);
   assert.deepEqual(results.map((one) => one.code), results.map(() => 0));
@@ -436,7 +470,7 @@ test("a boxed step runs under the filter, and what our steps are made of still w
 
 test("every step has a filter file of its own, which it cannot see, and nothing of it stays", { skip: LISTED || BOX }, async () => {
   const steps = scratch("steps-"), evidence = scratch("ev-"), run = runEntry(evidence, ["PATH"], [], { runtime: RUNTIME, steps });
-  const step = (out) => run({ run: ["bash", "-c", `ls -d "$TMPDIR"/../../* > "$LAB_OUT/out/${out}"; sleep 1`], outputs: ["{evidence}/out/"], reads: [], limits: ROOM }, { timeoutMs: 20000 });
+  const step = (out) => run({ run: ["bash", "-c", `ls -d "$TMPDIR"/../../* > "$OGYGIA_OUT/out/${out}"; sleep 1`], outputs: ["{evidence}/out/"], reads: [], limits: ROOM }, { timeoutMs: 20000 });
   const both = Promise.all([step("a"), step("b")]); let seen = 0, ended = false; both.finally(() => { ended = true; });
   while (!ended) { seen = Math.max(seen, readdirSync(steps).filter((name) => name.endsWith(".calls")).length); await new Promise((next) => setTimeout(next, 20)); }
   assert.deepEqual((await both).map((one) => one.code), [0, 0]); assert.equal(seen, 2);
@@ -448,6 +482,6 @@ test("a closed step is asked for no more than before: what the room gvisor lets 
   const evidence = scratch("closed-"), { ptrace } = refusedOn(HERE), { clone } = judgedOn(HERE), asked = []; mkdirSync(join(evidence, "out"));
   const run = started(evidence, ["PATH"], [], { runtime: RUNTIME, calls: (more) => { asked.push(more); return filter(more); } });
   // ptrace(PTRACE_TRACEME) harms nobody and works wherever it may be asked; a new user namespace without --disable-userns too
-  const result = await run({ run: ["bash", "-c", 'python3 -c "$1" "$2" > "$LAB_OUT/out/said"', "-", ASK, JSON.stringify([[ptrace, 0, 0, 0, 0], [clone, 0x10000000 | 17, 0, 0, 0, 0]])], outputs: ["{evidence}/out/"], reads: [], limits: ROOM, wall: { room: "closed", lighterBecause: "a test of this wall" } }, { timeoutMs: 20000 });
+  const result = await run({ run: ["bash", "-c", 'python3 -c "$1" "$2" > "$OGYGIA_OUT/out/said"', "-", ASK, JSON.stringify([[ptrace, 0, 0, 0, 0], [clone, 0x10000000 | 17, 0, 0, 0, 0]])], outputs: ["{evidence}/out/"], reads: [], limits: ROOM, wall: { room: "closed", lighterBecause: "a test of this wall" } }, { timeoutMs: 20000 });
   assert.equal(result.code, 0, result.refused); assert.deepEqual(JSON.parse(readFileSync(join(evidence, "out/said"), "utf8")), [EPERM, EPERM]); assert.deepEqual(asked, [undefined]);
 });

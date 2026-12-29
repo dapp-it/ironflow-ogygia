@@ -2,15 +2,15 @@
 
 **Deutsch:** [docs/de/README.md](docs/de/README.md)
 
-This runs a program you do not trust, on Linux, without giving it the rest of your computer: a tool from the internet, a
-package, code a model wrote. The program gets the files you name, one folder to write to, no network, and limits on memory,
-processors, processes, disk and printed words.
+The Ogygia sandbox runs a program you do not trust, on Linux, without giving it the rest of your computer: a tool from the
+internet, a package, code a model wrote. The program gets the files you name, one folder to write to, no network, and limits
+on memory, processors, processes, disk and printed words.
 
 ## In simple words
 
-### What is it?
+### What is Ogygia?
 
-ogygia is a closed box for programs. You put a program into the box and say three things:
+Ogygia is a closed box for programs. You put a program into the box and say three things:
 
 - which files it may read,
 - which one folder it may write to,
@@ -20,10 +20,10 @@ The program runs inside the box. When it ends, you take its results out of that 
 your other files, and it is ended when it takes more than you allowed.
 
 Think of a guest who works in one room of your house. He gets the papers you lay on the table and one notebook to write in.
-The door to the other rooms is locked, the room has no telephone, and when the agreed time is over he has to leave. ogygia is
+The door to the other rooms is locked, the room has no telephone, and when the agreed time is over he has to leave. Ogygia is
 that room, for a program.
 
-### When do you need it?
+### When do you need Ogygia?
 
 When you want to run a program that you did not write and cannot check line by line:
 
@@ -34,10 +34,10 @@ When you want to run a program that you did not write and cannot check line by l
 
 Most such programs are harmless. Some have mistakes, and a few are made to do harm. You cannot tell which by the name.
 
-You do not need ogygia for a program you trust. It is also the wrong tool for a program that needs the internet or a window
+You do not need Ogygia for a program you trust. Ogygia is also the wrong tool for a program that needs the internet or a window
 on the screen: the box has neither.
 
-### Why is it built this way?
+### Why is Ogygia built this way?
 
 - **A program does what its code says, not what its name promises.** Started the usual way, it may do everything you may do:
   read your photos, your passwords and your keys, and send them away. So the box gives it only the files you named, and no
@@ -48,8 +48,8 @@ on the screen: the box has neither.
   program that did not run has done no harm.
 - **You should not have to believe us.** What the box is meant to hold is listed beside the test that shows it, and you can run
   those tests on your own computer. The texts also say what no test shows.
-- **No box is perfect.** The section [What it does not protect against](#what-it-does-not-protect-against) lists where this
-  one ends, so that you can decide whether it is enough for what you want to do.
+- **No box is perfect.** The section [What Ogygia does not protect against](#what-ogygia-does-not-protect-against) lists
+  where this one ends, so that you can decide whether it is enough for what you want to do.
 
 Words such as kernel, system call and control group are explained in [docs/words.md](docs/words.md).
 
@@ -67,7 +67,7 @@ so not on a Raspberry Pi either.
 A green test run on GitHub does not always mean that a wall was tested: where GitHub's computer cannot build the box, the tests
 that need it are left out. The run's summary says which it was. Your own computer is the place to test it (below).
 
-## What it does not protect against
+## What Ogygia does not protect against
 
 Why this list is here: a box that claimed to stop everything would not be telling the truth. Each point names one thing this
 box does not stop, and what follows from it for you.
@@ -141,6 +141,18 @@ run node box/example.mjs try cat /etc/passwd     # No such file or directory: th
 own programs and libraries (`runtime`); `/etc` is not among them, so add it if your program needs it. A test types these commands
 and holds this page to the file (`box/example.test.mjs`).
 
+A Node.js installed with nvm lies in your home folder (`~/.nvm/versions/node/v…/bin/node`). The box shows a step no home
+folder, so a step that starts `node` does not see it: `execvp node: No such file or directory`. To let a step run that node,
+add the folder of that one version to `runtime`. Never add your home folder or the whole `.nvm` folder.
+
+```js
+const ownNode = dirname(dirname(realpathSync(process.execPath)));   // ~/.nvm/versions/node/v26.1.0; node:path, node:fs
+const run = runEntry(null, ["PATH"], [], { home: folder, runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib64", ownNode] });
+```
+
+The step can read everything in that folder, also the packages you installed for that version with `npm install -g`. The step
+cannot write there, and sees nothing else of your home folder.
+
 Read what a step left with `node box/result.mjs FOLDER NAME`, or with `readResult` from that file, and not with `cat`. It takes
 a plain file only, follows no link in any part of the name, never waits, and reads at most 1 MB unless you name another size. The
 step's result says what it left in its outputs that is neither a plain file nor a folder, under `notPlain`: how many there are
@@ -150,7 +162,7 @@ the look did not get through. A link can be an honest one, as in a git repositor
 
 The first argument of `runEntry` is the evidence folder, and the example names none (`null`). The evidence is a folder of yours
 for what steps leave behind: where you name one, `{evidence}/` in `reads` and `outputs` points into it, and the step finds its
-path in the variable `LAB_OUT`.
+path in the variable `OGYGIA_OUT`.
 
 The third argument of `runEntry` (`[]` in the example) is a list of paths that no step may see, whatever it declares: a key beside
 the code it reads, for example. Each path is absolute. A folder is covered by an empty folder, and a file by an empty file, where
@@ -201,14 +213,15 @@ itself and from little else.
 **The tiny VM is not built.** It would give a step a kernel of its own. There is no code for it here, only a guide to try one by
 hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from start to end.
 
-## Test it yourself
+## Test Ogygia yourself
 
-Why you should test it yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
+Why you should test Ogygia yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
 your computer offers the box. Then the tests try the box on it.
 
-You need Linux with cgroup v2, Node.js 18.15.0 or newer (the tests ran on 24 only), bubblewrap 0.8.0 or newer, `prlimit` and
-`flock` (util-linux) and `python3`. The box knows x86_64 (tested), arm64 and 32-bit arm (never run there). It uses no
-package. [INSTALL.md](INSTALL.md) goes step by step, on a PC and on a Raspberry Pi 2.
+You need Linux with cgroup v2, Node.js 18.15.0 or newer (we ran the tests on 24 only; a user ran them on 26, see the known
+issues of 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 or newer, `prlimit` and `flock` (util-linux) and `python3`.
+The box knows x86_64 (tested), arm64 and 32-bit arm (never run there). It uses no package. [INSTALL.md](INSTALL.md) goes step
+by step, on a PC and on a Raspberry Pi 2.
 
 No command, script or test of this repository calls `sudo`. The guides have a few commands for the computer's administrator, to
 install packages and to give one user one right; they are marked.
@@ -233,13 +246,13 @@ no step may be able to write there.
 GitHub is the website that keeps this code. It can run the tests each time the code changes, so that a mistake is seen before
 it reaches you.
 
-On every pull request to `main` and every push to `main` only the tests run (`ci.yml`). The tests begin with `box/doctor.mjs`:
-where it finds that the box cannot close a step, only the tests that need no box run. A run with fewer passed tests than the
-floor in `ci.yml` is red, and so is a skipped test that does not say why. No workflow fetches gVisor, so the tests of that
-wall do not run on GitHub. `release.yml` drafts a release from a signed tag `v*`, and a person publishes it. Every action is
-pinned to one commit, and only the release job may write.
+On every pull request to `main` and every push to `main` or `dev` only the tests run (`ci.yml`). The tests begin with
+`box/doctor.mjs`: where it finds that the box cannot close a step, only the tests that need no box run. A run with fewer
+passed tests than the floor in `ci.yml` is red, and so is a skipped test that does not say why. No workflow fetches gVisor, so
+the tests of that wall do not run on GitHub. `release.yml` drafts a release from a signed tag `v*`, and a person publishes it.
+Every action is pinned to one commit, and only the release job may write.
 
-## Where it comes from
+## Where Ogygia comes from
 
 The box was part of a larger project, Iron-Flow; you need nothing of that project to use it.
 

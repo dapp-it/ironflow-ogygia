@@ -11,7 +11,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -75,7 +75,7 @@ jobs:
           passed=$({ grep -hE '^# pass [0-9]+$' tap.txt || true; } | awk '{ n += $3 } END { print n + 0 }')
           failed=$({ grep -hE '^# fail [0-9]+$' tap.txt || true; } | awk '{ n += $3 } END { print n + 0 }')
           skips=$({ grep -hoE '# SKIP .*$' tap.txt || true; } | sed 's/^# SKIP //')
-          known='^(the header of 32-bit arm, |no source of |linux/audit\.h or linux/elf-em\.h is not on |fewer than two sources |x86_64.s doors; this processor is |there is no list of system calls for |gVisor: no runtime of it is declared here)'
+          known='^(the header of 32-bit arm, |no source of |linux/audit\.h or linux/elf-em\.h is not on |fewer than two sources |x86_64.s doors; this processor is |there is no list of system calls for |gVisor: no runtime of it is declared here|no node lies in the folders box/example\.mjs shows a step )'
           if [ "$OGYGIA_TIER" = 1 ]; then known="${known%)}|tier 2: )"; fi
           unsaid=$(printf '%s\n' "$skips" | grep -vE "$known" | grep -v '^$' || true)
           skipped=$(printf '%s\n' "$skips" | grep -c . || true)

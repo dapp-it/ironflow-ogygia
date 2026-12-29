@@ -30,8 +30,17 @@ gebaut ([tiny-vm.md](tiny-vm.md) ist eine Anleitung, um eine von Hand auszuprobi
 Raspberry Pi. Der Teil über gVisor wurde am 2026-12-28 ganz ausgeführt, auch in einem solchen Container (x86_64, Ubuntu 24.04,
 Linux 6.8, ext4, Node.js 24.22.2): das Herunterladen von `release-20261214.0`, die Prüfung mit `sha512sum -c`, die Liste
 seiner Dateien, die gVisor-Zeile des Doktors und die Tests von `box/gvisor.test.mjs`: 18 von 18 haben für den Commit eef3cc6
-bestanden, keiner übersprungen. Wenn
-eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine Meldung auf GitHub).
+bestanden, keiner übersprungen. Der Teil für Ubuntu 22.04 wurde nicht ganz auf einem installierten Ubuntu 22.04 ausgeführt.
+Ein Benutzer hat dort die zwei NO-Zeilen des Doktors gesehen, dass meson libcap findet, und dass `box/delegated.mjs` mit
+„the group offers no cpu“ stehen bleibt; die Einstellung von systemd in seinem Schritt 6 ist dort also nötig. Dieser Benutzer
+hat danach dort die Tests der Box zweimal laufen lassen, für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1 und
+einem Node.js 26 von nvm. Die Box schließt dort Schritte ein. Fünf Tests schlugen beide Male fehl und sind in 3.0.0 repariert.
+Drei weitere waren nur im ersten Lauf rot, und ihre Ursache ist nicht bekannt: Jener Teil nennt die Zahlen, und Issue #32
+sammelt, was Leute sehen. Am 2026-12-29 haben wir seinen Bau in einem Container mit Ubuntu 22.04 ausgeführt, und den Doktor
+und alle Tests der Box, für den Commit cc25656, mit dem dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04: Von 172 Tests
+haben 171 bestanden, und einer wurde übersprungen. Auf einem installierten Ubuntu 22.04 nicht bestätigt: das `exit=0` des
+Doktors und ein Lauf der Tests mit den Reparaturen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
+Meldung auf GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren
 braucht den Administrator des Computers; diese Zeilen sind mit „als root“ markiert. Führe alles andere als gewöhnlicher
@@ -47,7 +56,7 @@ braucht.
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 only
+node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -58,7 +67,8 @@ sagt, wie du einen anderen Ordner (`TMPDIR`) und eine andere Untergrenze (`OGYGI
 
 Was fehlt, auf Debian oder Ubuntu, als root: `apt install bubblewrap util-linux python3 git nodejs`. Ist dieses Node.js älter
 als 18.15.0, dann nimm eine fertige Fassung von nodejs.org und prüfe sie gegen die Datei `SHASUMS256.txt` dieser
-Veröffentlichung (Release).
+Veröffentlichung (Release). Unter Ubuntu 22.04 ist dieses bubblewrap zu alt (0.6.1) und dieses Node.js auch (12):
+[Unter Ubuntu 22.04 (jammy)](#unter-ubuntu-2204-jammy) sagt, wie du zu einem neueren bubblewrap kommst.
 
 **Ubuntu kann dich hier aufhalten.** `cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns` gibt `1` aus, wo das System
 Benutzer-Namensräume, die bubblewrap braucht, auf Programme beschränkt, deren AppArmor-Profil sie erlaubt. Wenn kein Profil
@@ -152,6 +162,115 @@ ausprobiert.
 Ein Schritt hinter gVisor braucht mehr Platz als ein geschlossener: Seine Grenze für den Arbeitsspeicher umfasst auch gVisor,
 hier etwa 16 MB.
 
+### Unter Ubuntu 22.04 (jammy)
+
+Unter Ubuntu 22.04 bleibt der Doktor an seiner Zeile `bubblewrap` stehen:
+
+```
+NO  bubblewrap       0.6.1 at /usr/bin/bwrap; the box needs 0.8.0 or newer (--disable-userns)
+```
+
+Dieser Teil bringt dich über diese Zeile hinweg. bubblewrap wird von anderen Leuten gemacht, unter seiner eigenen Lizenz.
+Nichts hier lädt es für dich herunter: Es zu holen und seinen Machern zu vertrauen, ist deine eigene Handlung.
+
+**Was von diesem Teil ausprobiert wurde.** Auf einem installierten Ubuntu 22.04 hat ein Benutzer drei Dinge gesehen: diese
+NO-Zeile; dass meson libcap findet (Schritt 4); und dass `box/delegated.mjs` ohne die Einstellung von Schritt 6 mit der Meldung
+stehen bleibt, die Schritt 6 zitiert, und mit `exit=1`. Schritt 6 ist dort also nötig. Dieser Benutzer hat danach dort die
+Tests der Box zweimal laufen lassen (Linux 5.15, ext4), für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1,
+das in `OGYGIA_PROGRAMS` genannt war, und einem Node.js 26 von nvm: jedes Mal 174 Tests. Erster Lauf: 142 bestanden, 8
+fehlgeschlagen, 24 übersprungen. Zweiter Lauf: 145 bestanden, 5 fehlgeschlagen, 24 übersprungen. Die Tests, die die Box
+brauchen, liefen; die Box schließt dort also Schritte ein. Die fünf, die beide Male fehlschlugen, sind in 3.0.0 repariert, und
+keiner der fünf war rot, weil eine Wand versagt hätte: eine Zahl von Systemaufrufen, die die Header von Linux 5.15 nicht
+erreichen, `OGYGIA_PROGRAMS`, das auf dem Weg zu einem Kindprozess verloren ging, zweimal ein `node` im Home-Ordner, den kein
+Schritt sieht, und ein Link, der innerhalb eines Ticks der Uhr neu angelegt wurde und `old` hieß. Drei Tests waren nur im
+ersten Lauf rot: „the example's program cannot change what it reads“, „a link the example's program leaves as its result“ und
+„a step that reserves many files, each just under its limit“. Sie haben im zweiten Lauf bestanden und in fünf weiteren Läufen
+von `box/example.test.mjs` und `box/room.test.mjs`. Die Ausgabe des ersten Laufs wurde nicht aufbewahrt, also ist die Ursache
+nicht bekannt. Wenn du einen von ihnen rot siehst, trage bitte seine Ausgabe, deinen Kernel und dein Dateisystem in Issue #32
+ein. Dort noch nicht bestätigt: das `exit=0` des Doktors und ein Lauf der Tests mit den Reparaturen. Am 2026-12-29 haben wir
+die Schritte 2 und 3 in einem Container mit Ubuntu 22.04 ausgeführt, und sie ergaben `bubblewrap 0.13.1`. Mit diesem Programm
+haben wir den Doktor und alle Tests der Box unter Ubuntu 24.04 (x86_64, Linux 6.8) laufen lassen: Der Doktor endete mit
+`exit=0`, und von 172 Tests haben 171 bestanden, und einer wurde übersprungen. Ein Container ist kein installiertes System: Er
+hat kein systemd und keine Anmeldung eines Benutzers, also liefen die Schritte 6 und 7 dort nicht. Wenn eine Zeile nicht tut,
+was sie sagt, eröffne bitte ein Issue.
+
+1. **Warum.** Das Paket `bubblewrap` von Ubuntu 22.04 hat die Version 0.6.1, und ein Update ändert das nicht: Auch seine
+   Updates sind 0.6.1. Die Box braucht 0.8.0 oder neuer. Lass das bubblewrap des Systems in Ruhe: Andere Programme benutzen es
+   vielleicht. Baue ein neueres in einen eigenen Ordner.
+
+2. **Als root, einmal:** die Werkzeuge zum Bauen. Führe das in einer root-Shell aus, dann mit `exit` zurück.
+
+```bash
+apt install meson ninja-build gcc pkg-config libcap-dev xz-utils curl
+```
+
+3. **Als gewöhnlicher Benutzer:** Hole die Veröffentlichung (Release) und prüfe sie.
+
+```bash
+mkdir -p ~/src && cd ~/src
+curl -fLO https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
+echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  bubblewrap-0.13.1.tar.xz" | sha256sum -c
+```
+
+Mach nur weiter, wenn die letzte Zeile `bubblewrap-0.13.1.tar.xz: OK` sagt. Die Prüfsumme ist die, die GitHub auf der Seite der
+Veröffentlichung neben dieser Datei zeigt (gelesen am 2026-12-29). Baue dann das Programm in den Ordner `~/bubblewrap`:
+
+```bash
+tar xf bubblewrap-0.13.1.tar.xz && cd bubblewrap-0.13.1
+meson setup _build --prefix="$HOME/bubblewrap" && meson compile -C _build && meson install -C _build
+"$HOME/bubblewrap/bin/bwrap" --version        # bubblewrap 0.13.1
+```
+
+4. **Was meson ausgibt.** Auf die Zeile `Run-time dependency libcap found: YES` kommt es an. `Did not find CMake 'cmake'` und
+   `Found CMake: NO` sind harmlos: CMake ist nur ein anderer Weg, nach Bibliotheken zu suchen. Im Container sagte meson auch
+   `NO` zu libselinux, xsltproc und bash-completion; bubblewrap wurde ohne sie gebaut.
+
+5. **Sag der Box, wo das neue liegt,** in jedem neuen Terminal:
+
+```bash
+export OGYGIA_PROGRAMS="$HOME/bubblewrap/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+```
+
+Die Box startet ihre eigenen Programme aus diesen Ordnern und nimmt jedes aus dem ersten Ordner, der es hat. Kein Schritt darf
+in einen davon schreiben können, wie die README sagt: Nenne `~/bubblewrap` oder einen Ordner, der es enthält, nie als Ausgabe
+eines Schritts. Diese Kopie bekommt keine Updates von `apt`. Achte also selbst auf neue Veröffentlichungen von bubblewrap, und
+baue neu, wenn eine kommt, mit ihrem eigenen Namen und ihrer Prüfsumme in Schritt 3.
+
+6. **Als root, einmal:** Lass systemd deinem Benutzer auch die Grenzen für den Prozessor weitergeben. systemd 249, das
+   Ubuntu 22.04 mitbringt, gibt den eigenen Diensten eines Benutzers nur memory und pids weiter (`Delegate=pids memory` in
+   seiner `user@.service`). Die Grenzen der Box brauchen auch cpu. Ohne diesen Schritt bleibt `box/delegated.mjs` mit `exit=1`
+   stehen, und seine Meldung beginnt so:
+
+```
+the group offers no cpu (cgroup.controllers: memory pids)
+```
+
+Führe das in einer root-Shell aus, dann mit `exit` zurück:
+
+```bash
+mkdir -p /etc/systemd/system/user@.service.d
+printf '[Service]\nDelegate=cpu memory pids\n' > /etc/systemd/system/user@.service.d/delegate.conf
+systemctl daemon-reload
+```
+
+Starte dann den Computer neu. Das ist eine Einstellung für den ganzen Computer: Jeder Benutzer darauf kann dann CPU-Grenzen
+für seine eigenen Programme setzen. Um es rückgängig zu machen, als root: Lösche diese Datei, führe `systemctl daemon-reload`
+aus und starte den Computer neu.
+
+7. **Frag den Doktor,** wie die Anleitung es oben sagt: `run node box/doctor.mjs; echo "exit=$?"`. Seine Zeile `bubblewrap`
+   nennt jetzt 0.13.1 in deinem Ordner.
+
+**Wenn dein Node.js von nvm kommt.** Das Node.js von Ubuntu 22.04 ist zu alt, also hast du vielleicht ein neueres mit nvm
+installiert. Es liegt in deinem Home-Ordner (`~/.nvm/versions/node/v…`). Der Doktor und die Box laufen damit wie mit jedem
+anderen. Aber die Box zeigt einem Schritt keinen Home-Ordner, also sieht ein Schritt von dir, der `node` startet, es nicht. Nimm
+den Ordner dieser einen Version in `runtime` auf, wie es die [README](README.md#ein-programm-in-der-box-ausführen) unter ihrem
+Beispiel zeigt. Nimm nie deinen Home-Ordner oder den ganzen Ordner `.nvm` auf. Der Test der Box, der `node` in einem Schritt
+startet, tut dasselbe für seinen eigenen Schritt. Ein Test wird dort ausgelassen: der, der `node` durch `box/example.mjs`
+ausführt, das so bleibt, wie die README es zeigt. Sein Grund ist „no node lies in the folders box/example.mjs shows a step“.
+
+Um dein bubblewrap wieder zu entfernen, lösche `~/bubblewrap` und das, was Schritt 3 in `~/src` hinterlassen hat, und setze
+`OGYGIA_PROGRAMS` nicht mehr.
+
 ### Wieder entfernen
 
 Die Box installiert selbst nichts. Sie zu entfernen heißt also, bis zu drei Ordner zu löschen.
@@ -232,8 +351,9 @@ Melde dich als `sandboxworker` über ssh oder an der Konsole an. Nicht mit `su`:
 Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
-der eigenen Funktionen von node, die er aufruft); seine Tests liefen nur auf node 24. `node --version` sagt, welches du hast.
-Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
+der eigenen Funktionen von node, die er aufruft); unsere Tests liefen nur auf node 24, und ein Benutzer ließ sie auf 26 laufen
+(der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen,
+beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es
   mitbringt, wurde hier nicht geprüft: Wenn `node --version` weniger als 18.15.0 sagt, nimm den zweiten Weg.

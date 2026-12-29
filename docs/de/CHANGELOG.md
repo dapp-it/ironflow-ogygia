@@ -9,6 +9,92 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 3.0.0 (2026-12-29)
+
+Diese Version benennt Dinge um, und die Installationsanleitung bekommt einen neuen Teil. Die Box tut, was sie in 2.2.3 tat,
+mit einer Reparatur: wann ein Link in den Ausgaben eines Schritts `old` heißt. Die anderen Reparaturen sind Reparaturen von
+Tests.
+
+Dieses Repository benutzt jetzt nur noch seine eigenen Namen. Die Namen, die ein früheres Projekt hinterlassen hat, sind weg.
+
+**Breaking (nicht abwärtskompatibel):**
+
+- Die Variable, in der ein Schritt seinen Beleg-Ordner findet, heißt jetzt `OGYGIA_OUT`. Bis 2.2.3 hieß sie `LAB_OUT`. Ein
+  Programm in einem Schritt, das die alte Variable liest, muss geändert werden: Die Box setzt sie nicht mehr. Ein Aufrufer, der
+  die neue Variable weitergibt oder angibt, wird mit demselben Satz abgelehnt wie bei `TMPDIR`, denn die Box setzt beide allein.
+  Der alte Name ist jetzt ein gewöhnlicher Name: Die Box setzt ihn nicht und lehnt ihn nicht ab.
+- Der Name der Kontrollgruppe eines Schritts beginnt jetzt mit `ogygia-step-` (`GROUP` in `box/limits.mjs`). Ein Programm von
+  dir, das diese Gruppen an ihrem Namen findet, muss geändert werden. Eine Gruppe, die eine Box vor 3.0.0 zurückgelassen hat,
+  trägt den früheren Namen; weder der erste Runner noch `cleared` entfernt sie also: Tu das selbst (`rmdir`), solange keine
+  ältere Box läuft.
+
+**Bekannte Probleme (Known issues):**
+
+- Auf einem installierten Ubuntu 22.04 (Linux 5.15, ext4, Node.js 26 von nvm, ein vom Benutzer gebautes bubblewrap 0.13.1) hat
+  ein Benutzer die Tests der Box zweimal für den Commit 9a0e018 laufen lassen, jedes Mal 174 Tests. Erster Lauf: 142 bestanden,
+  8 fehlgeschlagen, 24 übersprungen. Zweiter Lauf: 145 bestanden, 5 fehlgeschlagen, 24 übersprungen. Die fünf sind die, die in
+  dieser Version repariert sind (unten).
+- Drei Tests waren nur im ersten Lauf rot: „the example's program cannot change what it reads“, „a link the example's program
+  leaves as its result“ und „a step that reserves many files, each just under its limit“. Sie haben im zweiten Lauf bestanden
+  und in fünf weiteren Läufen von `box/example.test.mjs` und `box/room.test.mjs`. Die Ausgabe des ersten Laufs wurde nicht
+  aufbewahrt, also ist die Ursache nicht bekannt. Wenn du einen von ihnen rot siehst, trage bitte seine Ausgabe, deinen Kernel
+  und dein Dateisystem in Issue #32 ein.
+- Auf diesem Computer noch nicht bestätigt: das `exit=0` des Doktors und ein Lauf der Tests mit den Reparaturen.
+
+Was sich sonst geändert hat:
+
+- Die Tests benutzen Namen dieses Repositorys (`ogygia-test-`, `ogygia-worker`) und erfundene Namen für die Variablen eines
+  Aufrufers.
+- Ein Test schlägt fehl, wenn einer der alten Namen in einer Datei dieses Repositorys wieder auftaucht. Die Zeile oben, die
+  sagt, wie die Variable hieß, ist seine einzige Ausnahme.
+- INSTALL.md hat einen Teil für Ubuntu 22.04 (jammy). Sein Paket von bubblewrap ist 0.6.1, auch mit allen Updates, und die Box
+  braucht 0.8.0 oder neuer; darauf hatte die Anleitung keine Antwort. Der Teil sagt, wie du ein neueres bubblewrap in einen
+  eigenen Ordner baust und das des Systems in Ruhe lässt, wie du der Box sagst, wo es liegt (`OGYGIA_PROGRAMS`), und was zu tun
+  ist, wenn systemd 249 den Diensten eines Benutzers kein cpu weitergibt. Keine Prüfung der Box oder des Doktors hat sich
+  geändert. Was ausprobiert wurde: der Bau in einem Container mit Ubuntu 22.04, und der Doktor und alle Tests der Box mit dem
+  dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04. Ein Benutzer hat auf einem installierten Ubuntu 22.04 gesehen, dass
+  `box/delegated.mjs` mit „the group offers no cpu“ stehen bleibt; die Einstellung von systemd ist also ein eigener Schritt.
+  Dieser Benutzer hat danach dort die Tests mit einem selbst gebauten bubblewrap 0.13.1 laufen lassen: Die Box schließt dort
+  Schritte ein, und die fünf Tests, die in beiden Läufen rot waren, sind die fünf Reparaturen unten. Die bekannten Probleme
+  oben nennen die Zahlen und was nicht bestätigt ist (#30).
+- Zwei Helfer der Tests starten bubblewrap aus den Ordnern, aus denen die Box ihre Programme startet (`OGYGIA_PROGRAMS`), nicht
+  mehr mit seinem bloßen Namen: der von `box/calls.test.mjs` und der Arbeiter eines Tests in `box/box.test.mjs`. Bisher lief bei
+  ihnen das erste `bwrap` im `PATH`, und das kann ein anderes sein als das, das die Box benutzt. Wo die Ordner keines enthalten,
+  wird ein solcher Test mit diesem Grund ausgelassen, oder er ist damit rot, wo Stufe 2 erzwungen ist. Keine Wand hat sich
+  geändert (#31).
+- GitHub führt die Tests auch bei einem Push nach `dev` aus (`ci.yml`). Bisher liefen sie nur für `main`: bei einem Pull
+  Request dorthin und bei einem Push dorthin. Sonst hat sich in dieser Datei nichts geändert: derselbe Job, dieselben
+  gebundenen Actions, dasselbe Recht, nur zu lesen.
+- Der Test der Systemaufrufe ab 424 verlangt mindestens 25 davon, nicht mehr 30. Die Header von Linux 5.15 (Ubuntu 22.04)
+  nennen 424 bis 448, das sind 25; der Test war dort also rot, ohne dass etwas falsch war. Jeder Aufruf, den ein Header nennt,
+  wird weiterhin Name für Name verglichen.
+- Drei Tests gaben einem Kindprozess eine eigene Umgebung und verloren darin `OGYGIA_PROGRAMS`; die Box im Kind nahm also die
+  Ordner des Systems: der Test von `box/delegated.mjs` und der Test von `OGYGIA_TIER` in `box/doctor.test.mjs`, und die Boxen
+  des Tests zweier Boxen in `box/room.test.mjs`. Wo das bubblewrap des Systems zu alt ist (Ubuntu 22.04), war der erste rot.
+  Sie geben die Variable jetzt weiter, wenn sie gesetzt ist. Zwei neue Tests halten das fest: Ein bubblewrap und ein `flock`,
+  die `OGYGIA_PROGRAMS` nennt und die jeden Start notieren, sind die, die diese Kinder starten. Keine Wand hat sich geändert.
+- Der Test „a boxed step runs under the filter“ startete `node` mit seinem bloßen Namen. Ein mit nvm installiertes Node.js liegt
+  im Home-Ordner, den die Box zu Recht keinem Schritt zeigt; der Schritt fand also kein `node`, und der Test war rot. Wo das
+  node, das die Tests ausführt, außerhalb von `runtime` des Tests liegt, nimmt der Test jetzt den eigenen Ordner dieser einen
+  Version dazu, nur lesbar, und startet node mit seinem echten Pfad. Den Home-Ordner oder einen Ordner, der ihn enthält, nimmt
+  er nie dazu: Dann ist der Test rot und sagt es. Die Box hat sich nicht geändert.
+- Der Test „node, python3 and sh run in the closed box“ ist jetzt zwei Tests. `sh` und `python3` werden immer getestet. Der Teil
+  für `node` ist ein eigener Test. Er wird mit dem Grund „no node lies in the folders box/example.mjs shows a step“ ausgelassen,
+  wo das einzige `node` außerhalb dieser Ordner liegt, wie eines, das mit nvm installiert ist: Ein node im Home-Ordner ist kein
+  fehlender Teil der Box, also gilt das auch dort, wo Stufe 2 erzwungen ist. `box/example.mjs` bleibt, wie es ist, weil das
+  README es Wort für Wort zeigt. `ci.yml` kennt den neuen Grund; ein neuer Test hält fest, wann der Grund genannt wird.
+- Ein Link in den Ausgaben eines Schritts heißt nur dann `old`, wenn er der ist, der vor dem Schritt da war. Bisher erkannte die
+  Box das an der Nummer des Links auf der Platte und an der Zeit seiner letzten Änderung. Ein Link, der innerhalb eines Ticks
+  der Uhr des Dateisystems entfernt und neu angelegt wird, kann beides wieder haben (ext4 vergibt eine frei gewordene Nummer
+  sofort neu) und hieß dann `old`. Jetzt wird auch verglichen, wohin der Link zeigt, gelesen und nie verfolgt; ein Link, der
+  woandershin zeigt, ist also neu, wie schnell er auch angelegt wurde. Ein Test macht diese Änderung 300-mal ohne Pause und ist
+  ohne die Reparatur rot. Der ältere Test zu `old` wartet 20 ms zwischen dem Blick und den Änderungen des Schritts, denn ein
+  echter Schritt startet erst einige Zeit nach dem Blick; auf einem schnellen Computer war dieser Test manchmal rot.
+- Die README, unter ihrem Beispiel, und der Teil von INSTALL.md für Ubuntu 22.04 sagen, was mit einem Node.js zu tun ist, das mit
+  nvm installiert wurde: Es liegt im Home-Ordner, also sieht ein Schritt es nicht. Sie zeigen, wie man den Ordner dieser einen
+  Version in `runtime` aufnimmt, und sagen, dass man nie den Home-Ordner oder den ganzen Ordner `.nvm` aufnimmt. Der Teil für
+  Ubuntu 22.04 sagt außerdem, was der Lauf der Tests eines Benutzers auf einem installierten Ubuntu 22.04 gezeigt hat.
+
 ## 2.2.3 (2026-12-28)
 
 Zuerst eine Reparatur für die Sicherheit. Dann Reparaturen an der Box, eine für jedes genannte Issue.
@@ -95,7 +181,7 @@ Die Reparaturen an der Box:
   seinen Ordner, den du selbst entfernst (docs/walls.md, Abschnitt 1) (#6).
 - Eine falsche Eingabe wird mit einem Satz abgelehnt (`refused` im Ergebnis), und nichts vom Schritt läuft. Bisher ließen ein
   Schritt ohne Befehl (`run`), ein Aufruf ohne sein zweites Argument, ein Beleg-Ordner, Baum oder Checkout, den es nicht gibt,
-  und `TMPDIR` oder `LAB_OUT` in der Umgebung des Schritts `runEntry` einen Fehler werfen; ein `run`, das ein Text ist, lief
+  und `TMPDIR` oder die Variable für den Beleg-Ordner in der Umgebung des Schritts `runEntry` einen Fehler werfen; ein `run`, das ein Text ist, lief
   Buchstabe für Buchstabe; und eine fehlende Zeitgrenze (`timeoutMs`) startete den Schritt und beendete ihn sofort. Jetzt muss
   `run`, und `then`, wenn es eines gibt, eine Liste aus mindestens einem Text sein, und `timeoutMs` eine ganze Zahl von
   Millisekunden von 1 bis 2147483647: Aus einer längeren machte der Timer von node eine Millisekunde. Was du übergeben hast,

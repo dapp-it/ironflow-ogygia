@@ -2,16 +2,16 @@
 
 **English:** [../../README.md](../../README.md)
 
-Das hier führt unter Linux ein Programm aus, dem du nicht vertraust, ohne ihm den Rest deines Computers zu geben: ein
-Werkzeug aus dem Internet, ein Paket, Code, den ein Modell geschrieben hat. Das Programm bekommt die Dateien, die du nennst,
-einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz und die
-Wörter, die es ausgibt.
+Die Ogygia Sandbox führt unter Linux ein Programm aus, dem du nicht vertraust, ohne ihm den Rest deines Computers zu geben:
+ein Werkzeug aus dem Internet, ein Paket, Code, den ein Modell geschrieben hat. Das Programm bekommt die Dateien, die du
+nennst, einen Ordner zum Schreiben, kein Netzwerk und Grenzen für Arbeitsspeicher, Prozessoren, Prozesse, Speicherplatz und
+die Wörter, die es ausgibt.
 
 ## In einfachen Worten
 
-### Was ist das?
+### Was ist Ogygia?
 
-ogygia ist eine geschlossene Box für Programme. Du legst ein Programm in die Box und sagst drei Dinge:
+Ogygia ist eine geschlossene Box für Programme. Du legst ein Programm in die Box und sagst drei Dinge:
 
 - welche Dateien es lesen darf,
 - in welchen einen Ordner es schreiben darf,
@@ -22,9 +22,9 @@ deine anderen Dateien nicht, und es wird beendet, wenn es mehr nimmt, als du erl
 
 Denk an einen Gast, der in einem Raum deines Hauses arbeitet. Er bekommt die Papiere, die du auf den Tisch legst, und ein
 Heft zum Schreiben. Die Tür zu den anderen Räumen ist abgeschlossen, der Raum hat kein Telefon, und wenn die vereinbarte
-Zeit um ist, muss er gehen. ogygia ist dieser Raum, für ein Programm.
+Zeit um ist, muss er gehen. Ogygia ist dieser Raum, für ein Programm.
 
-### Wann brauchst du es?
+### Wann brauchst du Ogygia?
 
 Wenn du ein Programm ausführen willst, das du nicht geschrieben hast und nicht Zeile für Zeile prüfen kannst:
 
@@ -36,10 +36,10 @@ Wenn du ein Programm ausführen willst, das du nicht geschrieben hast und nicht 
 Die meisten solchen Programme sind harmlos. Manche haben Fehler, und einige wenige sind gemacht, um Schaden anzurichten. Am
 Namen kannst du nicht erkennen, welche es sind.
 
-Für ein Programm, dem du vertraust, brauchst du ogygia nicht. Es ist auch das falsche Werkzeug für ein Programm, das das
+Für ein Programm, dem du vertraust, brauchst du Ogygia nicht. Ogygia ist auch das falsche Werkzeug für ein Programm, das das
 Internet oder ein Fenster auf dem Bildschirm braucht: Die Box hat keins von beiden.
 
-### Warum ist es so gebaut?
+### Warum ist Ogygia so gebaut?
 
 - **Ein Programm tut, was sein Code sagt, nicht, was sein Name verspricht.** Auf die übliche Art gestartet, darf es alles,
   was du darfst: deine Fotos, deine Passwörter und deine Schlüssel lesen und sie wegschicken. Deshalb gibt ihm die Box nur
@@ -50,8 +50,8 @@ Internet oder ein Fenster auf dem Bildschirm braucht: Die Box hat keins von beid
   warum. Ein Programm, das nicht gelaufen ist, hat keinen Schaden angerichtet.
 - **Du sollst uns nicht glauben müssen.** Was die Box halten soll, steht neben dem Test, der es zeigt, und du kannst diese
   Tests auf deinem eigenen Computer ausführen. Die Texte sagen auch, was kein Test zeigt.
-- **Keine Box ist vollkommen.** Der Abschnitt [Wovor sie nicht schützt](#wovor-sie-nicht-schützt) nennt, wo diese endet,
-  damit du entscheiden kannst, ob sie für das reicht, was du tun willst.
+- **Keine Box ist vollkommen.** Der Abschnitt [Wovor Ogygia nicht schützt](#wovor-ogygia-nicht-schützt) nennt, wo diese
+  endet, damit du entscheiden kannst, ob sie für das reicht, was du tun willst.
 
 Wörter wie Kernel, Systemaufruf und Kontrollgruppe sind in [words.md](words.md) erklärt.
 
@@ -71,7 +71,7 @@ Ein grüner Testlauf auf GitHub bedeutet nicht immer, dass eine Wand getestet wu
 bauen kann, werden die Tests weggelassen, die sie brauchen. Die Zusammenfassung des Laufs sagt, welcher Fall es war. Dein
 eigener Computer ist der Ort, um sie zu testen (unten).
 
-## Wovor sie nicht schützt
+## Wovor Ogygia nicht schützt
 
 Warum diese Liste hier steht: Eine Box, die behauptet, alles aufzuhalten, würde nicht die Wahrheit sagen. Jeder Punkt nennt
 eine Sache, die diese Box nicht aufhält, und was daraus für dich folgt.
@@ -150,6 +150,19 @@ run node box/example.mjs try cat /etc/passwd     # No such file or directory: th
 eigenen Programme und Bibliotheken des Systems (`runtime`); `/etc` gehört nicht dazu, füge es also hinzu, wenn dein Programm
 es braucht. Ein Test tippt diese Befehle und vergleicht diese Seite mit der Datei (`box/example.test.mjs`).
 
+Ein mit nvm installiertes Node.js liegt in deinem Home-Ordner (`~/.nvm/versions/node/v…/bin/node`). Die Box zeigt einem Schritt
+keinen Home-Ordner, also sieht ein Schritt, der `node` startet, es nicht: `execvp node: No such file or directory`. Damit ein
+Schritt dieses node ausführen kann, nimm den Ordner dieser einen Version in `runtime` auf. Nimm nie deinen Home-Ordner oder den
+ganzen Ordner `.nvm` auf.
+
+```js
+const ownNode = dirname(dirname(realpathSync(process.execPath)));   // ~/.nvm/versions/node/v26.1.0; node:path, node:fs
+const run = runEntry(null, ["PATH"], [], { home: folder, runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib64", ownNode] });
+```
+
+Der Schritt kann alles in diesem Ordner lesen, auch die Pakete, die du für diese Version mit `npm install -g` installiert hast.
+Der Schritt kann dort nicht schreiben und sieht sonst nichts von deinem Home-Ordner.
+
 Lies, was ein Schritt hinterlassen hat, mit `node box/result.mjs FOLDER NAME` oder mit `readResult` aus dieser Datei, und
 nicht mit `cat`. Es nimmt nur eine einfache Datei, folgt in keinem Teil des Namens einem Link, wartet nie und liest
 höchstens 1 MB, wenn du keine andere Größe nennst. Das Ergebnis des Schritts sagt unter `notPlain`, was er in seinen
@@ -161,7 +174,7 @@ deshalb wird der Schritt dafür nicht abgelehnt.
 
 Das erste Argument von `runEntry` ist der Beleg-Ordner, und das Beispiel nennt keinen (`null`). Der Beleg-Ordner ist ein
 Ordner von dir für das, was Schritte hinterlassen: Wo du einen nennst, zeigt `{evidence}/` in `reads` und `outputs` hinein,
-und der Schritt findet seinen Pfad in der Variablen `LAB_OUT`.
+und der Schritt findet seinen Pfad in der Variablen `OGYGIA_OUT`.
 
 Das dritte Argument von `runEntry` (im Beispiel `[]`) ist eine Liste von Pfaden, die kein Schritt sehen darf, was immer er
 angibt: zum Beispiel ein Schlüssel neben dem Code, den er liest. Jeder Pfad ist absolut. Ein Ordner wird mit einem leeren Ordner
@@ -224,14 +237,15 @@ ab, selbst Dateien zu schreiben, und von wenig anderem.
 eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)), und diese Anleitung ist nicht von Anfang bis
 Ende ausgeführt worden.
 
-## Teste sie selbst
+## Teste Ogygia selbst
 
-Warum du sie selbst testen solltest: Computer sind verschieden, und was auf unserem gehalten hat, hält auf deinem vielleicht
+Warum du Ogygia selbst testen solltest: Computer sind verschieden, und was auf unserem gehalten hat, hält auf deinem vielleicht
 nicht. Zuerst sieht der Doktor nach, was dein Computer der Box bietet. Dann probieren die Tests die Box darauf aus.
 
-Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (die Tests liefen nur auf 24), bubblewrap 0.8.0 oder neuer,
-`prlimit` und `flock` (util-linux) und `python3`. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen).
-Sie benutzt kein Paket. [INSTALL.md](INSTALL.md) geht Schritt für Schritt vor, auf einem PC und auf einem Raspberry Pi 2.
+Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (wir haben die Tests nur auf 24 laufen lassen; ein Benutzer auf 26,
+siehe die bekannten Probleme von 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 oder neuer, `prlimit` und `flock`
+(util-linux) und `python3`. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen). Sie benutzt kein Paket.
+[INSTALL.md](INSTALL.md) geht Schritt für Schritt vor, auf einem PC und auf einem Raspberry Pi 2.
 
 Kein Befehl, kein Skript und kein Test dieses Repositorys ruft `sudo` auf. Die Anleitungen haben ein paar Befehle für den
 Administrator des Computers, um Pakete zu installieren und einem Benutzer ein Recht zu geben; sie sind markiert.
@@ -257,14 +271,14 @@ Doppelpunkt dazwischen); kein Schritt darf dort schreiben können.
 GitHub ist die Webseite, die diesen Code aufbewahrt. Es kann die Tests jedes Mal ausführen, wenn sich der Code ändert, damit
 ein Fehler gesehen wird, bevor er dich erreicht.
 
-Bei jedem Pull Request nach `main` und bei jedem Push nach `main` laufen nur die Tests (`ci.yml`). Die Tests beginnen mit
-`box/doctor.mjs`: Wo er feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box
+Bei jedem Pull Request nach `main` und bei jedem Push nach `main` oder `dev` laufen nur die Tests (`ci.yml`). Die Tests
+beginnen mit `box/doctor.mjs`: Wo er feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box
 brauchen. Ein Lauf mit weniger bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener
 Test, der nicht sagt, warum. Kein Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml`
 entwirft eine Veröffentlichung (Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action ist
 an genau einen Commit gebunden, und nur der Job für die Veröffentlichung darf schreiben.
 
-## Woher sie kommt
+## Woher Ogygia kommt
 
 Die Box war Teil eines größeren Projekts, Iron-Flow; du brauchst nichts von diesem Projekt, um sie zu benutzen.
 

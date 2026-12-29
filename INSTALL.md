@@ -27,7 +27,15 @@ Two guides: on a PC, and on a Raspberry Pi 2. The box is what `box/` holds; the 
 which gets you one, has **not** been run by us, and neither has any line on a Raspberry Pi. The part about
 gVisor was run whole on 2026-12-28, in such a container too (x86_64, Ubuntu 24.04, Linux 6.8, ext4, Node.js 24.22.2): the
 download of `release-20261214.0`, its check with `sha512sum -c`, the list of its files, the doctor's gVisor line and the tests of
-`box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. If a line does not do what it says, please open an issue.
+`box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. The part for Ubuntu 22.04 has not been run whole on
+an installed Ubuntu 22.04. A user saw there the doctor's two NO lines, meson finding libcap, and `box/delegated.mjs` stopping
+with "the group offers no cpu", so the systemd setting of its step 6 is needed there. That user then ran the tests of the box
+there twice, for the commit 9a0e018, with a bubblewrap 0.13.1 of their own build and a Node.js 26 from nvm. The box closes
+steps there. Five tests failed both times and are repaired in 3.0.0. Three more were red in the first run only, and their cause
+is not known: that part has the numbers, and issue #32 collects what people see. On 2026-12-29 we ran its build in a
+container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1 built
+there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. Not confirmed on an installed Ubuntu 22.04: the doctor's
+`exit=0`, and a run of the tests with the repairs. If a line does not do what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -41,7 +49,7 @@ These six lines only look; they change nothing. Each prints what your computer h
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 only
+node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -51,7 +59,9 @@ A smaller disk, or a small `/tmp` in memory: part 3 of the Raspberry Pi guide sa
 another floor (`OGYGIA_LEAVE_FREE`).
 
 What is missing, on Debian or Ubuntu, as root: `apt install bubblewrap util-linux python3 git nodejs`. If that Node.js is
-older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`.
+older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`. On Ubuntu 22.04 that
+bubblewrap is too old (0.6.1), and so is that Node.js (12): [On Ubuntu 22.04 (jammy)](#on-ubuntu-2204-jammy) says how to get a
+newer bubblewrap.
 
 **Ubuntu may stop you here.** `cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns` prints `1` where the system
 restricts user namespaces, which bubblewrap needs, to programs whose AppArmor profile allows them. If no profile does so for
@@ -135,7 +145,110 @@ forbids that to everybody (`kernel.yama.ptrace_scope` set to 3) should stop it; 
 
 A step behind gVisor needs more room than a closed one: its memory limit holds gVisor too, about 16 MB here.
 
-### Take it away again
+### On Ubuntu 22.04 (jammy)
+
+On Ubuntu 22.04 the doctor stops at its `bubblewrap` line:
+
+```
+NO  bubblewrap       0.6.1 at /usr/bin/bwrap; the box needs 0.8.0 or newer (--disable-userns)
+```
+
+This part gets you past that line. bubblewrap is made by other people, under its own licence. Nothing here downloads it for
+you: fetching it, and trusting its makers, is your own act.
+
+**What of this part was tried.** On an installed Ubuntu 22.04, a user saw three things: that NO line; meson finding libcap
+(step 4); and, without the setting of step 6, `box/delegated.mjs` stopping with the message that step 6 quotes, and `exit=1`.
+So step 6 is needed there. That user then ran the tests of the box there twice (Linux 5.15, ext4), for the commit 9a0e018, with
+a bubblewrap 0.13.1 of their own build named in `OGYGIA_PROGRAMS` and a Node.js 26 from nvm: 174 tests each time. First run:
+142 passed, 8 failed, 24 skipped. Second run: 145 passed, 5 failed, 24 skipped. The tests that need the box ran, so the box
+closes steps there. The five that failed both times are repaired in 3.0.0, and none of the five was red because a wall failed:
+a count of system calls that the headers of Linux 5.15 do not reach, `OGYGIA_PROGRAMS` lost on the way to a child, twice a
+`node` in the home folder, which no step sees, and a link made again within one tick of the clock that was called `old`. Three
+tests were red in the first run only: "the example's program cannot change what it reads", "a link the example's program leaves
+as its result", and "a step that reserves many files, each just under its limit". They passed in the second run and in five
+more runs of `box/example.test.mjs` and `box/room.test.mjs`. The output of the first run was not kept, so the cause is not
+known. If you see one of them red, please add its output, your kernel and your file system to issue #32. Not confirmed there
+yet: the doctor's `exit=0`, and a run of the tests with the repairs. On 2026-12-29 we ran steps 2 and 3 in a container of
+Ubuntu 22.04, and they gave `bubblewrap 0.13.1`. With that program we ran the doctor and all tests of the box on Ubuntu 24.04
+(x86_64, Linux 6.8): the doctor ended with `exit=0`, and of 172 tests 171 passed and one was skipped. A container is not an
+installed system: it has no systemd and no login of a user, so steps 6 and 7 did not run there. If a line does not do what it
+says, please open an issue.
+
+1. **Why.** The package `bubblewrap` of Ubuntu 22.04 is version 0.6.1, and an update does not change that: its updates are
+   0.6.1 too. The box needs 0.8.0 or newer. Leave the system's bubblewrap alone: other programs may use it. Build a newer one
+   into a folder of your own.
+
+2. **As root, once:** the tools to build with. Run this in a root shell, then `exit` back.
+
+```bash
+apt install meson ninja-build gcc pkg-config libcap-dev xz-utils curl
+```
+
+3. **As an ordinary user:** fetch the release and check it.
+
+```bash
+mkdir -p ~/src && cd ~/src
+curl -fLO https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
+echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  bubblewrap-0.13.1.tar.xz" | sha256sum -c
+```
+
+Go on only when the last line says `bubblewrap-0.13.1.tar.xz: OK`. The checksum is the one GitHub shows beside this file on the
+page of the release (read on 2026-12-29). Then build the program into the folder `~/bubblewrap`:
+
+```bash
+tar xf bubblewrap-0.13.1.tar.xz && cd bubblewrap-0.13.1
+meson setup _build --prefix="$HOME/bubblewrap" && meson compile -C _build && meson install -C _build
+"$HOME/bubblewrap/bin/bwrap" --version        # bubblewrap 0.13.1
+```
+
+4. **What meson prints.** The line that matters is `Run-time dependency libcap found: YES`. `Did not find CMake 'cmake'` and
+   `Found CMake: NO` are harmless: CMake is only another way to look for libraries. In the container, meson also said `NO` for
+   libselinux, xsltproc and bash-completion; bubblewrap was built without them.
+
+5. **Tell the box where the new one is,** in every new terminal:
+
+```bash
+export OGYGIA_PROGRAMS="$HOME/bubblewrap/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+```
+
+The box starts its own programs from these folders, and takes each from the first folder that has it. No step may be able to
+write to any of them, as the README says: never name `~/bubblewrap`, or a folder that holds it, as an output of a step. This
+copy gets no updates from `apt`. So watch for new releases of bubblewrap yourself, and build again when one comes, with its
+own name and checksum in step 3.
+
+6. **As root, once:** let systemd hand your user the processor's limits too. systemd 249, which Ubuntu 22.04 ships, hands a
+   user's own services only memory and pids (`Delegate=pids memory` in its `user@.service`). The box's limits need cpu too.
+   Without this step, `box/delegated.mjs` stops with `exit=1`, and its message begins:
+
+```
+the group offers no cpu (cgroup.controllers: memory pids)
+```
+
+Run this in a root shell, then `exit` back:
+
+```bash
+mkdir -p /etc/systemd/system/user@.service.d
+printf '[Service]\nDelegate=cpu memory pids\n' > /etc/systemd/system/user@.service.d/delegate.conf
+systemctl daemon-reload
+```
+
+Then restart the computer. This is a setting for the whole computer: every user on it can then set CPU limits for their own
+programs. To undo it, as root: delete that file, run `systemctl daemon-reload` and restart the computer.
+
+7. **Ask the doctor,** as the guide says above: `run node box/doctor.mjs; echo "exit=$?"`. Its `bubblewrap` line now names
+   0.13.1 in your folder.
+
+**If your Node.js comes from nvm.** The Node.js of Ubuntu 22.04 is too old, so you may have installed a newer one with nvm. That
+one lies in your home folder (`~/.nvm/versions/node/v…`). The doctor and the box run with it as with any other. But the box
+shows a step no home folder, so a step of yours that starts `node` does not see it. Add the folder of that one version to
+`runtime`, as the [README](README.md#run-a-program-in-the-box) shows below its example. Never add your home folder or the whole
+`.nvm` folder. The test of the box that starts `node` in a step does the same for its own step. One test is left out there:
+the one that runs `node` through `box/example.mjs`, which stays as the README shows it. Its reason is "no node lies in the
+folders box/example.mjs shows a step".
+
+To take your bubblewrap away again, delete `~/bubblewrap` and what step 3 left in `~/src`, and no longer set `OGYGIA_PROGRAMS`.
+
+### Take Ogygia away again
 
 The box installs nothing itself, so taking it away is deleting up to three folders.
 
@@ -211,8 +324,9 @@ Log in as `sandboxworker` over ssh or at the console. Not with `su`: `su` starts
 it to hand the box a cgroup group of its own.
 
 **Node.js 18.15.0 or newer.** That is the oldest node the box's code can run on (`fs.statfsSync`, the newest of node's own
-functions it calls); its tests ran on node 24 only. `node --version` says which you have. Two ways to get one, both
-checked before they run; never pipe a downloaded script into a shell:
+functions it calls); our tests ran on node 24 only, and a user ran them on 26 (the part for Ubuntu 22.04 says with what
+result). `node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded
+script into a shell:
 
 - Raspberry Pi OS's own package, signed by its archive: as root, `apt install nodejs`. Which version it brings was not
   checked here: if `node --version` says less than 18.15.0, take the second way.
