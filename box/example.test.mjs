@@ -120,6 +120,17 @@ test("GitHub runs the tests twice: the check \"tests\" on Node.js 24, and a chec
     assert.equal(readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ").match(words)?.length, 2, `${page} says it in both of its guides`);
 });
 
+test("on GitHub the tests have a limit of their own, well below the job's: tests that do not end are red there, and the step says what still ran", (t) => {
+  if (!existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there is no workflow to hold");
+  const workflow = readFileSync(join(HOME, ".github/workflows/ci.yml"), "utf8");
+  const job = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(workflow)?.[1]) * 60, most = Number(/^ {10}MOST_S: '(\d+)'$/m.exec(workflow)?.[1]);
+  assert.ok(most >= 120, `the limit of the tests is a number of seconds, and no run of them here took a tenth of 120 s: ${most}`);
+  assert.ok(most * 2 <= job, `the job (${job} s) lasts at least twice as long as the tests may (${most} s): GitHub ends a job at its limit without a word of the tests`);
+  assert.match(workflow, /^ {10}node --test --test-reporter=tap "\$\{tests\[@\]\}" > tap\.txt &$/m, "the tests run beside the step, so the step can watch the clock");
+  assert.match(workflow, /echo "the tests did not end within \$MOST_S s\./, "at the limit the step says so");
+  assert.match(workflow, /^ {12}ps .*--forest/m, "and shows the programs that still run");
+});
+
 test("the README's commands: the program reads in/, writes out/, and does not see a file of the computer it was not given", { skip: BOX }, () => {
   const { dir, stdout, stderr, status } = typed(COMMANDS);
   assert.match(stdout, /^3$/m, stderr); assert.equal(readFileSync(join(dir, "try/out/count"), "utf8").trim(), "3");

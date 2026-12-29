@@ -278,7 +278,8 @@ Code-Scan von CodeQL. Bei einem Push nach `dev` laufen nur die Tests. Die Tests 
 (Checks): `tests` auf Node.js 24 und `tests (Node.js 18.15.0)` auf genau dem ältesten Node.js, das die Box nimmt. Die Tests
 beginnen mit `box/doctor.mjs`: Wo er
 feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box brauchen. Ein Lauf mit weniger
-bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener Test, der nicht sagt, warum. Kein
+bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener Test, der nicht sagt, warum. Tests,
+die nach zehn Minuten nicht enden, sind auch rot: Der Schritt zeigt dann, welche Programme noch liefen. Kein
 Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml` entwirft eine Veröffentlichung
 (Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action in diesen zwei Dateien ist an genau
 einen Commit gebunden, und von ihren Jobs darf nur der Job für die Veröffentlichung schreiben.

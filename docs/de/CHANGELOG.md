@@ -84,6 +84,12 @@ Tests auf einem installierten Ubuntu 22.04.
   wählt und die, was sie findet, in das Code-Scanning des Repositorys schreibt. Der Satz über gebundene Actions und darüber,
   wer schreiben darf, spricht jetzt nur von den zwei Workflow-Dateien. Die Entscheidung, dass CodeQL bleibt, ist die des
   Eigentümers (#18).
+- Auf GitHub haben die Tests jetzt eine eigene Grenze, zehn Minuten, weit unter den 20 Minuten des Jobs. Tests, die nicht
+  enden, sind an dieser Grenze rot, und der Schritt zeigt, welche Programme noch liefen, welche Dateien jedes `node` davon
+  offen hielt und welche Tests schon geendet hatten. Der Grund: Am 2026-12-29 endete die Prüfung `tests (Node.js 18.15.0)`
+  nicht, bei einem Commit, der nur Texte änderte. GitHub beendete den Job nach 20 Minuten, und sein Protokoll nannte keinen
+  Test, weil der Schritt die Ausgabe der Tests erst am Ende zeigt. Beim Commit davor hatte dieselbe Prüfung gut geendet. Die
+  Ursache ist noch nicht bekannt, und 31 Läufe auf Node.js 18.15.0 auf einem anderen Computer endeten alle (#34).
 
 ## 3.0.0 (2026-12-29)
 

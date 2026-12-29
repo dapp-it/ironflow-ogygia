@@ -66,6 +66,10 @@ jobs:
           # test needs a kernel header, Go's tables, the box or another processor, so a runner with none of those passes exactly
           # these, and one of them lost is red
           FLOOR: '60'
+          # the most seconds the tests may take. They take about ten. Tests that do not end say nothing by themselves: GitHub ends
+          # the job at its own limit, and what the tests had printed into tap.txt by then is lost. So the step ends them long
+          # before that, shows what still ran, and is red.
+          MOST_S: '600'
         run: |
           case "$FLOOR" in ''|*[!0-9]*) echo "the floor '$FLOOR' is no number of tests"; exit 1;; esac
           [ "$FLOOR" -ge 1 ] || { echo "a floor below one proves nothing"; exit 1; }
@@ -73,8 +77,30 @@ jobs:
           tests=()
           for one in box/*.test.mjs; do [ ! -f "$one" ] || tests+=("$one"); done
           [ "${#tests[@]}" -gt 0 ] || { echo "no test of the box under box/"; exit 1; }
+          case "$MOST_S" in ''|*[!0-9]*) echo "the limit '$MOST_S' is no number of seconds"; exit 1;; esac
           red=0
-          node --test --test-reporter=tap "${tests[@]}" > tap.txt || red=1
+          node --test --test-reporter=tap "${tests[@]}" > tap.txt &
+          run=$!; left=$MOST_S
+          while kill -0 "$run" 2>/dev/null && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
+          if kill -0 "$run" 2>/dev/null; then
+            echo "the tests did not end within $MOST_S s. What still runs (number, parent, seconds, state, command):"
+            session=$(ps -o sid= -p "$run" | tr -d ' ')
+            # of a long command its start and its end: the test's file is the last word of it
+            ps -o pid=,ppid=,etimes=,stat=,args= --forest -s "$session" |
+              awk '{ if (length($0) > 400) print substr($0, 1, 200) " ... " substr($0, length($0) - 199); else print }' || true
+            echo "what each node of them holds open, but for the loop's own:"
+            for one in $(ps -o pid= -s "$session"); do
+              case "$(readlink "/proc/$one/exe" 2>/dev/null || true)" in */node) ;; *) continue;; esac
+              echo "node $one:"
+              { ls -l "/proc/$one/fd" 2>/dev/null || true; } |
+                awk 'NF > 9 && $11 !~ /^anon_inode:/ { print "  " $9, $10, $11 }' | head -n 40
+            done
+            echo "the tests that ended before, as the runner wrote them down:"
+            { grep -hE '^ *(not ok|ok) [0-9]+ ' tap.txt || true; } | cut -c1-200
+            kill -KILL "$run" 2>/dev/null || true
+            exit 1
+          fi
+          wait "$run" || red=1
           passed=$({ grep -hE '^# pass [0-9]+$' tap.txt || true; } | awk '{ n += $3 } END { print n + 0 }')
           failed=$({ grep -hE '^# fail [0-9]+$' tap.txt || true; } | awk '{ n += $3 } END { print n + 0 }')
           skips=$({ grep -hoE '# SKIP .*$' tap.txt || true; } | sed 's/^# SKIP //')

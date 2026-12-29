@@ -75,6 +75,12 @@ installed Ubuntu 22.04.
   GitHub's default setup of CodeQL, which no file here describes, whose version GitHub chooses, and which writes what it finds
   into the repository's code scanning. The sentence on pinned actions and on who may write now speaks of the two workflow
   files only. The decision that CodeQL stays is the owner's (#18).
+- On GitHub the tests now have a limit of their own, ten minutes, well below the 20 minutes of the job. Tests that do not end
+  are red at that limit, and the step shows which programs still ran, which files each `node` of them held open, and which
+  tests had ended. The reason: on 2026-12-29 the check `tests (Node.js 18.15.0)` did not end for a commit that changed texts
+  only. GitHub ended the job after 20 minutes, and its log named no test, because the step shows the tests' output only at
+  the end. For the commit before, the same check had ended well. The cause is not known yet, and 31 runs on Node.js 18.15.0
+  on another computer all ended (#34).
 
 ## 3.0.0 (2026-12-29)
 
