@@ -12,6 +12,7 @@ import { readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
 import { program } from "./walls.mjs";
+import { NO_BWRAP, bubblewrap, triedElsewhere } from "./walls.fixture.mjs";
 
 const RUNTIME = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
 const CLOSED = { room: "closed", lighterBecause: "a test of the box" };
@@ -503,7 +504,7 @@ test("a control group that a worker in another PID namespace has just made and n
   const limits = JSON.stringify(new URL("./limits.mjs", import.meta.url).href);
   const worker = `import { dirname } from "node:path"; const { grouped } = await import(${limits}); const group = grouped({ memoryMb: 64, cpus: 1, processes: 8 });
     console.log(JSON.stringify({ path: dirname(group.kills), pid: process.pid })); process.stdin.resume(); process.stdin.on("end", async () => { await group.close(); });`;
-  const child = spawn("bwrap", ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc", process.execPath, "--input-type=module", "-e", worker], { stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(bubblewrap(), ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc", process.execPath, "--input-type=module", "-e", worker], { stdio: ["pipe", "pipe", "inherit"] });
   const gone = new Promise((done) => child.on("exit", done));
   try {
     const made = JSON.parse(await new Promise((done) => child.stdout.once("data", (chunk) => done(String(chunk))))), [, pid, space] = /^ogygia-step-(\d+)-(\d+)-[0-9a-f]{12}$/.exec(made.path.slice(CGROUPS.length + 1)) ?? [];
@@ -512,6 +513,14 @@ test("a control group that a worker in another PID namespace has just made and n
     assert.equal((await cleared()).includes(made.path.slice(CGROUPS.length + 1)), false, "cleared()"); assert.equal(existsSync(made.path), true, "and still there");
     child.stdin.end(); await gone; assert.equal(existsSync(made.path), false, "its own worker removed it");
   } finally { child.kill("SIGKILL"); }
+});
+
+test("the worker of that test starts in the bubblewrap the box starts: with OGYGIA_PROGRAMS naming a folder that holds another bwrap it is that one, never the first on PATH; where the folders hold none, the test is left out with that reason, and is red with it where tier 2 is forced", { skip: BOX || (SPACE ? false : "this computer does not say which PID namespace a process lives in") }, () => {
+  const seen = triedElsewhere(fileURLToPath(import.meta.url), "a control group that a worker in another PID namespace has just made", scratch);
+  assert.equal(seen.other.status, 0, seen.other.said); assert.match(seen.other.said, /^# pass 1$/m, "the one test ran there");
+  assert.equal(seen.other.words.some((words) => words.startsWith("--unshare-pid --die-with-parent --dev-bind / / --proc /proc ")), true, "its worker started in the bwrap that OGYGIA_PROGRAMS names");
+  assert.equal(seen.left.status, 0, seen.left.said); assert.match(seen.left.said, /# SKIP tier 2: .*bwrap is not in the folders the box starts its programs from/, "without one it is left out, and says why");
+  assert.notEqual(seen.forced.status, 0, "forced, it is red"); assert.equal(seen.forced.said.includes(NO_BWRAP), true, `and says why: ${seen.forced.said}`);
 });
 
 test("a read that lies in an output of the same step, or is one, is refused by name: the step never runs and changes nothing of it", { skip: BOX }, async () => {

@@ -40,6 +40,11 @@ Was sich sonst geändert hat:
   geändert. Was ausprobiert wurde: der Bau in einem Container mit Ubuntu 22.04, und der Doktor und alle Tests der Box mit dem
   dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04. Auf einem installierten Ubuntu 22.04 noch nicht bestätigt: der fertige
   Bau, das `exit=0` des Doktors, die Tests und die Einstellung von systemd (#30).
+- Zwei Helfer der Tests starten bubblewrap aus den Ordnern, aus denen die Box ihre Programme startet (`OGYGIA_PROGRAMS`), nicht
+  mehr mit seinem bloßen Namen: der von `box/calls.test.mjs` und der Arbeiter eines Tests in `box/box.test.mjs`. Bisher lief bei
+  ihnen das erste `bwrap` im `PATH`, und das kann ein anderes sein als das, das die Box benutzt. Wo die Ordner keines enthalten,
+  wird ein solcher Test mit diesem Grund ausgelassen, oder er ist damit rot, wo Stufe 2 erzwungen ist. Keine Wand hat sich
+  geändert (#31).
 
 ## 2.2.3 (2026-12-28)
 

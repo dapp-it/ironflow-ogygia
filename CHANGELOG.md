@@ -36,6 +36,10 @@ What else changed:
   services no cpu. No check of the box or the doctor changed. What was tried: the build in a container of Ubuntu 22.04, and the
   doctor and all tests of the box with the bubblewrap 0.13.1 built there, on Ubuntu 24.04. Not yet confirmed on an installed
   Ubuntu 22.04: the finished build, the doctor's `exit=0`, the tests and the systemd setting (#30).
+- Two helpers of the tests start bubblewrap from the folders the box starts its programs from (`OGYGIA_PROGRAMS`), no longer
+  by its bare name: the one of `box/calls.test.mjs`, and the worker of one test in `box/box.test.mjs`. Until now they ran the
+  first `bwrap` on `PATH`, which can be another one than the box uses. Where the folders hold none, such a test is left out
+  with that reason, or is red with it where tier 2 is forced. No wall changed (#31).
 
 ## 2.2.3 (2026-12-28)
 

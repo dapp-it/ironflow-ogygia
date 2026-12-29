@@ -4,8 +4,9 @@ import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { ARCHES, ARM_OWN, GVISOR_ASKS, REVIEWED, filter, judgedOn, refusedOn, requestsOn, reservesOn } from "./calls.mjs";
-import { walled } from "./walls.fixture.mjs";
+import { NO_BWRAP, bubblewrap, triedElsewhere, walled } from "./walls.fixture.mjs";
 import { runEntry as started, sandboxed } from "./box.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
@@ -77,7 +78,7 @@ const answers = (calls, refusal) => asked([ASK, JSON.stringify(calls)], refusal)
 function asked(script, refusal, write = []) {
   const file = join(scratch("calls-"), "filter"); if (refusal) writeFileSync(file, filter({ refusal }));
   const fd = refusal ? openSync(file, "r") : "ignore";
-  const made = spawnSync("bwrap", ["--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...write.flatMap((one) => ["--bind", one, one]), "--cap-drop", "ALL", ...(refusal ? ["--seccomp", "3"] : []), "--", "python3", "-c", ...script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe", fd] });
+  const made = spawnSync(bubblewrap(), ["--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...write.flatMap((one) => ["--bind", one, one]), "--cap-drop", "ALL", ...(refusal ? ["--seccomp", "3"] : []), "--", "python3", "-c", ...script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe", fd] });
   if (refusal) closeSync(fd);
   assert.equal(made.status, 0, made.stderr); return JSON.parse(made.stdout);
 }
@@ -385,6 +386,14 @@ test("a socket of the old type 10 (SOCK_PACKET), which the kernel turns into a p
 test("asked of this kernel, a socket of the old type 10 gets the filter's answer, not the kernel's own", { skip: LISTED || BOX }, () => {
   const { socket } = judgedOn(HERE), AF = { unix: 1, inet: 2, inet6: 10 }, PACKET = 10, CLOEXEC = 0o2000000;
   assert.deepEqual(answers([[socket, AF.inet, PACKET, 0], [socket, AF.inet, PACKET | CLOEXEC, 0x0300], [socket, AF.inet6, PACKET, 0], [socket, AF.unix, PACKET, 0]], MARK), [MARK, MARK, MARK, MARK]);
+});
+
+test("what these tests ask the kernel, they ask through the bubblewrap the box starts: with OGYGIA_PROGRAMS naming a folder that holds another bwrap it is that one, never the first on PATH; where the folders hold none, such a test is left out with that reason, and is red with it where tier 2 is forced", { skip: LISTED || BOX }, () => {
+  const seen = triedElsewhere(fileURLToPath(import.meta.url), "asked of this kernel, a socket of the old type 10", scratch);
+  assert.equal(seen.other.status, 0, seen.other.said); assert.match(seen.other.said, /^# pass 1$/m, "the one test ran there");
+  assert.equal(seen.other.words.some((words) => words.startsWith("--unshare-all --ro-bind / / --dev /dev --proc /proc ")), true, "its helper started the bwrap that OGYGIA_PROGRAMS names");
+  assert.equal(seen.left.status, 0, seen.left.said); assert.match(seen.left.said, /# SKIP tier 2: .*bwrap is not in the folders the box starts its programs from/, "without one it is left out, and says why");
+  assert.notEqual(seen.forced.status, 0, "forced, it is red"); assert.equal(seen.forced.said.includes(NO_BWRAP), true, `and says why: ${seen.forced.said}`);
 });
 
 test("a new namespace, a raw or an odd socket and a pushed keystroke are refused by what is asked, the plain call is not", { skip: LISTED || BOX }, () => {
