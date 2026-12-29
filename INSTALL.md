@@ -35,7 +35,13 @@ steps there. Five tests failed both times and are repaired in 3.0.0. Three more 
 is not known: that part has the numbers, and issue #32 collects what people see. On 2026-12-29 we ran its build in a
 container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1 built
 there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. Not confirmed on an installed Ubuntu 22.04: the doctor's
-`exit=0`, and a run of the tests with the repairs. If a line does not do what it says, please open an issue.
+`exit=0`, and a run of the tests with the repairs. On 2026-12-29 the doctor and all tests also ran once on the oldest Node.js
+the box takes, 18.15.0 (its build from nodejs.org, checked against that release's `SHASUMS256.txt`; x86_64, Ubuntu 24.04, Linux
+6.8, bubblewrap 0.9.0, gVisor declared, `OGYGIA_TIER=2`), with the repair of #14 in 3.0.1: the doctor ended with 0, and of 181
+tests 179 passed, none failed and 2 were skipped (the example's test of node, because that node lay in a home folder, and the
+test that needs the header of 32-bit arm). Before 3.0.1 one test was red there and three looked at less than on a newer
+Node.js (#14). GitHub runs the tests on Node.js 24 and, as a check of its own, on exactly 18.15.0; its runner has no
+bubblewrap, so there only the tests run that need no box. If a line does not do what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -49,7 +55,7 @@ These six lines only look; they change nothing. Each prints what your computer h
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
+node --version                                # v18.15.0 or newer; the tests ran on 18.15.0, 24 and 26
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -59,7 +65,10 @@ A smaller disk, or a small `/tmp` in memory: part 3 of the Raspberry Pi guide sa
 another floor (`OGYGIA_LEAVE_FREE`).
 
 What is missing, on Debian or Ubuntu, as root: `apt install bubblewrap util-linux python3 git nodejs`. If that Node.js is
-older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`. On Ubuntu 22.04 that
+older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`. Node.js 18 gets no more
+security fixes from its makers: its support ended on 2025-04-30. The box runs on 18.15.0 and its tests pass there, but we
+recommend a version that still gets fixes. Take 24, on which GitHub runs the tests; its makers name 2028-04-30 as its end
+([their list of releases](https://nodejs.org/en/about/previous-releases)). On Ubuntu 22.04 that
 bubblewrap is too old (0.6.1), and so is that Node.js (12): [On Ubuntu 22.04 (jammy)](#on-ubuntu-2204-jammy) says how to get a
 newer bubblewrap.
 
@@ -324,16 +333,30 @@ Log in as `sandboxworker` over ssh or at the console. Not with `su`: `su` starts
 it to hand the box a cgroup group of its own.
 
 **Node.js 18.15.0 or newer.** That is the oldest node the box's code can run on (`fs.statfsSync`, the newest of node's own
-functions it calls); our tests ran on node 24 only, and a user ran them on 26 (the part for Ubuntu 22.04 says with what
-result). `node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded
-script into a shell:
+functions it calls); GitHub runs our tests on node 24 and on 18.15.0, and a user ran them on 26 (the part for Ubuntu 22.04
+says with what result). Node.js 18 gets no more security fixes from its makers (since 2025-04-30), so we recommend a version
+that does. Which one depends on your programs (`dpkg --print-architecture` above says which you have):
+
+- 32-bit programs (armhf, the build `linux-armv7l`): take 22. nodejs.org has no `linux-armv7l` build of 24, and none of 26.
+  Its newest 22 has one, and Node.js 22 gets fixes until 2027-04-30.
+- 64-bit programs (arm64, the build `linux-arm64`): take 24. It gets fixes until 2028-04-30.
+
+We looked on nodejs.org on 2026-12-29; the newest releases then were 22.24.0, 24.24.0 and 26.15.1. On Node.js 22 our tests ran
+once, on x86_64 and not on a Raspberry Pi: on 2026-12-29, for the commit 061bc77, with 22.24.0 (its build from nodejs.org,
+checked against that release's `SHASUMS256.txt`), `OGYGIA_TIER=2` and gVisor declared. The doctor ended with 0, and of 188
+tests 186 passed, none failed and 2 were skipped (the example's test of node, because that node lay in a folder the example
+shows no step, and the test that needs the header of 32-bit arm). GitHub does not run the tests on 22.
+
+`node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded script into a
+shell:
 
 - Raspberry Pi OS's own package, signed by its archive: as root, `apt install nodejs`. Which version it brings was not
   checked here: if `node --version` says less than 18.15.0, take the second way.
 - Node.js's own build for your processor (`linux-armv7l` for 32-bit programs, `linux-arm64` for 64-bit ones) from
   nodejs.org, with that release's `SHASUMS256.txt`: `sha256sum -c --ignore-missing SHASUMS256.txt` must say `OK` before you
-  unpack it into your home and put its `bin/` first on your `PATH`. Whether the release you choose still has a build for
-  32-bit arm was not checked here; its download folder lists the builds it has.
+  unpack it into your home and put its `bin/` first on your `PATH`. For 32-bit arm that is a release of 22: on 2026-12-29 no
+  release of 24 or 26 had a `linux-armv7l` build, and every release of 22 had one. A release's download folder lists the
+  builds it has.
 
 **The code:** a clone, `git clone https://github.com/dapp-it/ironflow-ogygia.git` (as root, `apt install git` if it is
 missing). No release has been published yet. Once there is one, its `ironflow-ogygia-<version>.tar.gz` and `SHA256SUMS` from the
@@ -363,7 +386,16 @@ On a small SD card, declare what your system should keep, for the whole session;
 export OGYGIA_LEAVE_FREE=1073741824           # bytes; 1 GiB is the least, your system may need more
 ```
 
-With that floor the box's tests pass on our x86_64 computer.
+How large the floor must be for your steps: add up the `diskMb` of all steps that run at once, in every box of this user on
+this computer. That sum may be at most half the floor. So the floor is at least twice that sum, in bytes (1 MB is 1048576
+bytes):
+
+- 1073741824 (1 GiB): steps of 512 MB together, for example one of 500 MB, or two of 256 MB. A second step of 500 MB beside
+  the first is refused.
+- 2147483648 (2 GiB): steps of 1024 MB together, for example two of 500 MB.
+
+The README's example (`diskMb: 50`) fits under 1 GiB. A step that does not fit is refused before it starts, and the refusal
+names the floor and the sum. With the floor of 1 GiB the box's tests pass on our x86_64 computer.
 
 If `/tmp` is a small tmpfs (the `disk` line says), name a folder on the SD card as well; a path through a link is fine, the box
 makes its folders where they really lie: `mkdir -p ~/tmp && export TMPDIR=~/tmp`.

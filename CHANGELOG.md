@@ -8,6 +8,95 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 3.0.1 (2026-12-29)
+
+This version repairs tests and texts. In the box itself one thing changed: the words of the doctor's line on Node.js. No
+wall, no limit and no check of the box changed.
+
+**Known issues:**
+
+- 3.0.1 has not been run on an installed Ubuntu 22.04 yet. Its tests ran on Ubuntu 24.04 only: on our computer (a container,
+  Linux 6.8) and, those that need no box, on GitHub's runner. What a user saw on an installed Ubuntu 22.04 was seen for 3.0.0
+  and stands in the known issues of 3.0.0 below.
+- Three tests were red once on an installed Ubuntu 22.04, in the first of two runs for 3.0.0 (below), and the cause is not
+  known. On Ubuntu 24.04 (Linux 6.8) we tried to see them red again under load, with 3 full runs and 48 runs of the three
+  tests, and did not. Issue #32 stays open: if you see one of them red, please add its output, your kernel and your file
+  system there.
+- On GitHub the check `tests (Node.js 18.15.0)` did not end once, and the cause is not known. Of its first three runs two
+  ended well; the third ran until GitHub ended the job. Since then the workflow ends tests that do not end and shows what
+  still ran (below), so the next such run names its test. Issue #34 stays open.
+
+What changed:
+
+- On Node.js 18.15.0, the oldest the box takes, the tests now look at as much as on a newer one, and none is red there.
+  Three places listed a folder with `readdirSync(dir, { recursive: true })`. A Node.js before 18.17 ignores `recursive`
+  without a word and lists the top of the folder only, so the test of a folder swapped for a link, and the four tests that
+  add up what a clean-up left, saw less there and stayed green. The test "the environment of a step behind gVisor stands on
+  no command line, in no program outside the box and in no file outside it" was red there in its own code (`Dirent.parentPath`
+  is missing), before it compared anything. All three now use one walk of their own, `below()` in `box/walls.fixture.mjs`, and
+  two new checks are red when a look stops at the top. This was a fault of the tests, not of a wall. On 2026-12-29 the doctor
+  and all tests ran once on 18.15.0: 181 tests, 179 passed, none failed, 2 skipped; `INSTALL.md` says where. The texts and
+  the doctor's node line no longer say that the tests ran on 24 only. 18.15.0 stays the oldest version: that is the owner's
+  decision. GitHub now runs the tests on exactly 18.15.0 too, as a check of its own, `tests (Node.js 18.15.0)`, beside the
+  check `tests` on Node.js 24, whose name stays because the rules of `main` ask for it. `INSTALL.md` says that Node.js 18 gets
+  no more security fixes from its makers (since 2025-04-30) and recommends 24. A new test holds `ci.yml` and both pages to
+  this (#14).
+- The Raspberry Pi part of `INSTALL.md` no longer recommends Node.js 24 for every Pi. nodejs.org has no `linux-armv7l` build
+  of 24 or 26, so for 32-bit programs (armhf) the part recommends 22, whose newest release has one and which gets fixes until
+  2027-04-30; for 64-bit programs (arm64) it recommends 24. The sentence that said this was not checked is replaced: it was
+  checked on 2026-12-29. On that day our tests ran once on Node.js 22.24.0, on x86_64 with gVisor declared: 188 tests, 186
+  passed, none failed, 2 skipped. The README's "take 24 if you can" now names 22 for a 32-bit Raspberry Pi too.
+- On a computer without `flock` (util-linux) three tests of the disk claims were red, and the output of the first one said
+  only "expected 'function', actual 'undefined'". They need the lock under which the box counts the disk of its steps, and
+  no wall. They are now left out there, with a reason that names `flock` and the folders the box looked in
+  (`FLOCK` in `box/tiers.mjs`); the workflow knows this reason. With `OGYGIA_TIER=2` they still run and are red, as for
+  every missing part, and the first one now prints the box's own sentence, which names `flock`. A new test runs the three
+  both ways with a folder of programs that holds no `flock`. The box was right before and is unchanged: it refuses and says
+  why (#29).
+- The test "outputs that cannot be watched are said before a step runs, and a folder is removed whatever lies in it" no
+  longer starts `python3`. It was red where `python3` is missing, though it tries no wall. It now builds its folder, 400
+  folders deep, with Node.js itself, one step at a time, and checks that the folder is deeper than a path can name. A new
+  test runs it where `PATH` names one empty folder. One more test of tier 1 needs a program: "a named pipe a step left is
+  refused at once" in `box/result.test.mjs` needs `mkfifo` (coreutils), because Node.js cannot make a pipe by itself. It was
+  red without `mkfifo`. It is now left out there, with a reason of its own that names `mkfifo` (`MKFIFO` in `box/tiers.mjs`),
+  and the workflow knows this reason. With `OGYGIA_TIER=2` it still runs and is red, and says "mkfifo (coreutils) makes the
+  pipe". A new test runs it both ways where `PATH` names one empty folder (#12).
+- `INSTALL.md`, part 3 of the Raspberry Pi guide, now says beside its `export OGYGIA_LEAVE_FREE=1073741824` line how large
+  the floor must be: at least twice the `diskMb` of all steps that run at once, added up, in bytes. Under 1 GiB that is 512
+  MB together (one step of 500 MB, or two of 256 MB; a second step of 500 MB is refused), under 2 GiB it is 1024 MB together
+  (two steps of 500 MB). The rule stood there before, in one long sentence without a number. The box is unchanged. Two new
+  tests hold the box to these sums and both pages to these numbers (#17).
+- No test builds program text out of values any more. Sixteen places in `box/box.test.mjs`, `box/room.test.mjs`,
+  `box/gvisor.test.mjs` and `box/doctor.test.mjs` start a Node.js of their own with a short program. They wrote values into
+  that program's text with `JSON.stringify`: the address of `box.mjs`, folders, a step's declaration. GitHub's code scan
+  reported 11 of them as "Improper code sanitization". The values were the tests' own, so nothing could be reached through
+  them; but the pattern is a bad one to copy. Each program text is now a constant, and its values go in as one JSON argument
+  after it, read with `JSON.parse(process.argv[1])` (`withValues` in `box/walls.fixture.mjs`). A new test holds every test file
+  to this and shows that values with quotes and line breaks arrive as they were. Every check of these tests stayed; no
+  suppression was added and the scan's settings are untouched. The scan runs on a pull request to `main`, so its answer to
+  this change comes only with the pull request of this version and was not known when this was written.
+- The guide for the tiny VM, `docs/tiny-vm.md`, has now been run once: parts A to F and part H on 2026-12-29, in a container
+  on a computer that is itself a VM (x86_64, AMD, Linux 6.8). Root was used for part A, for the one line of wall 5 and for the
+  last lines of part H. The start without root worked, and walls 1 to 11 held; of wall 5 only the first half was run, so the
+  right to `/dev/kvm` was taken away (part E then ends with "Permission denied") and not given back. Part H cleaned up as the
+  guide says, and the guide now tells what was seen. Part G was not run. Three faults of the guide are repaired: part A lacked
+  `apt-get update`, part W promised `pids=3` where 4 were seen, and the `ps` of wall 1 cut the user's name to `sandbox+`. A
+  new part, "What it costs, measured once", has the first measured numbers, each the median of 7 runs: about 1.2 s to the
+  guest's first line, 52 MiB for each VM, next to no processor time for a VM that sleeps, ten VMs ready after 3.6 s. All of
+  this is nested KVM, so a computer that is no VM will show other numbers. The tiny VM is still not built, and no code
+  changed (#20).
+- The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
+  scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:
+  GitHub's default setup of CodeQL, which no file here describes, whose version GitHub chooses, and which writes what it finds
+  into the repository's code scanning. The sentence on pinned actions and on who may write now speaks of the two workflow
+  files only. The decision that CodeQL stays is the owner's (#18).
+- On GitHub the tests now have a limit of their own, ten minutes, well below the 20 minutes of the job. Tests that do not end
+  are red at that limit, and the step shows which programs still ran, which files each `node` of them held open, and which
+  tests had ended. The reason: on 2026-12-29 the check `tests (Node.js 18.15.0)` did not end for a commit that changed texts
+  only. GitHub ended the job after 20 minutes, and its log named no test, because the step shows the tests' output only at
+  the end. For the commit before, the same check had ended well. The cause is not known yet, and 31 runs on Node.js 18.15.0
+  on another computer all ended (#34).
+
 ## 3.0.0 (2026-12-29)
 
 This version renames things, and the install guide gets one new part. The box does what it did in 2.2.3, with one repair: when

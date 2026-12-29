@@ -12,9 +12,18 @@ import { CGROUPS, GROUP, grouped } from "./limits.mjs";
 import { leaveFree } from "./room.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
-import { PROGRAMS, noting } from "./walls.fixture.mjs";
+import { PROGRAMS, noting, withValues } from "./walls.fixture.mjs";
 
 const GB = 1024 ** 3, HERE = dirname(fileURLToPath(import.meta.url));
+// Program texts for a node of its own. Each is a constant: no value is ever put into it. Its values come as ONE JSON argument after it
+// (withValues in walls.fixture.mjs) and are read with JSON.parse(process.argv[1]), the address of the file it imports among them.
+const SAYS_ITS_TREE = "const { limits } = JSON.parse(process.argv[1]); const { CGROUPS } = await import(limits); console.log(CGROUPS)";
+const SAYS_ITS_TIER = "const { tiers } = JSON.parse(process.argv[1]); const { BOX } = await import(tiers); console.log(JSON.stringify(BOX))";
+// while its step sleeps, this one looks into the group delegated.mjs named: the step's own group is there, with its memory limit
+const RUNS_UNDER_DELEGATED = `const { box } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); const fs = await import("node:fs"), { join } = await import("node:path"), group = process.env.OGYGIA_CGROUP;
+    const own = fs.readFileSync("/proc/self/cgroup", "utf8").trim(), seen = new Promise((done) => setTimeout(() => done(fs.readdirSync(group).filter((one) => one.startsWith("ogygia-step-")).map((one) => fs.readFileSync(join(group, one, "memory.max"), "utf8").trim())), 700));
+    const result = await runEntry(null, ["PATH"], [], { runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"] })({ run: ["sleep", "1.5"], outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb: 1, printKb: 4 }, wall: { room: "closed", lighterBecause: "a test of delegated.mjs" } }, { timeoutMs: 15000 });
+    console.log(JSON.stringify({ own, group, code: result.code, refused: result.refused ?? null, steps: await seen, after: fs.readdirSync(group).filter((one) => one.startsWith("ogygia-step-")).length }))`;
 // /proc/swaps: its heading alone, and with one active swap
 const SWAPS = { none: "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n", on: "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n/var/swap                               file\t\t102396\t\t0\t\t-2\n" };
 
@@ -160,7 +169,7 @@ test("delegate moves the process into the group's leaf and hands memory, pids an
 });
 
 test("OGYGIA_CGROUP names the group the box makes its steps' groups in, and without it the whole tree", () => {
-  const ask = (env) => spawnSync(process.execPath, ["--input-type=module", "-e", `const { CGROUPS } = await import(${JSON.stringify(new URL("./limits.mjs", import.meta.url).href)}); console.log(CGROUPS)`], { encoding: "utf8", env }).stdout.trim();
+  const ask = (env) => spawnSync(process.execPath, withValues(SAYS_ITS_TREE, { limits: new URL("./limits.mjs", import.meta.url).href }), { encoding: "utf8", env }).stdout.trim();
   assert.equal(ask({ PATH: process.env.PATH, OGYGIA_CGROUP: "/sys/fs/cgroup/user.slice/x.scope" }), "/sys/fs/cgroup/user.slice/x.scope");
   assert.equal(ask({ PATH: process.env.PATH }), "/sys/fs/cgroup");
 });
@@ -174,7 +183,7 @@ test("started through a link to box/, the doctor still looks and delegated.mjs s
 });
 
 test("OGYGIA_TIER chooses the tests of tier 2: 2 runs them wherever, 1 leaves them out, unset asks the doctor; another value is refused", () => {
-  const ask = (tier) => spawnSync(process.execPath, ["--input-type=module", "-e", `const { BOX } = await import(${JSON.stringify(new URL("./tiers.mjs", import.meta.url).href)}); console.log(JSON.stringify(BOX))`],
+  const ask = (tier) => spawnSync(process.execPath, withValues(SAYS_ITS_TIER, { tiers: new URL("./tiers.mjs", import.meta.url).href }),
     { encoding: "utf8", env: { PATH: process.env.PATH, ...PROGRAMS, OGYGIA_CGROUP: "/no/such/group", ...(tier === undefined ? {} : { OGYGIA_TIER: tier }) } });
   assert.equal(ask("2").stdout.trim(), "false", "with 2 a missing part is red in the test, never a skip");
   assert.equal(JSON.parse(ask("1").stdout), "tier 2: left out by OGYGIA_TIER=1, the doctor's lines say why");
@@ -183,15 +192,10 @@ test("OGYGIA_TIER chooses the tests of tier 2: 2 runs them wherever, 1 leaves th
 });
 
 test("under delegated.mjs, in a group of its own, the box closes a step with its limits in that group, on this kernel", { skip: BOX }, () => {
-  const group = join(CGROUPS, `ogygia-delegated-${process.pid}`), box = JSON.stringify(new URL("./box.mjs", import.meta.url).href);
-  // while its step sleeps, the command looks into the group delegated.mjs named: the step's own group is there, with its memory limit
-  const inner = `const { runEntry } = await import(${box}); const fs = await import("node:fs"), { join } = await import("node:path"), group = process.env.OGYGIA_CGROUP;
-    const own = fs.readFileSync("/proc/self/cgroup", "utf8").trim(), seen = new Promise((done) => setTimeout(() => done(fs.readdirSync(group).filter((one) => one.startsWith("ogygia-step-")).map((one) => fs.readFileSync(join(group, one, "memory.max"), "utf8").trim())), 700));
-    const result = await runEntry(null, ["PATH"], [], { runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"] })({ run: ["sleep", "1.5"], outputs: [], reads: [], limits: { memoryMb: 64, cpus: 0.5, processes: 16, diskMb: 1, printKb: 4 }, wall: { room: "closed", lighterBecause: "a test of delegated.mjs" } }, { timeoutMs: 15000 });
-    console.log(JSON.stringify({ own, group, code: result.code, refused: result.refused ?? null, steps: await seen, after: fs.readdirSync(group).filter((one) => one.startsWith("ogygia-step-")).length }))`;
+  const group = join(CGROUPS, `ogygia-delegated-${process.pid}`), box = new URL("./box.mjs", import.meta.url).href;
   mkdirSync(group);
   try {
-    const made = spawnSync("sh", ["-c", 'echo $$ > "$1/cgroup.procs" && shift && exec "$@"', "sh", group, process.execPath, join(HERE, "delegated.mjs"), process.execPath, "--input-type=module", "-e", inner], { encoding: "utf8", env: { PATH: process.env.PATH, ...PROGRAMS } });
+    const made = spawnSync("sh", ["-c", 'echo $$ > "$1/cgroup.procs" && shift && exec "$@"', "sh", group, process.execPath, join(HERE, "delegated.mjs"), process.execPath, ...withValues(RUNS_UNDER_DELEGATED, { box })], { encoding: "utf8", env: { PATH: process.env.PATH, ...PROGRAMS } });
     assert.equal(made.status, 0, made.stderr);
     const said = JSON.parse(made.stdout.split("\n").find((one) => one.startsWith("{")));
     assert.deepEqual({ ...said, own: said.own.endsWith(`/ogygia-delegated-${process.pid}/${LEAF}`) }, { own: true, group, code: 0, refused: null, steps: [String(64 * 1024 * 1024)], after: 0 });

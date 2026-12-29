@@ -234,17 +234,19 @@ Im Code gibt es eine dritte Wand, `open`: der ganze Computer, nur lesbar, mit se
 ab, selbst Dateien zu schreiben, und von wenig anderem.
 
 **Die kleine VM ist nicht gebaut.** Sie würde einem Schritt einen eigenen Kernel geben. Hier gibt es keinen Code dafür, nur
-eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)), und diese Anleitung ist nicht von Anfang bis
-Ende ausgeführt worden.
+eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)). Diese Anleitung ist einmal ausgeführt worden, auf
+einem Computer, und nicht ganz.
 
 ## Teste Ogygia selbst
 
 Warum du Ogygia selbst testen solltest: Computer sind verschieden, und was auf unserem gehalten hat, hält auf deinem vielleicht
 nicht. Zuerst sieht der Doktor nach, was dein Computer der Box bietet. Dann probieren die Tests die Box darauf aus.
 
-Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (wir haben die Tests nur auf 24 laufen lassen; ein Benutzer auf 26,
-siehe die bekannten Probleme von 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 oder neuer, `prlimit` und `flock`
-(util-linux) und `python3`. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen). Sie benutzt kein Paket.
+Du brauchst Linux mit cgroup v2, Node.js 18.15.0 oder neuer (GitHub führt die Tests auf 24 und auf 18.15.0 aus; ein Benutzer
+ließ sie auf 26 laufen, siehe die bekannten Probleme von 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 oder neuer,
+`prlimit` und `flock` (util-linux) und `python3`. Node.js 18 bekommt von seinen Herstellern keine Sicherheitskorrekturen mehr,
+nimm also eines, das sie bekommt: 24, oder 22 für die 32-Bit-Programme eines Raspberry Pi, denn nodejs.org hat keine Fassung
+von 24 für 32-Bit-arm. Die Box kennt x86_64 (getestet), arm64 und 32-Bit-arm (dort nie gelaufen). Sie benutzt kein Paket.
 [INSTALL.md](INSTALL.md) geht Schritt für Schritt vor, auf einem PC und auf einem Raspberry Pi 2.
 
 Kein Befehl, kein Skript und kein Test dieses Repositorys ruft `sudo` auf. Die Anleitungen haben ein paar Befehle für den
@@ -271,12 +273,21 @@ Doppelpunkt dazwischen); kein Schritt darf dort schreiben können.
 GitHub ist die Webseite, die diesen Code aufbewahrt. Es kann die Tests jedes Mal ausführen, wenn sich der Code ändert, damit
 ein Fehler gesehen wird, bevor er dich erreicht.
 
-Bei jedem Pull Request nach `main` und bei jedem Push nach `main` oder `dev` laufen nur die Tests (`ci.yml`). Die Tests
-beginnen mit `box/doctor.mjs`: Wo er feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box
-brauchen. Ein Lauf mit weniger bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener
-Test, der nicht sagt, warum. Kein Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml`
-entwirft eine Veröffentlichung (Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action ist
-an genau einen Commit gebunden, und nur der Job für die Veröffentlichung darf schreiben.
+Bei jedem Pull Request nach `main` und bei jedem Push nach `main` führt GitHub zwei Dinge aus: die Tests (`ci.yml`) und den
+Code-Scan von CodeQL. Bei einem Push nach `dev` laufen nur die Tests. Die Tests laufen jedes Mal zweimal, als zwei Prüfungen
+(Checks): `tests` auf Node.js 24 und `tests (Node.js 18.15.0)` auf genau dem ältesten Node.js, das die Box nimmt. Die Tests
+beginnen mit `box/doctor.mjs`: Wo er
+feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box brauchen. Ein Lauf mit weniger
+bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener Test, der nicht sagt, warum. Tests,
+die nach zehn Minuten nicht enden, sind auch rot: Der Schritt zeigt dann, welche Programme noch liefen. Kein
+Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml` entwirft eine Veröffentlichung
+(Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action in diesen zwei Dateien ist an genau
+einen Commit gebunden, und von ihren Jobs darf nur der Job für die Veröffentlichung schreiben.
+
+Der Code-Scan ist GitHubs eigene Standardeinrichtung von CodeQL (default setup). Er liest das JavaScript dieses Repositorys und
+seine Workflow-Dateien und sucht nach bekannten Arten von Fehlern. Keine Datei hier beschreibt ihn: Er ist in den Einstellungen
+des Repositorys eingeschaltet, GitHub wählt seine Version, und er schreibt, was er findet, in das Code-Scanning des
+Repositorys, das nur die Betreuer sehen.
 
 ## Woher Ogygia kommt
 

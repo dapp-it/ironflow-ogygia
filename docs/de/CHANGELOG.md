@@ -9,6 +9,104 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 3.0.1 (2026-12-29)
+
+Diese Version repariert Tests und Texte. An der Box selbst hat sich eines geändert: die Worte der Zeile des Doktors über
+Node.js. Keine Wand, keine Grenze und keine Prüfung der Box hat sich geändert.
+
+**Bekannte Probleme (Known issues):**
+
+- 3.0.1 ist noch nicht auf einem installierten Ubuntu 22.04 gelaufen. Die Tests dieser Version liefen nur auf Ubuntu 24.04:
+  auf unserem Computer (ein Container, Linux 6.8) und, soweit sie keine Box brauchen, auf GitHubs Runner. Was ein Benutzer
+  auf einem installierten Ubuntu 22.04 gesehen hat, wurde für 3.0.0 gesehen und steht unten bei den bekannten Problemen
+  von 3.0.0.
+- Drei Tests waren einmal auf einem installierten Ubuntu 22.04 rot, im ersten von zwei Läufen für 3.0.0 (unten), und die
+  Ursache ist nicht bekannt. Auf Ubuntu 24.04 (Linux 6.8) haben wir versucht, sie unter Last wieder rot zu sehen, mit 3
+  ganzen Läufen und 48 Läufen der drei Tests, und es ist nicht gelungen. Issue #32 bleibt offen: Wenn du einen von ihnen
+  rot siehst, trage bitte seine Ausgabe, deinen Kernel und dein Dateisystem dort ein.
+- Auf GitHub endete die Prüfung `tests (Node.js 18.15.0)` einmal nicht, und die Ursache ist nicht bekannt. Von ihren ersten
+  drei Läufen endeten zwei gut; der dritte lief, bis GitHub den Job beendete. Seitdem beendet der Workflow Tests, die nicht
+  enden, und zeigt, was noch lief (unten); der nächste solche Lauf nennt also seinen Test. Issue #34 bleibt offen.
+
+Was sich geändert hat:
+
+- Auf Node.js 18.15.0, dem ältesten, das die Box nimmt, sehen die Tests jetzt so viel an wie auf einem neueren, und keiner
+  ist dort rot. Drei Stellen listeten einen Ordner mit `readdirSync(dir, { recursive: true })` auf. Ein Node.js vor 18.17
+  übergeht `recursive` ohne ein Wort und listet nur die oberste Ebene des Ordners auf; der Test eines Ordners, der gegen einen
+  Link getauscht wird, und die vier Tests, die zusammenzählen, was ein Aufräumen übrig ließ, sahen dort also weniger und
+  blieben grün. Der Test „the environment of a step behind gVisor stands on no command line, in no program outside the box
+  and in no file outside it“ war dort in seinem eigenen Code rot (`Dirent.parentPath` fehlt), bevor er etwas verglich. Alle
+  drei benutzen jetzt einen eigenen Gang durch den Ordner, `below()` in `box/walls.fixture.mjs`, und zwei neue Prüfungen sind
+  rot, wenn ein Blick an der obersten Ebene endet. Das war ein Fehler der Tests, nicht einer Wand. Am 2026-12-29 liefen der
+  Doktor und alle Tests einmal auf 18.15.0: 181 Tests, 179 bestanden, keiner schlug fehl, 2 übersprungen; `INSTALL.md` sagt,
+  wo. Die Texte und die node-Zeile des Doktors sagen nicht mehr, dass die Tests nur auf 24 liefen. 18.15.0 bleibt die älteste
+  Version: Das hat der Eigentümer entschieden. GitHub führt die Tests jetzt auch auf genau 18.15.0 aus, als eigene Prüfung
+  (Check) `tests (Node.js 18.15.0)`, neben der Prüfung `tests` auf Node.js 24, deren Name bleibt, weil die Regeln von `main`
+  ihn verlangen. `INSTALL.md` sagt, dass Node.js 18 von seinen Herstellern keine Sicherheitskorrekturen mehr bekommt (seit
+  2025-04-30), und empfiehlt 24. Ein neuer Test hält `ci.yml` und beide Seiten daran (#14).
+- Der Teil für den Raspberry Pi in `INSTALL.md` empfiehlt Node.js 24 nicht mehr für jeden Pi. nodejs.org hat keine Fassung
+  `linux-armv7l` von 24 oder 26; für 32-Bit-Programme (armhf) empfiehlt der Teil deshalb 22, dessen neueste Veröffentlichung
+  eine hat und das bis 2027-04-30 Korrekturen bekommt; für 64-Bit-Programme (arm64) empfiehlt er 24. Der Satz, der sagte, das
+  sei nicht geprüft worden, ist ersetzt: Es wurde am 2026-12-29 geprüft. An diesem Tag liefen unsere Tests einmal auf Node.js
+  22.24.0, auf x86_64 mit angegebenem gVisor: 188 Tests, 186 bestanden, keiner schlug fehl, 2 übersprungen. Das „nimm also 24,
+  wenn du kannst“ der README nennt jetzt auch 22 für einen Raspberry Pi mit 32 Bit.
+- Auf einem Computer ohne `flock` (util-linux) waren drei Tests der Platzansprüche rot, und die Ausgabe des ersten sagte nur
+  „expected 'function', actual 'undefined'“. Sie brauchen die Sperre, unter der die Box den Platz ihrer Schritte zählt, und
+  keine Wand. Sie werden dort jetzt ausgelassen, mit einem Grund, der `flock` und die Ordner nennt, in denen die Box gesucht
+  hat (`FLOCK` in `box/tiers.mjs`); der Workflow kennt diesen Grund. Mit `OGYGIA_TIER=2` laufen sie weiter und sind rot, wie
+  bei jedem fehlenden Teil, und der erste gibt jetzt den eigenen Satz der Box aus, der `flock` nennt. Ein neuer Test führt
+  die drei auf beide Arten mit einem Ordner von Programmen aus, in dem kein `flock` liegt. Die Box hatte schon vorher recht
+  und ist unverändert: Sie lehnt ab und sagt, warum (#29).
+- Der Test „outputs that cannot be watched are said before a step runs, and a folder is removed whatever lies in it“ startet
+  kein `python3` mehr. Er war rot, wo `python3` fehlt, obwohl er keine Wand ausprobiert. Er baut seinen Ordner, 400 Ordner
+  tief, jetzt mit Node.js selbst, Schritt für Schritt, und prüft, dass der Ordner tiefer ist, als ein Pfad benennen kann. Ein
+  neuer Test führt ihn dort aus, wo `PATH` einen einzigen leeren Ordner nennt. Noch ein Test der Stufe 1 braucht ein
+  Programm: „a named pipe a step left is refused at once“ in `box/result.test.mjs` braucht `mkfifo` (coreutils), weil Node.js
+  allein keine Pipe anlegen kann. Ohne `mkfifo` war er rot. Er wird dort jetzt ausgelassen, mit einem eigenen Grund, der
+  `mkfifo` nennt (`MKFIFO` in `box/tiers.mjs`), und der Workflow kennt diesen Grund. Mit `OGYGIA_TIER=2` läuft er weiter und
+  ist rot und sagt „mkfifo (coreutils) makes the pipe“. Ein neuer Test führt ihn auf beide Arten dort aus, wo `PATH` einen
+  einzigen leeren Ordner nennt (#12).
+- `INSTALL.md`, Teil 3 der Anleitung für den Raspberry Pi, sagt jetzt neben seiner Zeile
+  `export OGYGIA_LEAVE_FREE=1073741824`, wie groß die Untergrenze sein muss: mindestens das Doppelte des `diskMb` aller
+  Schritte zusammen, die gleichzeitig laufen, in Bytes. Unter 1 GiB sind das zusammen 512 MB (ein Schritt mit 500 MB oder
+  zwei mit 256 MB; ein zweiter Schritt mit 500 MB wird abgelehnt), unter 2 GiB zusammen 1024 MB (zwei Schritte mit 500 MB).
+  Die Regel stand dort schon, in einem langen Satz ohne Zahl. Die Box ist unverändert. Zwei neue Tests halten die Box an diese
+  Summen und beide Seiten an diese Zahlen (#17).
+- Kein Test baut mehr Programmtext aus Werten zusammen. Sechzehn Stellen in `box/box.test.mjs`, `box/room.test.mjs`,
+  `box/gvisor.test.mjs` und `box/doctor.test.mjs` starten ein eigenes Node.js mit einem kurzen Programm. Sie schrieben Werte
+  mit `JSON.stringify` in den Text dieses Programms: die Adresse von `box.mjs`, Ordner, die Angaben eines Schritts. Der
+  Code-Scan von GitHub meldete 11 davon als „Improper code sanitization“. Die Werte waren die eigenen der Tests, darüber war
+  also nichts zu erreichen; aber das Muster taugt nicht zum Abschreiben. Jeder Programmtext ist jetzt eine Konstante, und
+  seine Werte kommen als ein einziges JSON-Argument danach hinein, gelesen mit `JSON.parse(process.argv[1])` (`withValues` in
+  `box/walls.fixture.mjs`). Ein neuer Test hält jede Testdatei daran und zeigt, dass Werte mit Anführungszeichen und
+  Zeilenumbrüchen so ankommen, wie sie waren. Jede Prüfung dieser Tests ist geblieben; keine Unterdrückung wurde hinzugefügt,
+  und die Einstellungen des Scans sind unberührt. Der Scan läuft bei einem Pull Request nach `main`; seine Antwort auf diese
+  Änderung kommt also erst mit dem Pull Request dieser Version und war nicht bekannt, als dies geschrieben wurde.
+- Die Anleitung für die kleine VM, `docs/tiny-vm.md`, wurde jetzt einmal ausgeführt: die Teile A bis F und Teil H am
+  2026-12-29, in einem Container auf einem Computer, der selbst eine VM ist (x86_64, AMD, Linux 6.8). Root wurde für Teil A
+  benutzt, für die eine Zeile von Wand 5 und für die letzten Zeilen von Teil H. Der Start ohne root hat geklappt, und die
+  Wände 1 bis 11 hielten; von Wand 5 wurde nur die erste Hälfte ausgeführt, das Recht auf `/dev/kvm` wurde also weggenommen
+  (Teil E endet dann mit „Permission denied“) und nicht zurückgegeben. Teil H hat aufgeräumt, wie die Anleitung es sagt, und
+  die Anleitung sagt jetzt, was zu sehen war. Teil G wurde nicht ausgeführt. Drei
+  Fehler der Anleitung sind repariert: In Teil A fehlte `apt-get update`, Teil W versprach `pids=3`, wo 4 zu sehen waren, und
+  das `ps` von Wand 1 schnitt den Namen des Benutzers zu `sandbox+` ab. Ein neuer Teil, „Was sie kostet, einmal gemessen“,
+  hat die ersten gemessenen Zahlen, jede der Median aus 7 Läufen: etwa 1,2 s bis zur ersten Zeile des Gastes, 52 MiB je VM,
+  fast keine Rechenzeit für eine VM, die schläft, zehn VMs bereit nach 3,6 s. All das ist verschachteltes KVM, ein Computer,
+  der keine VM ist, wird also andere Zahlen zeigen. Die kleine VM ist weiterhin nicht gebaut, und kein Code hat sich geändert
+  (#20).
+- Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
+  den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt
+  auch, was der Code-Scan ist: GitHubs Standardeinrichtung von CodeQL, die keine Datei hier beschreibt, deren Version GitHub
+  wählt und die, was sie findet, in das Code-Scanning des Repositorys schreibt. Der Satz über gebundene Actions und darüber,
+  wer schreiben darf, spricht jetzt nur von den zwei Workflow-Dateien. Die Entscheidung, dass CodeQL bleibt, ist die des
+  Eigentümers (#18).
+- Auf GitHub haben die Tests jetzt eine eigene Grenze, zehn Minuten, weit unter den 20 Minuten des Jobs. Tests, die nicht
+  enden, sind an dieser Grenze rot, und der Schritt zeigt, welche Programme noch liefen, welche Dateien jedes `node` davon
+  offen hielt und welche Tests schon geendet hatten. Der Grund: Am 2026-12-29 endete die Prüfung `tests (Node.js 18.15.0)`
+  nicht, bei einem Commit, der nur Texte änderte. GitHub beendete den Job nach 20 Minuten, und sein Protokoll nannte keinen
+  Test, weil der Schritt die Ausgabe der Tests erst am Ende zeigt. Beim Commit davor hatte dieselbe Prüfung gut geendet. Die
+  Ursache ist noch nicht bekannt, und 31 Läufe auf Node.js 18.15.0 auf einem anderen Computer endeten alle (#34).
+
 ## 3.0.0 (2026-12-29)
 
 Diese Version benennt Dinge um, und die Installationsanleitung bekommt einen neuen Teil. Die Box tut, was sie in 2.2.3 tat,

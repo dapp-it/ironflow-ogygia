@@ -7,6 +7,7 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { HOME } from "./box.mjs";
+import { NODE_LEAST } from "./doctor.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
 
@@ -98,6 +99,36 @@ test("no name that an earlier project left is in a file of this repository, or i
   const excepted = (hit) => ["CHANGELOG.md", "docs/de/CHANGELOG.md"].includes(hit.file) && hit.name === variable && hit.times === 1 && hit.text.includes(kept);
   assert.deepEqual(found.filter((hit) => !excepted(hit)).map((hit) => `${hit.file}${hit.line ? `:${hit.line}` : ", in its own name"}: ${hit.what}${hit.times > 1 ? `, ${hit.times} times` : ""}`), [], "an old name is back");
   for (const page of ["CHANGELOG.md", "docs/de/CHANGELOG.md"]) assert.ok(found.filter((hit) => hit.file === page).length <= 1, `${page} names the old variable in one line at most`);
+});
+
+test("the install guide gives the floor as a sum beside its OGYGIA_LEAVE_FREE line, in both languages: 512 MB together under 1 GiB, 1024 MB together under 2 GiB (box/room.test.mjs holds the box to these sums)", (t) => {
+  if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no texts to hold");
+  for (const page of ["INSTALL.md", "docs/de/INSTALL.md"]) {
+    const text = readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ");
+    assert.match(text, /- 1073741824 \(1 GiB\): [^-]*512 MB[^-]*500 MB[^-]*256 MB/, `${page} gives the sum and the examples for 1 GiB`);
+    assert.match(text, /- 2147483648 \(2 GiB\): [^-]*1024 MB[^-]*500 MB/, `${page} gives the sum and the example for 2 GiB`);
+  }
+});
+
+test("GitHub runs the tests twice: the check \"tests\" on Node.js 24, and a check of its own on exactly the oldest Node.js the box takes; the install guide says in both languages that this oldest one gets no more fixes", (t) => {
+  if (!existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there is no workflow to hold");
+  const workflow = readFileSync(join(HOME, ".github/workflows/ci.yml"), "utf8"), least = NODE_LEAST.replaceAll(".", "\\.");
+  assert.match(workflow, /^ {10}- \{runner: ubuntu-24\.04, check: tests, node: '24'\}$/m, "the check the rules of main ask for keeps its name");
+  assert.match(workflow, new RegExp(`^ {10}- \\{runner: ubuntu-24\\.04, check: 'tests \\(Node\\.js ${least}\\)', node: '${least}'\\}$`, "m"), `a check of its own on exactly ${NODE_LEAST}`);
+  assert.match(workflow, /^ {10}node-version: \$\{\{ matrix\.node \}\}$/m, "and each check sets up its own Node.js");
+  for (const [page, words] of [["INSTALL.md", /Node\.js 18 gets no more security fixes from its makers/g], ["docs/de/INSTALL.md", /Node\.js 18 bekommt von seinen Herstellern keine Sicherheitskorrekturen mehr/g]])
+    assert.equal(readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ").match(words)?.length, 2, `${page} says it in both of its guides`);
+});
+
+test("on GitHub the tests have a limit of their own, well below the job's: tests that do not end are red there, and the step says what still ran", (t) => {
+  if (!existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there is no workflow to hold");
+  const workflow = readFileSync(join(HOME, ".github/workflows/ci.yml"), "utf8");
+  const job = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(workflow)?.[1]) * 60, most = Number(/^ {10}MOST_S: '(\d+)'$/m.exec(workflow)?.[1]);
+  assert.ok(most >= 120, `the limit of the tests is a number of seconds, and no run of them here took a tenth of 120 s: ${most}`);
+  assert.ok(most * 2 <= job, `the job (${job} s) lasts at least twice as long as the tests may (${most} s): GitHub ends a job at its limit without a word of the tests`);
+  assert.match(workflow, /^ {10}node --test --test-reporter=tap "\$\{tests\[@\]\}" > tap\.txt &$/m, "the tests run beside the step, so the step can watch the clock");
+  assert.match(workflow, /echo "the tests did not end within \$MOST_S s\./, "at the limit the step says so");
+  assert.match(workflow, /^ {12}ps .*--forest/m, "and shows the programs that still run");
 });
 
 test("the README's commands: the program reads in/, writes out/, and does not see a file of the computer it was not given", { skip: BOX }, () => {

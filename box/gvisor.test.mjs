@@ -1,7 +1,7 @@
 // node --test box/gvisor.test.mjs - the room gvisor: its runtime is declared and checked or the step does not run, and it holds what the closed room holds
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { release } from "node:os";
@@ -13,8 +13,12 @@ import { RUNTIME, declaration, declaredRuntime, programsFor, runtimeFault, runti
 import { CGROUPS, GROUP } from "./limits.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX, GVISOR } from "./tiers.mjs";
+import { below, withValues } from "./walls.fixture.mjs";
 
 const SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
+// Program text for a node of its own. A constant: no value is ever put into it. Its values come as ONE JSON argument after it
+// (withValues in walls.fixture.mjs) and are read with JSON.parse(process.argv[1]), the address of box.mjs among them.
+const RUNS_BEHIND = 'const { box, evidence, options, entry } = JSON.parse(process.argv[1]); const { runEntry } = await import(box); await runEntry(evidence, ["PATH"], [], { ...options, say: () => {} })(entry, { timeoutMs: 60000 })';
 const sum = (text) => createHash("sha256").update(text).digest("hex"), bash = (script) => ["bash", "-c", script], pause = (ms) => new Promise((next) => setTimeout(next, ms));
 const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
 const evidenceFolder = () => { const evidence = scratch("gvisor-"); mkdirSync(join(evidence, "out")); return evidence; };
@@ -135,7 +139,9 @@ test("the environment of a step behind gVisor stands on no command line, in no p
   const running = behind(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$OGYGIA_OUT/out/seen"; sleep 1') }, { measure: true, steps });
   for (const until = Date.now() + 15000; !read(join(evidence, "out/seen")) && Date.now() < until;) await pause(20);
   const all = readdirSync("/proc").filter((name) => /^\d+$/.test(name)), carrying = (file) => all.filter((pid) => read(`/proc/${pid}/${file}`).includes(secret)).length;
-  const files = readdirSync(steps, { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && read(join(one.parentPath, one.name)).includes(secret)).length;
+  // every file below the steps' folder while the step runs, by a walk of the tests' own (walls.fixture.mjs says why); one that is gone by now holds nothing
+  const looked = below(steps).filter((name) => lstatSync(join(steps, name), { throwIfNoEntry: false })?.isFile()), files = looked.filter((name) => read(join(steps, name)).includes(secret)).length;
+  assert.ok(looked.length > 0, "the steps' folder held files to look into while the step ran");
   assert.equal((await running).code, 0); assert.equal(read(join(evidence, "out/seen")).trim() === secret, true, "the step has it");
   assert.equal(carrying("cmdline"), 0, "on no command line"); assert.equal(carrying("environ"), 0, "in no program's environment"); assert.equal(files, 0, "in no file");
 });
@@ -169,7 +175,8 @@ test("a step behind gVisor ends at its time limit whatever it does with the sign
   assert.equal(late.timedOut, true); assert.ok(Date.now() - started < 10000); assert.ok(size() > 0, "it ran"); const then = size(); await pause(500); assert.equal(size(), then, "nothing of it goes on");
   for (const measure of [false, true]) {
   const other = evidenceFolder(), alive = () => read(join(other, "out/alive")).length;
-  const parent = spawn(process.execPath, ["--input-type=module", "-e", `const { runEntry } = await import(${JSON.stringify(new URL("./box.mjs", import.meta.url).href)}); await runEntry(${JSON.stringify(other)}, ["PATH"], [], { runtime: ${JSON.stringify(SYSTEM)}, say: () => {}, measure: ${measure} })({ run: ["bash", "-c", ${JSON.stringify(stubborn)}], outputs: ["{evidence}/out/"], reads: [], limits: ${JSON.stringify(LIMITS)} }, { timeoutMs: 60000 })`], { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
+  const values = { box: new URL("./box.mjs", import.meta.url).href, evidence: other, options: { runtime: SYSTEM, measure }, entry: { run: ["bash", "-c", stubborn], outputs: ["{evidence}/out/"], reads: [], limits: LIMITS } };
+  const parent = spawn(process.execPath, withValues(RUNS_BEHIND, values), { stdio: "ignore", env: { ...process.env, TMPDIR: scratch("temp-") } });   // killed outright, it leaves its folder: in a temp folder of this test's own
   const gone = new Promise((done) => parent.on("exit", done)); for (const until = Date.now() + 15000; !alive() && Date.now() < until;) await pause(20);
   assert.ok(alive() > 0, "it ran"); parent.kill("SIGKILL"); await gone; await pause(500); const last = alive(); await pause(700); assert.equal(alive(), last, `measure ${measure}: it ended with its parent`);
   }

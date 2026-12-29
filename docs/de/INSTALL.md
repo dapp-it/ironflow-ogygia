@@ -39,7 +39,14 @@ Drei weitere waren nur im ersten Lauf rot, und ihre Ursache ist nicht bekannt: J
 sammelt, was Leute sehen. Am 2026-12-29 haben wir seinen Bau in einem Container mit Ubuntu 22.04 ausgeführt, und den Doktor
 und alle Tests der Box, für den Commit cc25656, mit dem dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04: Von 172 Tests
 haben 171 bestanden, und einer wurde übersprungen. Auf einem installierten Ubuntu 22.04 nicht bestätigt: das `exit=0` des
-Doktors und ein Lauf der Tests mit den Reparaturen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
+Doktors und ein Lauf der Tests mit den Reparaturen. Am 2026-12-29 liefen der Doktor und alle Tests auch einmal auf dem
+ältesten Node.js, das die Box nimmt, 18.15.0 (die fertige Fassung von nodejs.org, gegen die Datei `SHASUMS256.txt` dieser
+Ausgabe geprüft; x86_64, Ubuntu 24.04, Linux 6.8, bubblewrap 0.9.0, gVisor angegeben, `OGYGIA_TIER=2`), mit der Reparatur von
+#14 in 3.0.1: Der Doktor endete mit 0, und von 181 Tests haben 179 bestanden, keiner schlug fehl, und 2 wurden übersprungen
+(der Test des Beispiels für node, weil dieses node in einem Home-Ordner lag, und der Test, der die Header-Datei von
+32-Bit-arm braucht). Vor 3.0.1 war dort ein Test rot, und drei sahen weniger an als auf einem neueren Node.js (#14). GitHub
+führt die Tests auf Node.js 24 aus und, als eigene Prüfung (Check), auf genau 18.15.0; sein Runner hat kein bubblewrap, dort
+laufen also nur die Tests, die keine Box brauchen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
 Meldung auf GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren
@@ -56,7 +63,7 @@ braucht.
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
+node --version                                # v18.15.0 or newer; the tests ran on 18.15.0, 24 and 26
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -67,8 +74,12 @@ sagt, wie du einen anderen Ordner (`TMPDIR`) und eine andere Untergrenze (`OGYGI
 
 Was fehlt, auf Debian oder Ubuntu, als root: `apt install bubblewrap util-linux python3 git nodejs`. Ist dieses Node.js älter
 als 18.15.0, dann nimm eine fertige Fassung von nodejs.org und prüfe sie gegen die Datei `SHASUMS256.txt` dieser
-Veröffentlichung (Release). Unter Ubuntu 22.04 ist dieses bubblewrap zu alt (0.6.1) und dieses Node.js auch (12):
-[Unter Ubuntu 22.04 (jammy)](#unter-ubuntu-2204-jammy) sagt, wie du zu einem neueren bubblewrap kommst.
+Veröffentlichung (Release). Node.js 18 bekommt von seinen Herstellern keine Sicherheitskorrekturen mehr: Seine Unterstützung
+endete am 2025-04-30. Die Box läuft auf 18.15.0, und ihre Tests bestehen dort, aber wir empfehlen eine Version, die noch
+Korrekturen bekommt. Nimm 24, auf dem GitHub die Tests ausführt; seine Hersteller nennen 2028-04-30 als sein Ende
+([ihre Liste der Veröffentlichungen](https://nodejs.org/en/about/previous-releases)). Unter Ubuntu 22.04 ist dieses bubblewrap zu alt
+(0.6.1) und dieses Node.js auch (12): [Unter Ubuntu 22.04 (jammy)](#unter-ubuntu-2204-jammy) sagt, wie du zu einem neueren
+bubblewrap kommst.
 
 **Ubuntu kann dich hier aufhalten.** `cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns` gibt `1` aus, wo das System
 Benutzer-Namensräume, die bubblewrap braucht, auf Programme beschränkt, deren AppArmor-Profil sie erlaubt. Wenn kein Profil
@@ -351,17 +362,33 @@ Melde dich als `sandboxworker` über ssh oder an der Konsole an. Nicht mit `su`:
 Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
-der eigenen Funktionen von node, die er aufruft); unsere Tests liefen nur auf node 24, und ein Benutzer ließ sie auf 26 laufen
-(der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen,
-beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
+der eigenen Funktionen von node, die er aufruft); GitHub führt unsere Tests auf node 24 und auf 18.15.0 aus, und ein Benutzer
+ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). Node.js 18 bekommt von seinen Herstellern keine
+Sicherheitskorrekturen mehr (seit 2025-04-30), wir empfehlen also eine Version, die sie bekommt. Welche, hängt von deinen
+Programmen ab (`dpkg --print-architecture` weiter oben sagt, welche du hast):
+
+- 32-Bit-Programme (armhf, die Fassung `linux-armv7l`): Nimm 22. nodejs.org hat keine Fassung `linux-armv7l` von 24 und keine
+  von 26. Sein neuestes 22 hat eine, und Node.js 22 bekommt Korrekturen bis 2027-04-30.
+- 64-Bit-Programme (arm64, die Fassung `linux-arm64`): Nimm 24. Es bekommt Korrekturen bis 2028-04-30.
+
+Wir haben am 2026-12-29 auf nodejs.org nachgesehen; die neuesten Veröffentlichungen waren da 22.24.0, 24.24.0 und 26.15.1. Auf
+Node.js 22 liefen unsere Tests einmal, auf x86_64 und nicht auf einem Raspberry Pi: am 2026-12-29, für den Commit 061bc77, mit
+22.24.0 (die fertige Fassung von nodejs.org, gegen die Datei `SHASUMS256.txt` dieser Veröffentlichung geprüft), mit
+`OGYGIA_TIER=2` und mit angegebenem gVisor. Der Doktor endete mit 0, und von 188 Tests haben 186 bestanden, keiner schlug
+fehl, und 2 wurden übersprungen (der Test des Beispiels für node, weil dieses node in einem Ordner lag, den das Beispiel
+keinem Schritt zeigt, und der Test, der die Header-Datei von 32-Bit-arm braucht). GitHub führt die Tests nicht auf 22 aus.
+
+`node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein
+heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es
   mitbringt, wurde hier nicht geprüft: Wenn `node --version` weniger als 18.15.0 sagt, nimm den zweiten Weg.
 - Die eigene fertige Fassung von Node.js für deinen Prozessor (`linux-armv7l` für 32-Bit-Programme, `linux-arm64` für
   64-Bit-Programme) von nodejs.org, mit der Datei `SHASUMS256.txt` dieser Veröffentlichung:
   `sha256sum -c --ignore-missing SHASUMS256.txt` muss `OK` sagen, bevor du sie in deinen persönlichen Ordner entpackst und
-  ihr `bin/` an die erste Stelle deines `PATH` setzt. Ob die Veröffentlichung, die du wählst, noch eine Fassung für
-  32-Bit-arm hat, wurde hier nicht geprüft; ihr Ordner zum Herunterladen listet die Fassungen auf, die sie hat.
+  ihr `bin/` an die erste Stelle deines `PATH` setzt. Für 32-Bit-arm ist das eine Veröffentlichung von 22: Am 2026-12-29
+  hatte keine Veröffentlichung von 24 oder 26 eine Fassung `linux-armv7l`, und jede von 22 hatte eine. Der Ordner zum
+  Herunterladen einer Veröffentlichung listet die Fassungen auf, die sie hat.
 
 **Der Code:** ein Klon, `git clone https://github.com/dapp-it/ironflow-ogygia.git` (als root `apt install git`, wenn es
 fehlt). Noch ist keine Veröffentlichung (Release) erschienen. Sobald es eine gibt, tun es auch ihr
@@ -394,7 +421,17 @@ annimmt:
 export OGYGIA_LEAVE_FREE=1073741824           # bytes; 1 GiB is the least, your system may need more
 ```
 
-Mit dieser Untergrenze bestehen die Tests der Box auf unserem x86_64-Computer.
+Wie groß die Untergrenze für deine Schritte sein muss: Zähle das `diskMb` aller Schritte zusammen, die gleichzeitig laufen, in
+jeder Box dieses Benutzers auf diesem Computer. Diese Summe darf höchstens die Hälfte der Untergrenze sein. Die Untergrenze
+ist also mindestens das Doppelte dieser Summe, in Bytes (1 MB sind 1048576 Bytes):
+
+- 1073741824 (1 GiB): Schritte mit zusammen 512 MB, zum Beispiel einer mit 500 MB oder zwei mit 256 MB. Ein zweiter Schritt
+  mit 500 MB neben dem ersten wird abgelehnt.
+- 2147483648 (2 GiB): Schritte mit zusammen 1024 MB, zum Beispiel zwei mit 500 MB.
+
+Das Beispiel der README (`diskMb: 50`) passt unter 1 GiB. Ein Schritt, der nicht passt, wird abgelehnt, bevor er startet, und
+die Ablehnung nennt die Untergrenze und die Summe. Mit der Untergrenze von 1 GiB bestehen die Tests der Box auf unserem
+x86_64-Computer.
 
 Wenn `/tmp` ein kleines tmpfs ist (die Zeile `disk` sagt es), gib auch einen Ordner auf der SD-Karte an; ein Pfad über einen
 Link ist in Ordnung, die Box legt ihre Ordner dort an, wo sie wirklich liegen: `mkdir -p ~/tmp && export TMPDIR=~/tmp`.

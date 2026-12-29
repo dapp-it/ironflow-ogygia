@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MOST, readResult } from "./result.mjs";
 import { scratch } from "./scratch.mjs";
+import { MKFIFO } from "./tiers.mjs";
 
 const READER = fileURLToPath(new URL("./result.mjs", import.meta.url));
 /** An output as a step may leave it, beside a folder of the computer the step was never given. */
@@ -41,7 +42,7 @@ test("a result larger than the limit is refused, also one that says it is small,
   try { assert.equal(readResult(out, "socket").refused, '"socket" is a socket, not a plain file'); } finally { server.close(); }
 });
 
-test("a named pipe a step left is refused at once: the reader never waits for somebody to write into it, and the program prints the reason", async () => {
+test("a named pipe a step left is refused at once: the reader never waits for somebody to write into it, and the program prints the reason", { skip: MKFIFO }, async () => {
   const { out } = left(); assert.equal(spawnSync("mkfifo", [join(out, "pipe")]).status, 0, "mkfifo (coreutils) makes the pipe");
   const started = Date.now(); assert.equal(readResult(out, "pipe").refused, '"pipe" is a pipe, not a plain file'); assert.ok(Date.now() - started < 2000);
   const run = (name) => new Promise((done) => { const one = spawn(process.execPath, [READER, out, name], { stdio: ["ignore", "pipe", "pipe"] }); let said = "", wrong = ""; one.stdout.on("data", (c) => { said += c; }); one.stderr.on("data", (c) => { wrong += c; });
@@ -50,4 +51,12 @@ test("a named pipe a step left is refused at once: the reader never waits for so
   assert.deepEqual(await run("pipe"), { code: 1, said: "", wrong: '"pipe" is a pipe, not a plain file\n' });
   assert.deepEqual(await run("link"), { code: 1, said: "", wrong: '"link" is a link: a link is never followed\n' });
   assert.equal((await new Promise((done) => { const one = spawn(process.execPath, [READER, out], { stdio: ["ignore", "ignore", "pipe"] }); let wrong = ""; one.stderr.on("data", (c) => { wrong += c; }); one.on("close", (code) => done({ code, wrong })); })).wrong, "usage: node box/result.mjs FOLDER NAME\n");
+});
+
+test("where PATH holds no mkfifo, that test is left out and its reason names mkfifo; with OGYGIA_TIER=2 it is red, and its output names mkfifo too", { timeout: 60000 }, () => {
+  const { NODE_TEST_CONTEXT: _context, ...env } = process.env, none = scratch("no-programs-");
+  const alone = (tier) => { const made = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", "a named pipe a step left is refused at once", fileURLToPath(import.meta.url)], { encoding: "utf8", env: { ...env, PATH: none, OGYGIA_TIER: tier } }); return { status: made.status, said: `${made.stdout}${made.stderr}` }; };
+  const left = alone("1"), forced = alone("2");
+  assert.equal(left.status, 0, left.said); assert.match(left.said, /^ok \d+ - a named pipe a step left is refused at once.* # SKIP mkfifo \(coreutils\) is not on PATH/m, "left out, and the reason names mkfifo");
+  assert.notEqual(forced.status, 0, "a forced tier does not leave it out"); assert.match(forced.said, /^not ok \d+ - a named pipe a step left is refused at once/m); assert.match(forced.said, /mkfifo \(coreutils\)/, "and the red test names mkfifo");
 });
