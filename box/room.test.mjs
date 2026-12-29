@@ -6,8 +6,9 @@ import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { CLEAN_MS, FLOOR, LEAVE_FREE_LEAST, claimed, emptied, leaveFree, notPlain, printed, roomFault, watched, watching } from "./room.mjs";
-import { walled } from "./walls.fixture.mjs";
+import { PROGRAMS, noting, walled } from "./walls.fixture.mjs";
 import { runEntry as started } from "./box.mjs";
 import { drop, scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
@@ -155,7 +156,7 @@ test("two steps at once in one box: the second is refused while the disk of both
 
 /** A box of its own, in a process of its own, whose claims lie in state/ogygia: claimed(diskMb) said, and the claim held until end(). */
 function box(state, { floor = String(1024 * MB), programs } = {}) {
-  const room = JSON.stringify(new URL("./room.mjs", import.meta.url).href), env = { XDG_STATE_HOME: state, ...(programs ? { OGYGIA_PROGRAMS: programs } : {}), ...(floor ? { OGYGIA_LEAVE_FREE: floor } : {}) };
+  const room = JSON.stringify(new URL("./room.mjs", import.meta.url).href), env = { XDG_STATE_HOME: state, ...(programs ? { OGYGIA_PROGRAMS: programs } : PROGRAMS), ...(floor ? { OGYGIA_LEAVE_FREE: floor } : {}) };
   const script = (diskMb) => `const { claimed } = await import(${room}); const own = claimed(${diskMb}); console.log(JSON.stringify(own.fault ?? "taken"));`;
   return {
     // asks, and ends without giving its disk back: what a box that died leaves
@@ -200,6 +201,12 @@ test("two boxes on one computer count each other's steps: their claims of disk l
     chmodSync(claims, 0o500);
     try { assert.equal(other.ask(1), `${join(claims, "claims.json")} cannot be written (EACCES), so the disk of the steps of the boxes on this computer cannot be counted`); } finally { chmodSync(claims, 0o700); }
   }
+});
+
+test("the boxes of that test take flock from the folders this run names: with OGYGIA_PROGRAMS naming a folder that holds another flock, their claims are locked by that one", { timeout: 120000 }, () => {
+  const seen = noting(fileURLToPath(import.meta.url), "two boxes on one computer count each other's steps", scratch, "flock");
+  assert.equal(seen.status, 0, seen.said); assert.match(seen.said, /^# pass 1$/m, "the one test ran there");
+  assert.ok(seen.words.length > 0 && seen.words.every((words) => words.startsWith("--exclusive --wait ")), `the flock that OGYGIA_PROGRAMS names noted ${seen.words.length} starts`);
 });
 
 test("two boxes at once on one computer: the second box's step is refused while the disk of both is more than half of what the boxes leave free, and runs once the first box's step has ended", { skip: BOX, timeout: 60000 }, async () => {

@@ -19,20 +19,33 @@ export const NO_BWRAP = "bwrap is not in the folders the box starts its programs
  *  tiers.mjs has left it out before, for the same reason. */
 export function bubblewrap() { const found = program("bwrap"); assert.ok(found, `${NO_BWRAP} (OGYGIA_PROGRAMS names others)`); return found; }
 
-/** One test of a test file (the ones whose name holds pattern), run three times in a process of its own, to see which bubblewrap a helper
- *  of that test starts. other: OGYGIA_PROGRAMS names a folder that holds another bwrap before the box's own folders; that one notes
- *  the words it was started with (words) and then becomes the box's own. left: the folders hold no bwrap, and no tier is forced.
- *  forced: the same with OGYGIA_TIER=2. PATH stays as it is, so a bwrap started by its bare name is the computer's, and is seen as none of these. */
+/** OGYGIA_PROGRAMS as this run of the tests has it, for a test that gives a child an env of its own. Without it the child's box takes the
+ *  system's folders, and so another bubblewrap than the one this run is about: on a computer whose own bubblewrap is too old, a red test. */
+export const PROGRAMS = process.env.OGYGIA_PROGRAMS === undefined ? {} : { OGYGIA_PROGRAMS: process.env.OGYGIA_PROGRAMS };
+
+/** One test of a test file (the ones whose name holds pattern), run in a process of its own with these folders as OGYGIA_PROGRAMS and this
+ *  tier (undefined: none is forced). PATH stays as it is. The test runner's own word to its children is not handed on: this run is one of its own. */
+function alone(file, pattern, programs, tier) {
+  const { NODE_TEST_CONTEXT: _context, OGYGIA_TIER: _tier, ...env } = process.env;
+  const made = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", pattern, file], { encoding: "utf8", env: { ...env, OGYGIA_PROGRAMS: programs, ...(tier === undefined ? {} : { OGYGIA_TIER: tier }) } });
+  return { status: made.status, said: `${made.stdout}${made.stderr}` };
+}
+
+/** That one test, run with a folder first in OGYGIA_PROGRAMS that holds another program of this name: that one notes the words of each
+ *  start (words, one line a start) and then becomes the box's own. The tier is the one of this run. So a test can see whether a box that
+ *  the other test starts, also one in a child with an env of its own, takes its programs from the folders OGYGIA_PROGRAMS names. */
+export function noting(file, pattern, scratch, name = "bwrap") {
+  const other = scratch(`other-${name}-`), marker = join(scratch("marker-"), "words");
+  writeFileSync(join(other, name), `#!/bin/sh\necho "$*" >> ${marker}\nexec ${program(name)} "$@"\n`, { mode: 0o755 });
+  const made = alone(file, pattern, [other, ...FOLDERS.folders].join(":"), process.env.OGYGIA_TIER);
+  return { ...made, words: existsSync(marker) ? readFileSync(marker, "utf8").split("\n").filter(Boolean) : [] };
+}
+
+/** That one test, run three times, to see which bubblewrap a helper of that test starts. other: noting() of it. left: the folders hold no
+ *  bwrap, and no tier is forced. forced: the same with OGYGIA_TIER=2. A bwrap started by its bare name is the computer's, and is seen as
+ *  none of these. */
 export function triedElsewhere(file, pattern, scratch) {
-  const real = program("bwrap"), other = scratch("other-bwrap-"), marker = join(scratch("marker-"), "words"), none = scratch("no-bwrap-");
-  writeFileSync(join(other, "bwrap"), `#!/bin/sh\necho "$*" >> ${marker}\nexec ${real} "$@"\n`, { mode: 0o755 });
+  const none = scratch("no-bwrap-");
   for (const name of ["prlimit", "sh", "python3", "flock"]) { const found = program(name); if (found) symlinkSync(found, join(none, name)); }
-  // the test runner's own word to its children is not handed on: this run is one of its own
-  const { NODE_TEST_CONTEXT: _context, OGYGIA_TIER: tier, ...env } = process.env;
-  const run = (programs, forced) => {
-    const made = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", pattern, file], { encoding: "utf8", env: { ...env, OGYGIA_PROGRAMS: programs, ...(forced === undefined ? {} : { OGYGIA_TIER: forced }) } });
-    return { status: made.status, said: `${made.stdout}${made.stderr}` };
-  };
-  const first = run([other, ...FOLDERS.folders].join(":"), tier);
-  return { other: { ...first, words: existsSync(marker) ? readFileSync(marker, "utf8").split("\n") : [] }, left: run(none), forced: run(none, "2") };
+  return { other: noting(file, pattern, scratch), left: alone(file, pattern, none), forced: alone(file, pattern, none, "2") };
 }

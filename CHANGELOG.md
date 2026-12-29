@@ -46,6 +46,11 @@ What else changed:
 - The test of the system calls from 424 on asks for at least 25 of them, no longer 30. The headers of Linux 5.15 (Ubuntu 22.04)
   name 424 to 448, which is 25, so the test was red there with nothing wrong. Every call a header names is still compared name
   for name.
+- Three tests gave a child an env of their own and lost `OGYGIA_PROGRAMS` in it, so the box in the child took the system's
+  folders: the test of `box/delegated.mjs` and the test of `OGYGIA_TIER` in `box/doctor.test.mjs`, and the boxes of the test of
+  two boxes in `box/room.test.mjs`. Where the system's bubblewrap is too old (Ubuntu 22.04), the first one was red. They hand
+  the variable on now when it is set. Two new tests hold that: a bubblewrap, and a `flock`, that `OGYGIA_PROGRAMS` names and
+  that notes each start is the one these children start. No wall changed.
 
 ## 2.2.3 (2026-12-28)
 

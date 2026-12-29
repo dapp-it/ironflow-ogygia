@@ -53,6 +53,11 @@ Was sich sonst geändert hat:
 - Der Test der Systemaufrufe ab 424 verlangt mindestens 25 davon, nicht mehr 30. Die Header von Linux 5.15 (Ubuntu 22.04)
   nennen 424 bis 448, das sind 25; der Test war dort also rot, ohne dass etwas falsch war. Jeder Aufruf, den ein Header nennt,
   wird weiterhin Name für Name verglichen.
+- Drei Tests gaben einem Kindprozess eine eigene Umgebung und verloren darin `OGYGIA_PROGRAMS`; die Box im Kind nahm also die
+  Ordner des Systems: der Test von `box/delegated.mjs` und der Test von `OGYGIA_TIER` in `box/doctor.test.mjs`, und die Boxen
+  des Tests zweier Boxen in `box/room.test.mjs`. Wo das bubblewrap des Systems zu alt ist (Ubuntu 22.04), war der erste rot.
+  Sie geben die Variable jetzt weiter, wenn sie gesetzt ist. Zwei neue Tests halten das fest: Ein bubblewrap und ein `flock`,
+  die `OGYGIA_PROGRAMS` nennt und die jeden Start notieren, sind die, die diese Kinder starten. Keine Wand hat sich geändert.
 
 ## 2.2.3 (2026-12-28)
 

@@ -12,6 +12,7 @@ import { CGROUPS, GROUP, grouped } from "./limits.mjs";
 import { leaveFree } from "./room.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
+import { PROGRAMS, noting } from "./walls.fixture.mjs";
 
 const GB = 1024 ** 3, HERE = dirname(fileURLToPath(import.meta.url));
 // /proc/swaps: its heading alone, and with one active swap
@@ -174,7 +175,7 @@ test("started through a link to box/, the doctor still looks and delegated.mjs s
 
 test("OGYGIA_TIER chooses the tests of tier 2: 2 runs them wherever, 1 leaves them out, unset asks the doctor; another value is refused", () => {
   const ask = (tier) => spawnSync(process.execPath, ["--input-type=module", "-e", `const { BOX } = await import(${JSON.stringify(new URL("./tiers.mjs", import.meta.url).href)}); console.log(JSON.stringify(BOX))`],
-    { encoding: "utf8", env: { PATH: process.env.PATH, OGYGIA_CGROUP: "/no/such/group", ...(tier === undefined ? {} : { OGYGIA_TIER: tier }) } });
+    { encoding: "utf8", env: { PATH: process.env.PATH, ...PROGRAMS, OGYGIA_CGROUP: "/no/such/group", ...(tier === undefined ? {} : { OGYGIA_TIER: tier }) } });
   assert.equal(ask("2").stdout.trim(), "false", "with 2 a missing part is red in the test, never a skip");
   assert.equal(JSON.parse(ask("1").stdout), "tier 2: left out by OGYGIA_TIER=1, the doctor's lines say why");
   assert.match(JSON.parse(ask(undefined).stdout), /^tier 2: [a-z/' 0-9]+: /, "unset: the first part the doctor finds missing");
@@ -190,10 +191,17 @@ test("under delegated.mjs, in a group of its own, the box closes a step with its
     console.log(JSON.stringify({ own, group, code: result.code, refused: result.refused ?? null, steps: await seen, after: fs.readdirSync(group).filter((one) => one.startsWith("ogygia-step-")).length }))`;
   mkdirSync(group);
   try {
-    const made = spawnSync("sh", ["-c", 'echo $$ > "$1/cgroup.procs" && shift && exec "$@"', "sh", group, process.execPath, join(HERE, "delegated.mjs"), process.execPath, "--input-type=module", "-e", inner], { encoding: "utf8", env: { PATH: process.env.PATH } });
+    const made = spawnSync("sh", ["-c", 'echo $$ > "$1/cgroup.procs" && shift && exec "$@"', "sh", group, process.execPath, join(HERE, "delegated.mjs"), process.execPath, "--input-type=module", "-e", inner], { encoding: "utf8", env: { PATH: process.env.PATH, ...PROGRAMS } });
     assert.equal(made.status, 0, made.stderr);
     const said = JSON.parse(made.stdout.split("\n").find((one) => one.startsWith("{")));
     assert.deepEqual({ ...said, own: said.own.endsWith(`/ogygia-delegated-${process.pid}/${LEAF}`) }, { own: true, group, code: 0, refused: null, steps: [String(64 * 1024 * 1024)], after: 0 });
     assert.deepEqual(readFileSync(join(group, "cgroup.subtree_control"), "utf8").trim().split(" ").sort(), ["cpu", "memory", "pids"]);
   } finally { if (existsSync(join(group, LEAF))) rmdirSync(join(group, LEAF)); rmdirSync(group); }
+});
+
+test("the box that test starts under delegated.mjs takes its programs from the folders this run names: with OGYGIA_PROGRAMS naming a folder that holds another bwrap, its step starts in that one", { skip: BOX }, () => {
+  const seen = noting(fileURLToPath(import.meta.url), "under delegated.mjs, in a group of its own", scratch);
+  assert.equal(seen.status, 0, seen.said); assert.match(seen.said, /^# pass 1$/m, "the one test ran there");
+  const steps = seen.words.filter((words) => words.endsWith(" sleep 1.5"));
+  assert.equal(steps.length, 1, `its step, sleep 1.5, started once in the bwrap that OGYGIA_PROGRAMS names; that one noted ${steps.length} such starts among ${seen.words.length}`);
 });
