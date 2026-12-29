@@ -11,8 +11,9 @@ dieses Repository öffentlich war, und haben hier keinen Tag.
 
 ## 3.0.0 (not yet on main)
 
-Diese Version benennt Dinge um, und die Installationsanleitung bekommt einen neuen Teil. Die Box tut, was sie in 2.2.3 tat.
-Sie liegt auf dem Zweig `dev`; `main` enthält 2.2.3.
+Diese Version benennt Dinge um, und die Installationsanleitung bekommt einen neuen Teil. Die Box tut, was sie in 2.2.3 tat,
+mit einer Reparatur: wann ein Link in den Ausgaben eines Schritts `old` heißt. Die anderen Reparaturen sind Reparaturen von
+Tests. Diese Version liegt auf dem Zweig `dev`; `main` enthält 2.2.3.
 
 Dieses Repository benutzt jetzt nur noch seine eigenen Namen. Die Namen, die ein früheres Projekt hinterlassen hat, sind weg.
 
@@ -40,8 +41,9 @@ Was sich sonst geändert hat:
   geändert. Was ausprobiert wurde: der Bau in einem Container mit Ubuntu 22.04, und der Doktor und alle Tests der Box mit dem
   dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04. Ein Benutzer hat auf einem installierten Ubuntu 22.04 gesehen, dass
   `box/delegated.mjs` mit „the group offers no cpu“ stehen bleibt; die Einstellung von systemd ist also ein eigener Schritt.
-  Dort noch nicht bestätigt: der fertige Bau, ob die Box nach dieser Einstellung läuft, das `exit=0` des Doktors und die Tests
-  (#30).
+  Dieser Benutzer hat danach dort die Tests mit einem selbst gebauten bubblewrap 0.13.1 laufen lassen: Die Box schließt dort
+  Schritte ein, und die fünf Tests, die rot waren, sind die fünf Reparaturen unten. Dort noch nicht bestätigt: das `exit=0` des
+  Doktors und ein Lauf der reparierten Tests (#30).
 - Zwei Helfer der Tests starten bubblewrap aus den Ordnern, aus denen die Box ihre Programme startet (`OGYGIA_PROGRAMS`), nicht
   mehr mit seinem bloßen Namen: der von `box/calls.test.mjs` und der Arbeiter eines Tests in `box/box.test.mjs`. Bisher lief bei
   ihnen das erste `bwrap` im `PATH`, und das kann ein anderes sein als das, das die Box benutzt. Wo die Ordner keines enthalten,
@@ -75,6 +77,10 @@ Was sich sonst geändert hat:
   woandershin zeigt, ist also neu, wie schnell er auch angelegt wurde. Ein Test macht diese Änderung 300-mal ohne Pause und ist
   ohne die Reparatur rot. Der ältere Test zu `old` wartet 20 ms zwischen dem Blick und den Änderungen des Schritts, denn ein
   echter Schritt startet erst einige Zeit nach dem Blick; auf einem schnellen Computer war dieser Test manchmal rot.
+- Die README, unter ihrem Beispiel, und der Teil von INSTALL.md für Ubuntu 22.04 sagen, was mit einem Node.js zu tun ist, das mit
+  nvm installiert wurde: Es liegt im Home-Ordner, also sieht ein Schritt es nicht. Sie zeigen, wie man den Ordner dieser einen
+  Version in `runtime` aufnimmt, und sagen, dass man nie den Home-Ordner oder den ganzen Ordner `.nvm` aufnimmt. Der Teil für
+  Ubuntu 22.04 sagt außerdem, was der Lauf der Tests eines Benutzers auf einem installierten Ubuntu 22.04 gezeigt hat.
 
 ## 2.2.3 (2026-12-28)
 

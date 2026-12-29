@@ -29,11 +29,12 @@ gVisor was run whole on 2026-12-28, in such a container too (x86_64, Ubuntu 24.0
 download of `release-20261214.0`, its check with `sha512sum -c`, the list of its files, the doctor's gVisor line and the tests of
 `box/gvisor.test.mjs`: 18 of 18 passed for the commit eef3cc6, none skipped. The part for Ubuntu 22.04 has not been run whole on
 an installed Ubuntu 22.04. A user saw there the doctor's two NO lines, meson finding libcap, and `box/delegated.mjs` stopping
-with "the group offers no cpu", so the systemd setting of its step 6 is needed there. On 2026-12-29 we ran its build in a
+with "the group offers no cpu", so the systemd setting of its step 6 is needed there. That user then ran the tests of the box
+there, for the commit 9a0e018, with a bubblewrap 0.13.1 of their own build and a Node.js 26 from nvm: the box closes steps
+there, and five tests were red, none because a wall failed; all five are repaired since. On 2026-12-29 we ran its build in a
 container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1 built
-there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. Not confirmed on an installed Ubuntu 22.04: the finished
-build, whether the box runs after the systemd setting, the doctor's `exit=0` and the tests. If a line does not do what it says,
-please open an issue.
+there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. Not confirmed on an installed Ubuntu 22.04: the doctor's
+`exit=0`, and a run of the tests with those repairs. If a line does not do what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -156,8 +157,13 @@ you: fetching it, and trusting its makers, is your own act.
 
 **What of this part was tried.** On an installed Ubuntu 22.04, a user saw three things: that NO line; meson finding libcap
 (step 4); and, without the setting of step 6, `box/delegated.mjs` stopping with the message that step 6 quotes, and `exit=1`. So
-step 6 is needed there. Nothing more is confirmed there: not the finished build, not whether the box runs after step 6, not the
-doctor's `exit=0` and not the tests. On 2026-12-29 we ran steps 2 and 3 in a container of Ubuntu 22.04, and they gave
+step 6 is needed there. That user then ran the tests of the box there (Linux 5.15, ext4), for the commit 9a0e018, with a
+bubblewrap 0.13.1 of their own build named in `OGYGIA_PROGRAMS` and a Node.js 26 from nvm. The tests that need the box ran, so
+the box closes steps there. Five tests were red, and none of them because a wall failed: a count of system calls that the
+headers of Linux 5.15 do not reach, `OGYGIA_PROGRAMS` lost on the way to a child, twice a `node` in the home folder, which no
+step sees, and a link made again within one tick of the clock that was called `old`. All five are repaired since (CHANGELOG,
+3.0.0). Not confirmed there yet: the doctor's `exit=0`, and a run of the tests with these repairs. On 2026-12-29 we ran steps 2
+and 3 in a container of Ubuntu 22.04, and they gave
 `bubblewrap 0.13.1`. With that program we ran the doctor and all tests of the box on Ubuntu 24.04 (x86_64, Linux 6.8): the
 doctor ended with `exit=0`, and of 172 tests 171 passed and one was skipped. A container is not an installed system: it has no
 systemd and no login of a user, so steps 6 and 7 did not run there. If a line does not do what it says, please open an issue.
@@ -225,6 +231,14 @@ programs. To undo it, as root: delete that file, run `systemctl daemon-reload` a
 
 7. **Ask the doctor,** as the guide says above: `run node box/doctor.mjs; echo "exit=$?"`. Its `bubblewrap` line now names
    0.13.1 in your folder.
+
+**If your Node.js comes from nvm.** The Node.js of Ubuntu 22.04 is too old, so you may have installed a newer one with nvm. That
+one lies in your home folder (`~/.nvm/versions/node/v…`). The doctor and the box run with it as with any other. But the box
+shows a step no home folder, so a step of yours that starts `node` does not see it. Add the folder of that one version to
+`runtime`, as the [README](README.md#run-a-program-in-the-box) shows below its example. Never add your home folder or the whole
+`.nvm` folder. The test of the box that starts `node` in a step does the same for its own step. One test is left out there:
+the one that runs `node` through `box/example.mjs`, which stays as the README shows it. Its reason is "no node lies in the
+folders box/example.mjs shows a step".
 
 To take your bubblewrap away again, delete `~/bubblewrap` and what step 3 left in `~/src`, and no longer set `OGYGIA_PROGRAMS`.
 

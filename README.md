@@ -141,6 +141,18 @@ run node box/example.mjs try cat /etc/passwd     # No such file or directory: th
 own programs and libraries (`runtime`); `/etc` is not among them, so add it if your program needs it. A test types these commands
 and holds this page to the file (`box/example.test.mjs`).
 
+A Node.js installed with nvm lies in your home folder (`~/.nvm/versions/node/v…/bin/node`). The box shows a step no home
+folder, so a step that starts `node` does not see it: `execvp node: No such file or directory`. To let a step run that node,
+add the folder of that one version to `runtime`. Never add your home folder or the whole `.nvm` folder.
+
+```js
+const ownNode = dirname(dirname(realpathSync(process.execPath)));   // ~/.nvm/versions/node/v26.1.0; node:path, node:fs
+const run = runEntry(null, ["PATH"], [], { home: folder, runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib64", ownNode] });
+```
+
+The step can read everything in that folder, also the packages you installed for that version with `npm install -g`. The step
+cannot write there, and sees nothing else of your home folder.
+
 Read what a step left with `node box/result.mjs FOLDER NAME`, or with `readResult` from that file, and not with `cat`. It takes
 a plain file only, follows no link in any part of the name, never waits, and reads at most 1 MB unless you name another size. The
 step's result says what it left in its outputs that is neither a plain file nor a folder, under `notPlain`: how many there are

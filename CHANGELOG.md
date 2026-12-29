@@ -10,8 +10,9 @@ published yet. The versions before the first tag were made before this repositor
 
 ## 3.0.0 (not yet on main)
 
-This version renames things, and the install guide gets one new part. The box does what it did in 2.2.3. It is on the branch
-`dev`; `main` holds 2.2.3.
+This version renames things, and the install guide gets one new part. The box does what it did in 2.2.3, with one repair: when
+a link in a step's outputs is called `old`. The other repairs are repairs of tests. This version is on the branch `dev`; `main`
+holds 2.2.3.
 
 This repository uses only its own names now. The names that an earlier project left are gone.
 
@@ -35,8 +36,10 @@ What else changed:
   the system's alone, how to tell the box where it is (`OGYGIA_PROGRAMS`), and what to do when systemd 249 hands a user's
   services no cpu. No check of the box or the doctor changed. What was tried: the build in a container of Ubuntu 22.04, and the
   doctor and all tests of the box with the bubblewrap 0.13.1 built there, on Ubuntu 24.04. A user saw on an installed
-  Ubuntu 22.04 that `box/delegated.mjs` stops with "the group offers no cpu", so the systemd setting is a step of its own. Not
-  yet confirmed there: the finished build, whether the box runs after that setting, the doctor's `exit=0` and the tests (#30).
+  Ubuntu 22.04 that `box/delegated.mjs` stops with "the group offers no cpu", so the systemd setting is a step of its own. That
+  user then ran the tests there with a bubblewrap 0.13.1 of their own build: the box closes steps there, and the five tests
+  that were red are the five repairs below. Not yet confirmed there: the doctor's `exit=0`, and a run of the repaired tests
+  (#30).
 - Two helpers of the tests start bubblewrap from the folders the box starts its programs from (`OGYGIA_PROGRAMS`), no longer
   by its bare name: the one of `box/calls.test.mjs`, and the worker of one test in `box/box.test.mjs`. Until now they ran the
   first `bwrap` on `PATH`, which can be another one than the box uses. Where the folders hold none, such a test is left out
@@ -67,6 +70,10 @@ What else changed:
   made. A test makes that change 300 times without a pause and is red without the repair. The older test of `old` waits 20 ms
   between the look and the step's changes, since a real step starts some time after the look; on a fast computer that test
   was red at times.
+- The README, below its example, and the part of INSTALL.md for Ubuntu 22.04 say what to do with a Node.js installed with nvm:
+  it lies in the home folder, so a step does not see it. They show how to add the folder of that one version to `runtime`, and
+  say never to add the home folder or the whole `.nvm` folder. The part for Ubuntu 22.04 also says what a user's run of the
+  tests on an installed Ubuntu 22.04 showed.
 
 ## 2.2.3 (2026-12-28)
 

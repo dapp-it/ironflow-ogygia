@@ -32,11 +32,13 @@ Linux 6.8, ext4, Node.js 24.22.2): das Herunterladen von `release-20261214.0`, d
 seiner Dateien, die gVisor-Zeile des Doktors und die Tests von `box/gvisor.test.mjs`: 18 von 18 haben für den Commit eef3cc6
 bestanden, keiner übersprungen. Der Teil für Ubuntu 22.04 wurde nicht ganz auf einem installierten Ubuntu 22.04 ausgeführt.
 Ein Benutzer hat dort die zwei NO-Zeilen des Doktors gesehen, dass meson libcap findet, und dass `box/delegated.mjs` mit
-„the group offers no cpu“ stehen bleibt; die Einstellung von systemd in seinem Schritt 6 ist dort also nötig. Am 2026-12-29
-haben wir seinen Bau in einem Container mit Ubuntu 22.04 ausgeführt, und den Doktor und alle Tests der Box, für den Commit
-cc25656, mit dem dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04: Von 172 Tests haben 171 bestanden, und einer wurde
-übersprungen. Auf einem installierten Ubuntu 22.04 nicht bestätigt: der fertige Bau, ob die Box nach der Einstellung von
-systemd läuft, das `exit=0` des Doktors und die Tests. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
+„the group offers no cpu“ stehen bleibt; die Einstellung von systemd in seinem Schritt 6 ist dort also nötig. Dieser Benutzer
+hat danach dort die Tests der Box laufen lassen, für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1 und einem
+Node.js 26 von nvm: Die Box schließt dort Schritte ein, und fünf Tests waren rot, keiner, weil eine Wand versagt hätte; alle
+fünf sind seitdem repariert. Am 2026-12-29 haben wir seinen Bau in einem Container mit Ubuntu 22.04 ausgeführt, und den Doktor
+und alle Tests der Box, für den Commit cc25656, mit dem dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04: Von 172 Tests
+haben 171 bestanden, und einer wurde übersprungen. Auf einem installierten Ubuntu 22.04 nicht bestätigt: das `exit=0` des
+Doktors und ein Lauf der Tests mit diesen Reparaturen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
 Meldung auf GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren
@@ -172,13 +174,18 @@ Nichts hier lädt es für dich herunter: Es zu holen und seinen Machern zu vertr
 
 **Was von diesem Teil ausprobiert wurde.** Auf einem installierten Ubuntu 22.04 hat ein Benutzer drei Dinge gesehen: diese
 NO-Zeile; dass meson libcap findet (Schritt 4); und dass `box/delegated.mjs` ohne die Einstellung von Schritt 6 mit der Meldung
-stehen bleibt, die Schritt 6 zitiert, und mit `exit=1`. Schritt 6 ist dort also nötig. Mehr ist dort nicht bestätigt: nicht der
-fertige Bau, nicht, ob die Box nach Schritt 6 läuft, nicht das `exit=0` des Doktors und nicht die Tests. Am 2026-12-29 haben
-wir die Schritte 2 und 3 in einem Container mit Ubuntu 22.04 ausgeführt, und sie ergaben `bubblewrap 0.13.1`. Mit diesem
-Programm haben wir den Doktor und alle Tests der Box unter Ubuntu 24.04 (x86_64, Linux 6.8) laufen lassen: Der Doktor endete
-mit `exit=0`, und von 172 Tests haben 171 bestanden, und einer wurde übersprungen. Ein Container ist kein installiertes System:
-Er hat kein systemd und keine Anmeldung eines Benutzers, also liefen die Schritte 6 und 7 dort nicht. Wenn eine Zeile nicht
-tut, was sie sagt, eröffne bitte ein Issue.
+stehen bleibt, die Schritt 6 zitiert, und mit `exit=1`. Schritt 6 ist dort also nötig. Dieser Benutzer hat danach dort die Tests
+der Box laufen lassen (Linux 5.15, ext4), für den Commit 9a0e018, mit einem selbst gebauten bubblewrap 0.13.1, das in
+`OGYGIA_PROGRAMS` genannt war, und einem Node.js 26 von nvm. Die Tests, die die Box brauchen, liefen; die Box schließt dort
+also Schritte ein. Fünf Tests waren rot, und keiner davon, weil eine Wand versagt hätte: eine Zahl von Systemaufrufen, die die
+Header von Linux 5.15 nicht erreichen, `OGYGIA_PROGRAMS`, das auf dem Weg zu einem Kindprozess verloren ging, zweimal ein
+`node` im Home-Ordner, den kein Schritt sieht, und ein Link, der innerhalb eines Ticks der Uhr neu angelegt wurde und `old`
+hieß. Alle fünf sind seitdem repariert (CHANGELOG, 3.0.0). Dort noch nicht bestätigt: das `exit=0` des Doktors und ein Lauf der
+Tests mit diesen Reparaturen. Am 2026-12-29 haben wir die Schritte 2 und 3 in einem Container mit Ubuntu 22.04 ausgeführt, und
+sie ergaben `bubblewrap 0.13.1`. Mit diesem Programm haben wir den Doktor und alle Tests der Box unter Ubuntu 24.04 (x86_64,
+Linux 6.8) laufen lassen: Der Doktor endete mit `exit=0`, und von 172 Tests haben 171 bestanden, und einer wurde übersprungen.
+Ein Container ist kein installiertes System: Er hat kein systemd und keine Anmeldung eines Benutzers, also liefen die Schritte
+6 und 7 dort nicht. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue.
 
 1. **Warum.** Das Paket `bubblewrap` von Ubuntu 22.04 hat die Version 0.6.1, und ein Update ändert das nicht: Auch seine
    Updates sind 0.6.1. Die Box braucht 0.8.0 oder neuer. Lass das bubblewrap des Systems in Ruhe: Andere Programme benutzen es
@@ -245,6 +252,14 @@ aus und starte den Computer neu.
 
 7. **Frag den Doktor,** wie die Anleitung es oben sagt: `run node box/doctor.mjs; echo "exit=$?"`. Seine Zeile `bubblewrap`
    nennt jetzt 0.13.1 in deinem Ordner.
+
+**Wenn dein Node.js von nvm kommt.** Das Node.js von Ubuntu 22.04 ist zu alt, also hast du vielleicht ein neueres mit nvm
+installiert. Es liegt in deinem Home-Ordner (`~/.nvm/versions/node/v…`). Der Doktor und die Box laufen damit wie mit jedem
+anderen. Aber die Box zeigt einem Schritt keinen Home-Ordner, also sieht ein Schritt von dir, der `node` startet, es nicht. Nimm
+den Ordner dieser einen Version in `runtime` auf, wie es die [README](README.md#ein-programm-in-der-box-ausführen) unter ihrem
+Beispiel zeigt. Nimm nie deinen Home-Ordner oder den ganzen Ordner `.nvm` auf. Der Test der Box, der `node` in einem Schritt
+startet, tut dasselbe für seinen eigenen Schritt. Ein Test wird dort ausgelassen: der, der `node` durch `box/example.mjs`
+ausführt, das so bleibt, wie die README es zeigt. Sein Grund ist „no node lies in the folders box/example.mjs shows a step“.
 
 Um dein bubblewrap wieder zu entfernen, lösche `~/bubblewrap` und das, was Schritt 3 in `~/src` hinterlassen hat, und setze
 `OGYGIA_PROGRAMS` nicht mehr.

@@ -150,6 +150,19 @@ run node box/example.mjs try cat /etc/passwd     # No such file or directory: th
 eigenen Programme und Bibliotheken des Systems (`runtime`); `/etc` gehört nicht dazu, füge es also hinzu, wenn dein Programm
 es braucht. Ein Test tippt diese Befehle und vergleicht diese Seite mit der Datei (`box/example.test.mjs`).
 
+Ein mit nvm installiertes Node.js liegt in deinem Home-Ordner (`~/.nvm/versions/node/v…/bin/node`). Die Box zeigt einem Schritt
+keinen Home-Ordner, also sieht ein Schritt, der `node` startet, es nicht: `execvp node: No such file or directory`. Damit ein
+Schritt dieses node ausführen kann, nimm den Ordner dieser einen Version in `runtime` auf. Nimm nie deinen Home-Ordner oder den
+ganzen Ordner `.nvm` auf.
+
+```js
+const ownNode = dirname(dirname(realpathSync(process.execPath)));   // ~/.nvm/versions/node/v26.1.0; node:path, node:fs
+const run = runEntry(null, ["PATH"], [], { home: folder, runtime: ["/usr", "/bin", "/sbin", "/lib", "/lib64", ownNode] });
+```
+
+Der Schritt kann alles in diesem Ordner lesen, auch die Pakete, die du für diese Version mit `npm install -g` installiert hast.
+Der Schritt kann dort nicht schreiben und sieht sonst nichts von deinem Home-Ordner.
+
 Lies, was ein Schritt hinterlassen hat, mit `node box/result.mjs FOLDER NAME` oder mit `readResult` aus dieser Datei, und
 nicht mit `cat`. Es nimmt nur eine einfache Datei, folgt in keinem Teil des Namens einem Link, wartet nie und liest
 höchstens 1 MB, wenn du keine andere Größe nennst. Das Ergebnis des Schritts sagt unter `notPlain`, was er in seinen
