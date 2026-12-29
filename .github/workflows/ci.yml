@@ -59,7 +59,7 @@ jobs:
       - name: The tests, at least the floor of them passed, every skip with its reason
         env:
           OGYGIA_TIER: ${{ steps.doctor.outputs.tier }}
-          # the tests of tier 1 that need Node.js only (three also util-linux's flock, as the box does), all of them: every other
+          # the tests of tier 1 that need Node.js only (three also util-linux's flock, as the box does, one coreutils' mkfifo), all of them: every other
           # test needs a kernel header, Go's tables, the box or another processor, so a runner with none of those passes exactly
           # these, and one of them lost is red
           FLOOR: '60'

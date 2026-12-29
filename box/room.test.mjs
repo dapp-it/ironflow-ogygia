@@ -272,8 +272,22 @@ test("a place the watcher holds is the place it looks at: a link put in its way 
 
 test("outputs that cannot be watched are said before a step runs, and a folder is removed whatever lies in it", () => {
   assert.equal(watched([join(scratch("gone-"), "no")], 8).fault, "its outputs cannot be watched (ENOENT)");
-  const folder = scratch("deep-"), made = spawnSync("python3", ["-c", 'import os, sys\nos.chdir(sys.argv[1])\nfor _ in range(400): os.mkdir("n" * 200); os.chdir("n" * 200)\nopen(b"\\xff", "w").close(); os.chmod(".", 0)', folder]);
-  assert.equal(made.status, 0, String(made.stderr)); drop(folder); assert.equal(existsSync(folder), false);
+  // 400 folders deep, each name 200 letters: a path far too long to name, so it is walked one step at a time. At its end a file whose name
+  // is no UTF-8, in a folder nobody may open. Made by Node.js itself, so this test needs no other program.
+  const folder = scratch("deep-"), from = process.cwd(), name = "n".repeat(200);
+  try {
+    process.chdir(folder);
+    for (let level = 0; level < 400; level++) { mkdirSync(name); process.chdir(name); }
+    writeFileSync(Buffer.from([0xff]), ""); chmodSync(".", 0);
+  } finally { process.chdir(from); }
+  assert.equal(process.cwd(), from); assert.throws(() => statSync(join(folder, ...Array(400).fill(name))), { code: "ENAMETOOLONG" }, "the folder is deeper than a path can name");
+  drop(folder); assert.equal(existsSync(folder), false);
+});
+
+test("that test needs no program but Node.js: it passes where PATH names one empty folder", { timeout: 60000 }, () => {
+  const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+  const made = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", "outputs that cannot be watched are said before a step runs", fileURLToPath(import.meta.url)], { encoding: "utf8", env: { ...env, PATH: scratch("no-programs-") } });
+  assert.equal(made.status, 0, `${made.stdout}${made.stderr}`); assert.match(made.stdout, /^# pass 1$/m, "the one test ran there");
 });
 
 /** Runs `work` with `swap` called once, just before the box's `at`-th call into node's file functions; answers how many calls there were. */

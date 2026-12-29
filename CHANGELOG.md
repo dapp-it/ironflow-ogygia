@@ -30,6 +30,12 @@ installed Ubuntu 22.04.
   every missing part, and the first one now prints the box's own sentence, which names `flock`. A new test runs the three
   both ways with a folder of programs that holds no `flock`. The box was right before and is unchanged: it refuses and says
   why (#29).
+- The test "outputs that cannot be watched are said before a step runs, and a folder is removed whatever lies in it" no
+  longer starts `python3`. It was red where `python3` is missing, though it tries no wall. It now builds its folder, 400
+  folders deep, with Node.js itself, one step at a time, and checks that the folder is deeper than a path can name. A new
+  test runs it where `PATH` names one empty folder. Still open: one test of `box/result.test.mjs`, "a named pipe a step left
+  is refused at once", needs `mkfifo` (coreutils), because Node.js cannot make a pipe by itself. Without `mkfifo` it is red
+  and says "mkfifo (coreutils) makes the pipe"; it is not left out (#12).
 
 - The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
   scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:

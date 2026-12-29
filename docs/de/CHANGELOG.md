@@ -32,6 +32,13 @@ Tests auf einem installierten Ubuntu 22.04.
   bei jedem fehlenden Teil, und der erste gibt jetzt den eigenen Satz der Box aus, der `flock` nennt. Ein neuer Test führt
   die drei auf beide Arten mit einem Ordner von Programmen aus, in dem kein `flock` liegt. Die Box hatte schon vorher recht
   und ist unverändert: Sie lehnt ab und sagt, warum (#29).
+- Der Test „outputs that cannot be watched are said before a step runs, and a folder is removed whatever lies in it“ startet
+  kein `python3` mehr. Er war rot, wo `python3` fehlt, obwohl er keine Wand ausprobiert. Er baut seinen Ordner, 400 Ordner
+  tief, jetzt mit Node.js selbst, Schritt für Schritt, und prüft, dass der Ordner tiefer ist, als ein Pfad benennen kann. Ein
+  neuer Test führt ihn dort aus, wo `PATH` einen einzigen leeren Ordner nennt. Noch offen: Ein Test von
+  `box/result.test.mjs`, „a named pipe a step left is refused at once“, braucht `mkfifo` (coreutils), weil Node.js allein
+  keine Pipe anlegen kann. Ohne `mkfifo` ist er rot und sagt „mkfifo (coreutils) makes the pipe“; er wird nicht ausgelassen
+  (#12).
 
 - Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
   den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt
