@@ -77,8 +77,9 @@ als 18.15.0, dann nimm eine fertige Fassung von nodejs.org und prüfe sie gegen 
 Veröffentlichung (Release). Node.js 18 bekommt von seinen Herstellern keine Sicherheitskorrekturen mehr: Seine Unterstützung
 endete am 2025-04-30. Die Box läuft auf 18.15.0, und ihre Tests bestehen dort, aber wir empfehlen eine Version, die noch
 Korrekturen bekommt. Nimm 24, auf dem GitHub die Tests ausführt; seine Hersteller nennen 2028-04-30 als sein Ende
-([ihre Liste der Veröffentlichungen](https://nodejs.org/en/about/previous-releases)). Unter Ubuntu 22.04 ist dieses bubblewrap zu alt (0.6.1) und dieses Node.js auch (12):
-[Unter Ubuntu 22.04 (jammy)](#unter-ubuntu-2204-jammy) sagt, wie du zu einem neueren bubblewrap kommst.
+([ihre Liste der Veröffentlichungen](https://nodejs.org/en/about/previous-releases)). Unter Ubuntu 22.04 ist dieses bubblewrap zu alt
+(0.6.1) und dieses Node.js auch (12): [Unter Ubuntu 22.04 (jammy)](#unter-ubuntu-2204-jammy) sagt, wie du zu einem neueren
+bubblewrap kommst.
 
 **Ubuntu kann dich hier aufhalten.** `cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns` gibt `1` aus, wo das System
 Benutzer-Namensräume, die bubblewrap braucht, auf Programme beschränkt, deren AppArmor-Profil sie erlaubt. Wenn kein Profil
@@ -363,8 +364,8 @@ Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
 der eigenen Funktionen von node, die er aufruft); GitHub führt unsere Tests auf node 24 und auf 18.15.0 aus, und ein Benutzer
 ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). Node.js 18 bekommt von seinen Herstellern keine
-Sicherheitskorrekturen mehr (seit 2025-04-30), wir empfehlen also 24, das sie bekommt. `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein
-heruntergeladenes Skript in eine Shell:
+Sicherheitskorrekturen mehr (seit 2025-04-30), wir empfehlen also 24, das sie bekommt. `node --version` sagt, welches du hast.
+Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es
   mitbringt, wurde hier nicht geprüft: Wenn `node --version` weniger als 18.15.0 sagt, nimm den zweiten Weg.
