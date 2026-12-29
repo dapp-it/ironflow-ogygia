@@ -9,6 +9,65 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
+## 3.1.0 (2026-12-29)
+
+Diese Version bringt ein Programm für das Experiment mit der kleinen VM: einen Starter, der Firecracker die Dateien seiner
+eigenen VM öffnen lässt und keine andere Datei des Computers. Die Box in `box/` hat sich nicht geändert. Die kleine VM bleibt
+ein Experiment und ist keine Wand der Box. Die bekannten Probleme von 3.0.1 weiter unten gelten weiter.
+
+Warum 3.1.0: Etwas Neues ist dazugekommen, und niemand, der die Box benutzt, muss etwas ändern.
+
+- Neu: `vm/confine.py`, der Starter der kleinen VM. `docs/tiny-vm.md` führte als Lücke auf, dass der Firecracker-Prozess
+  immer noch jede Datei des Computers sieht, die sein Benutzer lesen darf. Der Starter nimmt sich selbst das Recht, irgendeine
+  Datei zu öffnen außer denen, die die Konfiguration der VM nennt, und wird dann zu Firecracker. Er benutzt Landlock, braucht
+  kein root und nur die eigene Bibliothek von Python. Er braucht Landlock in der Version 3 (Linux 6.2): Auf einem älteren
+  Kernel startet er nichts und sagt, warum, und es gibt keinen Schalter, um ohne das weiterzumachen. `abi` fragt den Kernel
+  nach seiner Version, `start` startet die VM, und `try` zeigt für jeden Pfad, dass er vorher gelesen werden konnte und
+  danach abgelehnt wird (#22).
+- Was gesehen wurde, auf einem Computer am 2026-12-29 (x86_64, Linux 6.8 mit Landlock in der Version 4, KVM verschachtelt,
+  Firecracker v1.19.0): Die VM der Anleitung startete hinter dem Starter, Teil E mehr als dreimal, jedes Mal mit einmal
+  `TINYVM-READY` und `exit=0`. Die Wände 1 bis 12 der Anleitung hielten, Wand 5 diesmal mit beiden Hälften. Mit `strace`
+  gelesen, fragte Firecracker nach fünf Dateien: `/etc/localtime` (hinter dem Starter abgelehnt: Sie ist keine Datei der VM),
+  seine Konfiguration, den Kernel, die Platte und `/dev/kvm`. Nach `/dev/kvm` öffnete es keine mehr. Mit Firecracker selbst:
+  Eine Konfiguration, die `/etc/passwd` als zweite Platte nannte, wurde ohne den Starter geöffnet, und der Gast bekam die
+  Datei; hinter dem Starter endete dasselbe Öffnen mit „Permission denied“, und keine VM startete. Ein Start kostet hinter
+  dem Starter etwa 0,04 s mehr.
+- Was der Starter nicht hält, wie die Anleitung jetzt sagt: Firecracker kann immer noch erfahren, dass es eine Datei gibt,
+  und ihre Größe und Zeiten; es kann immer noch mit einem Dienst sprechen, über einen Socket im Dateisystem, der Benutzer
+  der VM darf also keinen Socket bekommen, der ihm antwortet, vor allem nicht den von Docker; ein Loch im Kernel führt daran
+  vorbei; und kein unabhängiger Fachmensch hat ihn getestet. Landlock hindert ein Programm auch nicht daran, die Rechte,
+  Zeiten oder erweiterten Attribute von Dateien desselben Benutzers zu ändern: Öffnen lässt sich die Datei trotzdem nicht,
+  und heute lehnt Firecrackers eigener Filter für Systemaufrufe diese Aufrufe ab. Und Steuerzeichen, die die VM ausgibt,
+  erreichen das Terminal durch `cat`. Nicht ausprobiert: eine VM hinter dem Starter auf einem Kernel mit Landlock in der
+  Version 5 oder neuer, wie ihn Debian 13 hat; Debian selbst; und ARM.
+- Der Starter kommt aus einem Entwurf des Eigentümers. Vier Dinge kamen nach dem Lesen dazu. Er lehnt ein Terminal als seine
+  Ausgabe ab: Was vorher offen ist, bleibt hinter Landlock offen, und aus einem Terminal, das die Ausgabe eines Programms
+  ist, kann auch gelesen werden; die Anleitung schickt die Ausgabe deshalb durch `cat`. Er lehnt eine Konfiguration ab, mit
+  der die VM ihre eigene Konfiguration oder ihr Programm schreiben könnte, denn die entscheiden über den nächsten Start. Er
+  lehnt dasselbe für den Kernel und eine initrd ab, als Platte oder als Protokoll: Was der Gast dort schreibt, bootet die
+  nächste VM. Und er lehnt eine Datei unter zwei Namen ab, deren Rechte sich addieren würden. Jedes hat einen Test, der
+  ohne es rot ist.
+- `docs/tiny-vm.md`: Teil B prüft auf Landlock; Teil E startet Firecracker durch den Starter, sagt, wie der Benutzer der VM
+  die Datei bekommt und ihre sha256 prüft, und was die Ablehnungen des Starters bedeuten; Teil F hat eine Wand 12, „Die
+  Dateien des Computers sind für Firecracker weg“, mit einem Fall, in dem die Prüfung NO sagt; ein neuer Teil sagt, was der
+  Starter hält und was nicht. Die Anleitung verlangt jetzt Debian 13, oder Debian 12 mit einem Kernel 6.2 oder neuer: Der
+  eigene Kernel 6.1 von Debian 12 ist für den Starter zu alt. Sie sagt, dass sie zweimal ausgeführt wurde. Neu:
+  `vm/README.md`.
+- Tests: `vm/confine.test.mjs`, 16 Tests. Auf dem Computer oben haben alle 16 bestanden, mit angegebenem Firecracker
+  (`OGYGIA_FIRECRACKER`); ohne das bestehen 14, und 2 werden mit diesem Grund übersprungen. Wo der Kernel kein Landlock hat,
+  werden die Tests, die es brauchen, übersprungen und sagen das. `box/tiers.mjs` hat für sie einen Export mehr, `VM`: Mit
+  `OGYGIA_TIER=1` werden sie ausgelassen. Zwei der Tests halten die Anleitung an der sha256 des Starters fest und GitHubs
+  Untergrenze an der Zahl dieser Tests.
+- Keine kompilierte Python-Datei gehört zu diesem Repository. Eine wurde auf `dev` aus Versehen committet,
+  `vm/__pycache__/`, und entfernt, bevor diese Version auf `main` kam. `.gitignore` nennt jetzt `__pycache__/` und `*.pyc`,
+  und ein Test in `box/example.test.mjs` ist rot, wenn git eine solche Datei auflistet.
+- Auf GitHub führen jetzt beide Prüfungen auch die Tests des Starters aus, mit einer eigenen Untergrenze (14) und ohne
+  `OGYGIA_TIER`, sodass jeder Test den Kernel des Runners selbst fragt. Die Untergrenze 60 der Box ist unverändert. Die
+  Grenze von zehn Minuten gilt jetzt für alle Tests zusammen. Die Zeilen, die sagten, die kleine VM habe keine Tests, sind
+  korrigiert. `release.yml` packt auch `vm/` ein. Gesehen für den Commit 047f944: Der Kernel von GitHubs Runner spricht
+  Landlock in der Version 8, und in beiden Prüfungen haben 14 der Tests des Starters bestanden, und 2 wurden übersprungen,
+  weil Firecracker fehlt. Sie starten keine VM.
+
 ## 3.0.1 (2026-12-29)
 
 Diese Version repariert Tests und Texte. An der Box selbst hat sich eines geändert: die Worte der Zeile des Doktors über

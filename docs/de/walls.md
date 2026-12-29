@@ -229,7 +229,8 @@ Am 2026-12-29 sind sie dort für den Commit 462d68b von 3.0.0 wieder gelaufen: 1
 Tests haben 179 bestanden, und derselbe eine wurde ausgelassen. Eine Änderung nach diesem Commit braucht einen neuen Lauf: Bis
 dahin sind sie für sie nicht gelaufen.
 
-Hier zeigt kein Test, was diese halten: `open` und die kleine VM (Abschnitt 5).
+Hier zeigt kein Test, was diese halten: `open` und die kleine VM (Abschnitt 5). Die Tests in `vm/` halten den Starter des
+Programms der kleinen VM an dessen Dateien fest; keiner von ihnen startet eine VM.
 
 ## 4. Hinter gVisor
 
@@ -342,3 +343,9 @@ Benutzer geöffnet, dem sonst nichts gehört, durch einen ACL-Eintrag, nie für 
 Innerhalb einer VM läuft eine kleine VM verschachtelt: Die Zahlen der Hersteller gelten dort nicht und müssen gemessen werden.
 `docs/tiny-vm.md` ist eine Anleitung, um eine von Hand zu starten und ihre Wände zu testen, und sie sagt auch, was davon
 gelaufen ist.
+
+Das eigene Programm von Firecracker läuft immer noch auf deinem Kernel, als der Benutzer, der es gestartet hat. Deshalb
+startet die Anleitung es durch einen kleinen Starter, `vm/confine.py`. Der Starter benutzt Landlock, einen Teil des Kernels,
+mit dem ein Programm Rechte für immer abgibt, und braucht kein root: Hinter ihm öffnet Firecracker die Dateien seiner eigenen
+VM und keine andere Datei des Computers. `docs/tiny-vm.md` sagt, was das hält, was es nicht hält, und auf welchem einen
+Computer es gesehen wurde. Der Starter ist ein Teil des Experiments. Er macht die kleine VM nicht zu einer Wand der Box.

@@ -13,7 +13,7 @@ the box in `box/` works without any VM.
 
 **Why it is here.** A program in the box still talks to your computer's own kernel. In a VM it would talk to a kernel of its
 own, and a mistake in that kernel would not be a mistake in yours. That would be a stronger wall. Before anybody builds it into
-Ogygia, somebody has to show that it can be started without root. This guide is the way to find out. It has been run once, on
+Ogygia, somebody has to show that it can be started without root. This guide is the way to find out. It has been run twice, on
 one computer, and not all of it.
 
 Words such as kernel, namespace and root are explained in [words.md](words.md).
@@ -32,9 +32,17 @@ promised three processes where four were seen, and the `ps` of wall 1 cut the us
 this release and this kernel ran once, on 2026-12-21, with another root disk and with Firecracker's `jailer`, which needs
 root. No code of this repository uses the VM: what runs today is the box in `box/`.
 
-To test on a machine of your own with Debian 12 or 13 (x86_64) installed. It is Firecracker without its jailer: once part A is
-done, no command here uses root or sudo, but for wall 5 of part F and the clean-up, which take the one right away again. That
-right is one ACL entry for one user on one path. On which computers the tiny VM could run at all:
+**On the same day it was run a second time, with the launcher of part E in front of Firecracker,** on the same computer; the
+Landlock of its kernel is version 4. Root was used for part A and for the two lines of wall 5. Parts A to F and part W were
+run. Part E was started more than three times, and each start printed `TINYVM-READY` once, `root=/dev/vda ro` and `exit=0`.
+Walls 1 to 12 held, wall 5 with both halves this time. Not run this time: parts G and H, so the two users are still on that
+computer. Not tried: a VM behind the launcher on a kernel whose Landlock is version 5 or newer, which Debian 13 has. Only the
+launcher's own tests have run on such a kernel, on GitHub's runner with version 8; they passed, and they start no VM.
+
+To test on a machine of your own with Debian 13 (x86_64) installed, or with Debian 12 and a kernel 6.2 or newer: the launcher
+of part E needs Landlock version 3, and Debian 12's own kernel 6.1 is too old for that. It is Firecracker without its jailer:
+once part A is done, no command here uses root or sudo, but for wall 5 of part F and the clean-up, which take the one right
+away again. That right is one ACL entry for one user on one path. On which computers the tiny VM could run at all:
 [below](#on-which-computers-the-tiny-vm-could-run). What each wall holds, and why Firecracker: `docs/walls.md`. On a Raspberry Pi 2,
 test the box instead: `INSTALL.md`.
 
@@ -50,8 +58,9 @@ holds neither right: it only switches into them with `su - sandboxvm` or `su - s
 
 **What you get when it works:** a Firecracker microVM with its own kernel, no network device and a read-only root disk,
 started by `sandboxvm` inside its own user, mount, network and process namespaces, with a limit on files, core dumps, CPU
-seconds and wall time; and one command in the same namespaces without a VM, run by `sandboxworker`. Each prints one line and
-stops. What it does not do yet is listed at the end.
+seconds and wall time. Firecracker itself can open the files of its own VM and no other file of the computer. And one command
+in the same namespaces without a VM, run by `sandboxworker`. Each prints one line and stops. What it does not do yet is listed
+at the end.
 
 **The one root step** is part A: the machine's preparation, done once by the machine's admin. Everything from part B on runs
 as `sandboxvm` or `sandboxworker`. Where a later part needs root again, it says so.
@@ -62,7 +71,7 @@ Every part from C on sets its own paths first, so it also works in a new shell (
 
 | Computer | The tiny VM | Why |
 |---|---|---|
-| x86_64 Linux whose user may read and write `/dev/kvm` | ran once without root, on AMD and nested in a VM (2026-12-29); not tried on Intel or on a computer that is no VM | this guide downloads and checks Firecracker's x86_64 build |
+| x86_64 Linux whose user may read and write `/dev/kvm`, with a kernel 6.2 or newer | ran without root, on AMD and nested in a VM (2026-12-29), also behind the launcher; not tried on Intel or on a computer that is no VM | this guide downloads and checks Firecracker's x86_64 build; the launcher needs Landlock version 3 |
 | aarch64 Linux with KVM for the user | not tried | Firecracker's v1.19.0 API description names x86_64 and aarch64; we did not download or run its aarch64 build |
 | Raspberry Pi 2 v1.1 (BCM2836, 32-bit Cortex-A7) | no | a 32-bit processor; Firecracker names no 32-bit arm |
 | Raspberry Pi 2 v1.2 (BCM2837, Cortex-A53) with a 64-bit system | not tried | whether its kernel offers `/dev/kvm` was not checked; `node box/doctor.mjs` says it on the Pi |
@@ -102,6 +111,7 @@ test -r /dev/kvm -a -w /dev/kvm && echo kvm-ok   # kvm-ok
 unshare --user --map-root-user true && echo userns-ok   # userns-ok: Debian allows user namespaces by default
 ldd /bin/busybox 2>&1 | grep -q 'not a dynamic' && echo busybox-static-ok
 command -v mkfs.ext4 curl sha256sum python3 tar >/dev/null && echo tools-ok   # tools-ok: part A installed them
+grep -qw landlock /sys/kernel/security/lsm && echo landlock-on   # landlock-on: part E needs Landlock, and asks for its version
 ```
 
 As `sandboxworker` (`exit`, then `su - sandboxworker`):
@@ -205,20 +215,74 @@ Firecracker adds the root drive itself; part E shows it.
 
 ## E. Start the VM (as `sandboxvm`)
 
+Firecracker is not started by itself. A small launcher comes first, `vm/confine.py` of this repository. It takes from itself
+the right to open any file but the ones `vm.json` names, and then becomes Firecracker. For that it uses Landlock: a part of
+the Linux kernel with which a program gives up rights for good, for itself and for everything it starts. It needs no root.
+
+**Get the launcher, once.** `sandboxvm` cannot read your files, so your own user puts a copy where everybody can read it.
+As your own user, in your copy of this repository:
+
+```bash
+install -m 0644 vm/confine.py /tmp/confine.py
+```
+
+As `sandboxvm`:
+
+```bash
+T="$HOME/tinyvm"; cp /tmp/confine.py "$T/confine.py"
+echo "2b748c7072db47e251ba20aa6704b463fc36d7b6e13b7e6f92763467ad9b7df7  $T/confine.py" | sha256sum -c   # OK
+/usr/bin/python3 -I "$T/confine.py" abi        # the version of Landlock this kernel speaks: 3 or more
+```
+
+Everybody may write into `/tmp`, so the digest is checked: it is the one of the launcher that belongs to this text. If
+`sha256sum` does not say `OK`, remove `$T/confine.py` and stop. `abi` must print a number, 3 or more. A smaller number, or a
+sentence that begins with `the tiny VM does not start`: the VM will not start here, and the list below says why.
+
+**Then start the VM:**
+
 ```bash
 T="$HOME/tinyvm"; W="$T/work"; cd "$W"
 timeout --kill-after=5s 60s \
   prlimit --nofile=256:256 --core=0:0 --cpu=60 -- \
   unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
-  "$T/bin/firecracker" --no-api --config-file "$W/vm.json"
-echo "exit=$?"
+  /usr/bin/python3 -I "$T/confine.py" start "$T/bin/firecracker" "$W/vm.json" 2>&1 | cat
+echo "exit=${PIPESTATUS[0]}"
 ```
+
+The launcher is the last program after `unshare`: a confined program may mount nothing, so the namespaces come first. The
+`2>&1 | cat` has to be there. What is open before the launcher confines itself stays open, and a terminal that is a
+program's output can also be read from: Firecracker could read there what you type. So the launcher refuses a terminal as its
+output, and `cat` stands between. `${PIPESTATUS[0]}` is the exit code of the start and not of `cat`.
 
 **What it should print:** the kernel's lines (among them `Kernel command line:` with `root=/dev/vda ro`, added by
 Firecracker), then `TINYVM-READY uptime=0.8` (or so) once, then `reboot: Restarting system`, `Firecracker exiting
 successfully. exit_code=0` and `exit=0`. It takes about a second: 1.2 s in the run of 2026-12-29 ("What it costs" below).
 
+**Which files Firecracker asked for,** read with `strace` on 2026-12-29, from its start to its end:
+
+| File | Without the launcher | Behind the launcher |
+|---|---|---|
+| `/etc/localtime` | opened | refused: it is no file of the VM |
+| `vm.json` | opened to read | opened to read |
+| the kernel, `vmlinux-6.18.65` | opened to read | opened to read |
+| the disk, `rootfs.ext4` | opened to read | opened to read |
+| `/dev/kvm` | opened to read and write | opened to read and write |
+
+After `/dev/kvm` Firecracker opened no file. It asked once whether `/dev/sysgenid` is there, which it is not; asking is not
+opening. Without `/etc/localtime` a program counts its times in UTC. We could not see that difference: that computer's own
+time is UTC. A VM with more than this guide's was booted once behind the launcher too: with a log, a metrics file, a second
+disk that can be written and a socket for vsock. Firecracker opened these four as well and nothing else.
+
 **When it does not,** read the last lines first:
+- `the tiny VM does not start: ...` and `exit=2`: the launcher's own word. Firecracker was not started.
+  - `this kernel's Landlock is version 2, and 3 is needed`: the kernel is older than 6.2, as Debian 12's own is. A program
+    confined by version 1 or 2 could still empty every file its user may write. There is no switch to go on without: take a
+    newer kernel.
+  - `no Landlock: this kernel was built without it`, or `it is switched off on this computer`: part B did not print
+    `landlock-on`. Only the administrator can change that, with `landlock` in the kernel's `lsm=` list at boot.
+  - `its output is a terminal`: the `2>&1 | cat` is missing.
+  - `... is not known here, so nobody can say which files it opens`: `vm.json` has a part the launcher does not know, a
+    network device for example. The launcher lets through only what it can name.
 - `Permission denied` on `/dev/kvm`: the ACL of part A is missing (`getfacl -p /dev/kvm`), or you are not `sandboxvm` (`id -un`).
 - `unshare: ... Operation not permitted`: user namespaces are off on this machine; part B's `userns-ok` did not print.
 - `Kernel panic ... VFS: Unable to mount root fs`: the disk is not ext4; part D again.
@@ -248,8 +312,9 @@ thread `sandboxworker` runs on the machine, so end its other sessions (`ps -u sa
 
 ## F. Test the walls
 
-Each line is a claim; each should hold. On 2026-12-29 each held once; of wall 5 only the first half was run. Walls 1, 6, 8, 9, 10
-and 11 change the init: build the disk as in part D afterwards.
+Each line is a claim; each should hold. On 2026-12-29 walls 1 to 11 held once without the launcher, of wall 5 only the first
+half; then walls 1 to 12 held once with the VM behind the launcher, wall 5 with both halves. Walls 1, 6, 8, 9, 10 and 11 change
+the init: build the disk as in part D afterwards.
 
 1. **The VM runs as `sandboxvm`, not root and not you.** Put `sleep 5` on its own line before `reboot -f` in the init, build
    the disk again (part D) and start part E. In a second terminal, as `sandboxvm`: `ps -o user:16=,pid=,args= -C firecracker`
@@ -262,7 +327,8 @@ and 11 change the init: build the disk as in part D afterwards.
 5. **The ACL is the only door to KVM.** As root: `setfacl -x u:sandboxvm /dev/kvm`; part E now ends with `Permission denied` on
    `/dev/kvm`. As root again: `setfacl -m u:sandboxvm:rw /dev/kvm`; part E works again. (Seen on 2026-12-29, the first half:
    `getfacl -p /dev/kvm` had no line for `sandboxvm` any more, and part E ended at once with `Error creating KVM object:
-   Permission denied (os error 13)` and `exit=1`, without `TINYVM-READY`. The second half was not run.)
+   Permission denied (os error 13)` and `exit=1`, without `TINYVM-READY`. The second half, seen in the run behind the
+   launcher: the line for `sandboxvm` was back, and part E printed `TINYVM-READY` once and `exit=0`.)
 6. **The disk cannot be written.** Replace the init's `echo` line with these two and build the disk again (part D):
    `echo "TOUCH: $(touch /written 2>&1)"` and `echo "REMOUNT: $(mount -o remount,rw / 2>&1 && echo REMOUNTED)"`.
    Part E prints `TOUCH: touch: /written: Read-only file system` and a `REMOUNT:` line with an error, never `REMOUNTED`.
@@ -282,6 +348,17 @@ and 11 change the init: build the disk as in part D afterwards.
 11. **A guest that crashes ends the VM, not the host.** Replace the whole init after its first line with `exit 1`
     and build the disk again. Part E shows `Kernel panic - not syncing: Attempted to kill init!`, Firecracker ends about one
     second later (`panic=1`), `pgrep -u sandboxvm -x firecracker` prints nothing, and the host carries on.
+12. **The computer's files are gone for Firecracker.** As `sandboxvm`, with `T` and `W` set as in part E:
+    `/usr/bin/python3 -I "$T/confine.py" try "$T/bin/firecracker" "$W/vm.json" /etc/passwd "$HOME/.bashrc" "$T/landed.sha256"`.
+    The launcher confines itself as for a start, starts nothing, and tries to read each path. It prints `ok` for `vm.json`
+    ("still opened, as it must be"), then for each path `ok  <path>: before opened, behind the confinement refused`, and
+    ends with 0. Now see that this check can fail. Put `"$T/dl/vmlinux-6.18.65"` in place of the three paths: that is a file
+    of the VM, so its line begins with `NO` ("before opened, behind the confinement opened") and the check ends with 1. A
+    path nobody could read before, `/etc/shadow` for example, says `NO` too, with "proves nothing". A `NO` for a file that is
+    not the VM's own is a hole in the wall: please report it as [SECURITY.md](../SECURITY.md) says, not in a public issue.
+    (Seen on 2026-12-29 with Firecracker itself: its configuration named `/etc/passwd` as a second disk. Without the
+    launcher Firecracker opened the file and the guest got it as `/dev/vdb`. Confined to the files of part D's VM, the same
+    Firecracker ended with `Permission denied (os error 13) /etc/passwd`, and no VM started.)
 
 ## G. Optional: limits by cgroup (only if your systemd delegates them)
 
@@ -296,6 +373,8 @@ If it does not, skip this: the VM's own `vcpu_count` and `mem_size_mib` bound th
 Firecracker process's own memory on the host, and nothing here asks root for more.
 
 ## H. Clean up
+
+As your own user: `rm -f /tmp/confine.py`.
 
 As `sandboxvm`:
 
@@ -312,12 +391,47 @@ user were left in the home folder (`.bash_logout`, `.bashrc`, `.profile`). As ro
 nothing, also though wall 5 had taken the entry away before. Each `userdel -r` said `mail spool (/var/mail/sandboxvm) not
 found` (and the same for `sandboxworker`): that is no fault. Afterwards `getent passwd sandboxvm sandboxworker` printed nothing,
 both home folders were gone, and `getfacl -p /dev/kvm` had no line for `sandboxvm`. The packages of part A stay: part H does
-not remove them.
+not remove them. The folder `$HOME/tinyvm` holds the launcher too, so it goes with the second `rm` line.
+
+## What the launcher holds, and what it does not
+
+**What it holds,** as seen on 2026-12-29 on one computer, with Landlock version 4:
+
+- Firecracker opens the files that `vm.json` names and no other: the kernel and a read-only disk to read, a disk declared
+  writable to read and write, its log, its configuration, its own program and `/dev/kvm`. Everything else is refused: to open
+  a file, to list a folder, to make, remove, move or empty a file, and to start another program.
+- Firecracker starts with nothing of yours: no environment, no open file but its two outputs, no input, and never with a
+  terminal as its output.
+- What cannot be confined does not start. That is so for a kernel without Landlock or with one below version 3, for a
+  `vm.json` with a part the launcher does not know, for a file that is a link, for one file under two names, and for a
+  `vm.json` that would let the VM write its own configuration, its program, its kernel or an initrd: these decide the next
+  start. There is no switch to start all the same.
+
+**What it does not hold:**
+
+- Firecracker can still learn that a file exists, and its size and its times. Landlock refuses to open a file; it does not
+  refuse to ask about one.
+- Firecracker can still talk to a service through a socket in the file system. So `sandboxvm` must get no socket that
+  answers it, Docker's above all: never put `sandboxvm` into the group `docker`.
+- Landlock does not stop a program from changing the rights, the times or the extended attributes of files of the same
+  user. Tried behind the launcher with a small program: a file with the rights 600 had 666 afterwards. The file still
+  cannot be opened. Today Firecracker's own filter of system calls refuses these calls, so only that filter stands in
+  front of them.
+- What the VM prints reaches your terminal through `cat`, control sequences too. They can change what the terminal shows
+  and how it is set. Send the output into a file if you do not trust the guest.
+- A hole in the kernel leads past it. No independent expert has tested the launcher.
+- The tiny VM stays an experiment. It is still no wall of the box.
+
+**What was not tried:** a VM behind the launcher on a kernel whose Landlock is version 5 or newer, as Debian 13 has (there the
+launcher asks the kernel to refuse more: a device's control calls, and signals to other programs; its own tests pass on
+GitHub's runner with version 8, but they start no VM); Debian itself; a 64-bit ARM computer; a VM with a network device,
+which the launcher refuses to start.
 
 ## Rules that hold here
 
 - Measure on a quiet machine: nothing heavy runs beside a measurement, or its times come out too long.
 - A VM is started by `sandboxvm`, never by your own user and never by root.
+- Firecracker is started through the launcher of part E, never by itself.
 - No VM gets a network device. A connection will be one declared door (vsock), and there is none yet.
 - A newer Firecracker or kernel is a new download: your yes, part C again, with new sizes and digests.
 
@@ -327,7 +441,7 @@ Measured on 2026-12-29 on the computer of the run above: x86_64 with 4 processor
 itself a VM, so KVM is nested there, and on a computer that is no VM the numbers will differ. Firecracker v1.19.0, the guest
 kernel 6.18.65, 1 processor and 128 MiB for the guest, the disk of part D. The machine was quiet (a load below 1 at the
 start). Each number is the median of 7 runs, with the least and the most in brackets. For the first two rows the VM and the
-namespaces alone took turns.
+namespaces alone took turns. All rows but the last were measured before there was a launcher, so without it.
 
 | What | Measured |
 |---|---|
@@ -340,6 +454,7 @@ namespaces alone took turns.
 | Ten VMs started at once: until the last guest's line | 3.56 s (3.40 to 3.61) |
 | Ten VMs at once: memory | 51 MiB resident for each process, 49 MiB of it its own (Pss); the host had about 400 MiB less available (316 to 477) |
 | Ten VMs at once, every guest sleeping: processor time over 20 s | 0.45 % of one processor for all ten together (0.35 to 0.55) |
+| What the launcher of part E adds to one start, from the command to its end, both through `cat` and in turns | 0.04 s: 1.23 s behind it (1.17 to 1.29) against 1.19 s without (1.10 to 1.31) |
 
 The memory is what the guest has touched of its 128 MiB, plus Firecracker itself. A guest that uses all of its memory can take
 all 128 MiB on the host and a little more (not measured here), and nothing here caps that (the gaps below). The makers' own
@@ -355,7 +470,7 @@ Each of these is open:
 | Start time, memory per VM, CPU at idle and ten VMs at once are measured on one computer only, and that one is itself a VM | "What it costs" above is nested KVM on AMD; on a computer that is no VM, on Intel and on ARM nothing is measured |
 | The box's own tests have not run inside the tiny VM | the tiny VM is not a wall of the box yet (`docs/walls.md`) |
 | A VM has no door: nothing in, nothing out | the one door is to be a vsock device whose host side answers for one declared target, with nothing else reachable |
-| The Firecracker process still sees every host file `sandboxvm` may read | a mount namespace hides nothing by itself; the jailer's chroot needs root. Landlock needs none (tried once on another computer: one folder readable, the rest denied, inherited) |
+| The launcher that confines Firecracker to its VM's files has started a VM on one computer only, with Landlock version 4 | Debian 13's kernel speaks a newer version, and nobody has started a VM behind the launcher there; what it does not hold anywhere is listed above |
 | The guest kernel is trusted on first use | its bucket publishes no signature or manifest; it needs a proven origin or a build from source before this can become a wall |
 | No cap on the Firecracker process's host memory without part G | `mem_size_mib` is the guest's memory, not the host process's |
 | Every VM runs as the one user `sandboxvm` | a VM that escaped its VMM could open another VM's disk; the jailer's own uid per VM needs root |
@@ -363,5 +478,5 @@ Each of these is open:
 ## What to send back
 
 Please open an issue in this repository, whether it works or not: the part and the line where it stopped, with the last ten
-lines of output; or, if all of F held, "F 1-11 held", the `uptime=` value of three runs of part E, its `Kernel command line:`
-line, the `exit=` value of wall 10 and the `BOX-READY` line of part W.
+lines of output; or, if all of F held, "F 1-12 held", the `uptime=` value of three runs of part E, its `Kernel command line:`
+line, the `exit=` value of wall 10, the `BOX-READY` line of part W, and what `uname -r` and `confine.py abi` print.

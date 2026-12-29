@@ -8,6 +8,58 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 3.1.0 (2026-12-29)
+
+This version adds one program for the experiment with the tiny VM: a launcher that lets Firecracker open the files of its
+own VM and no other file of the computer. The box in `box/` did not change. The tiny VM stays an experiment and is no wall of
+the box. The known issues of 3.0.1 below still stand.
+
+Why 3.1.0: something new came, and nobody who uses the box has to change anything.
+
+- New: `vm/confine.py`, the launcher of the tiny VM. `docs/tiny-vm.md` listed as a gap that the Firecracker process still
+  sees every file of the computer that its user may read. The launcher takes from itself the right to open any file but the
+  ones the VM's configuration names, and then becomes Firecracker. It uses Landlock, needs no root and only Python's own
+  library. It needs Landlock version 3 (Linux 6.2): on an older kernel it starts nothing and says why, and there is no switch
+  to go on without. `abi` asks the kernel for its version, `start` starts the VM, and `try` shows for any path that it could
+  be read before and is refused after (#22).
+- What was seen, on one computer on 2026-12-29 (x86_64, Linux 6.8 with Landlock version 4, KVM nested, Firecracker v1.19.0):
+  the VM of the guide booted behind the launcher, part E more than three times, each with `TINYVM-READY` once and `exit=0`.
+  Walls 1 to 12 of the guide held, wall 5 with both halves this time. Read with `strace`, Firecracker asked for five files:
+  `/etc/localtime` (refused behind the launcher: it is no file of the VM), its configuration, the kernel, the disk and
+  `/dev/kvm`. After `/dev/kvm` it opened none. With Firecracker itself: a configuration that named `/etc/passwd` as a second
+  disk was opened without the launcher, and the guest got the file; behind the launcher the same open ended with
+  "Permission denied" and no VM started. One start costs about 0.04 s more behind the launcher.
+- What the launcher does not hold, as the guide now says: Firecracker can still learn that a file exists, and its size and
+  times; it can still talk to a service through a socket in the file system, so the VM's user must get no socket that
+  answers it, Docker's above all; a hole in the kernel leads past it; and no independent expert has tested it. Landlock
+  also does not stop a program from changing the rights, times or extended attributes of files of the same user: the file
+  still cannot be opened, and today Firecracker's own filter of system calls refuses these calls. And control sequences
+  that the VM prints reach the terminal through `cat`. Not tried: a VM behind the launcher on a kernel with Landlock
+  version 5 or newer, as Debian 13 has; Debian itself; and ARM.
+- The launcher comes from a draft by the owner. Four things were added after reading it. It refuses a terminal as its
+  output: what is open before stays open behind Landlock, and a terminal that is a program's output can also be read from,
+  so the guide sends the output through `cat`. It refuses a configuration that would let the VM write its own configuration
+  or program, since those decide the next start. It refuses the same for the kernel and an initrd, as a disk or as a log:
+  what the guest writes there is what the next VM boots. And it refuses one file under two names, whose rights would add up.
+  Each has a test that is red without it.
+- `docs/tiny-vm.md`: part B checks for Landlock; part E starts Firecracker through the launcher, says how the VM's user
+  gets the file and checks its sha256, and what the launcher's refusals mean; part F has a wall 12, "The computer's files
+  are gone for Firecracker", with a case in which the check says NO; a new part says what the launcher holds and what it
+  does not. The guide now asks for Debian 13, or Debian 12 with a kernel 6.2 or newer: Debian 12's own kernel 6.1 is too old
+  for the launcher. It says that it has been run twice. New: `vm/README.md`.
+- Tests: `vm/confine.test.mjs`, 16 tests. On the computer above all 16 passed with Firecracker declared
+  (`OGYGIA_FIRECRACKER`); without it 14 pass and 2 are skipped with that reason. Where the kernel has no Landlock, the tests
+  that need it are skipped and say so. `box/tiers.mjs` has one more export for them, `VM`: with `OGYGIA_TIER=1` they are
+  left out. Two of the tests hold the guide to the launcher's sha256 and GitHub's floor to the number of these tests.
+- No compiled Python file belongs to this repository. One was committed by accident on `dev`, `vm/__pycache__/`, and
+  removed before this version reached `main`. `.gitignore` now names `__pycache__/` and `*.pyc`, and a test in
+  `box/example.test.mjs` is red when git lists such a file.
+- On GitHub both checks now run the launcher's tests too, with a floor of their own (14) and with `OGYGIA_TIER` unset, so
+  each test asks the runner's kernel itself. The box's floor of 60 is unchanged. The limit of ten minutes now holds for all
+  tests together. The lines that said the tiny VM has no tests are corrected. `release.yml` packs `vm/` too. Seen for the
+  commit 047f944: the kernel of GitHub's runner speaks Landlock version 8, and on both checks 14 of the launcher's tests
+  passed and 2 were skipped for want of Firecracker. They start no VM.
+
 ## 3.0.1 (2026-12-29)
 
 This version repairs tests and texts. In the box itself one thing changed: the words of the doctor's line on Node.js. No

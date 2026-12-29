@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # The tests of this repository, by tier (box/tiers.mjs). First the doctor says what this runner offers the box: where
 # it can close a step, tier 2 (the box itself) runs and none of its tests may be skipped; where it cannot, tier 2 is left
-# out, the doctor's lines say why, and only tier 1 runs (Node.js alone, and the kernel headers the runner has). Tier 3,
-# the tiny VM, has no tests: there is no code for it yet. The tests of the room gvisor are skipped with that reason: no workflow
-# here fetches gVisor. Red on a failed test, on fewer passed tests than the floor (a
-# skipped test is not counted) and on a skip that does not say why in the words of this repository's tests.
+# out, the doctor's lines say why, and only tier 1 runs (Node.js alone, and the kernel headers the runner has). Tier 3 is
+# the tiny VM: no VM starts here, but the tests of the launcher that confines its program run (vm/), where the runner's kernel
+# has Landlock; the two that need Firecracker itself are skipped with that reason: no workflow here fetches Firecracker. The
+# tests of the room gvisor are skipped with that reason: no workflow here fetches gVisor. Red on a failed test, on fewer passed
+# tests than a floor (a skipped test is not counted) and on a skip that does not say why in the words of this repository's tests.
 name: tests
 
 on:
@@ -56,9 +57,10 @@ jobs:
           else
             echo "the doctor itself failed (exit $code)"; exit 1
           fi
-          echo "$said"; echo "tier 3 left out: the tiny VM has no tests yet"
+          third="tier 3: no tiny VM starts here; the tests of its launcher (vm/) run in the next step and ask the kernel themselves"
+          echo "$said"; echo "$third"
           echo "tier=$tier" >> "$GITHUB_OUTPUT"
-          { echo '```'; cat doctor.txt; echo '```'; echo "$said"; echo; echo "tier 3 left out: the tiny VM has no tests yet"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat doctor.txt; echo '```'; echo "$said"; echo; echo "$third"; } >> "$GITHUB_STEP_SUMMARY"
       - name: The tests, at least the floor of them passed, every skip with its reason
         env:
           OGYGIA_TIER: ${{ steps.doctor.outputs.tier }}
@@ -66,50 +68,70 @@ jobs:
           # test needs a kernel header, Go's tables, the box or another processor, so a runner with none of those passes exactly
           # these, and one of them lost is red
           FLOOR: '60'
-          # the most seconds the tests may take. They take about ten. Tests that do not end say nothing by themselves: GitHub ends
-          # the job at its own limit, and what the tests had printed into tap.txt by then is lost. So the step ends them long
-          # before that, shows what still ran, and is red.
+          # the tests of the tiny VM's launcher (vm/) that need Landlock in the runner's kernel, Python and nothing else, all of
+          # them: the two others need Firecracker itself, which no workflow here fetches. A runner whose kernel has no Landlock
+          # passes fewer and is red: then nothing here shows that the launcher confines anything
+          FLOOR_VM: '14'
+          # the most seconds all tests together may take. They take about twenty. Tests that do not end say nothing by themselves:
+          # GitHub ends the job at its own limit, and what the tests had printed into their file by then is lost. So the step ends
+          # them long before that, shows what still ran, and is red.
           MOST_S: '600'
         run: |
-          case "$FLOOR" in ''|*[!0-9]*) echo "the floor '$FLOOR' is no number of tests"; exit 1;; esac
-          [ "$FLOOR" -ge 1 ] || { echo "a floor below one proves nothing"; exit 1; }
+          for floor in "$FLOOR" "$FLOOR_VM"; do
+            case "$floor" in ''|*[!0-9]*) echo "the floor '$floor' is no number of tests"; exit 1;; esac
+            [ "$floor" -ge 1 ] || { echo "a floor below one proves nothing"; exit 1; }
+          done
           case "$OGYGIA_TIER" in 1|2) ;; *) echo "OGYGIA_TIER '$OGYGIA_TIER' is neither 1 nor 2: the doctor did not say"; exit 1;; esac
-          tests=()
-          for one in box/*.test.mjs; do [ ! -f "$one" ] || tests+=("$one"); done
-          [ "${#tests[@]}" -gt 0 ] || { echo "no test of the box under box/"; exit 1; }
           case "$MOST_S" in ''|*[!0-9]*) echo "the limit '$MOST_S' is no number of seconds"; exit 1;; esac
-          red=0
-          node --test --test-reporter=tap "${tests[@]}" > tap.txt &
-          run=$!; left=$MOST_S
-          while kill -0 "$run" 2>/dev/null && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
-          if kill -0 "$run" 2>/dev/null; then
-            echo "the tests did not end within $MOST_S s. What still runs (number, parent, seconds, state, command):"
-            session=$(ps -o sid= -p "$run" | tr -d ' ')
-            # of a long command its start and its end: the test's file is the last word of it
-            ps -o pid=,ppid=,etimes=,stat=,args= --forest -s "$session" |
-              awk '{ if (length($0) > 400) print substr($0, 1, 200) " ... " substr($0, length($0) - 199); else print }' || true
-            echo "what each node of them holds open, but for the loop's own:"
-            for one in $(ps -o pid= -s "$session"); do
-              case "$(readlink "/proc/$one/exe" 2>/dev/null || true)" in */node) ;; *) continue;; esac
-              echo "node $one:"
-              { ls -l "/proc/$one/fd" 2>/dev/null || true; } |
-                awk 'NF > 9 && $11 !~ /^anon_inode:/ { print "  " $9, $10, $11 }' | head -n 40
-            done
-            echo "the tests that ended before, as the runner wrote them down:"
-            { grep -hE '^ *(not ok|ok) [0-9]+ ' tap.txt || true; } | cut -c1-200
-            kill -KILL "$run" 2>/dev/null || true
-            exit 1
-          fi
-          wait "$run" || red=1
-          passed=$({ grep -hE '^# pass [0-9]+$' tap.txt || true; } | awk '{ n += $3 } END { print n + 0 }')
-          failed=$({ grep -hE '^# fail [0-9]+$' tap.txt || true; } | awk '{ n += $3 } END { print n + 0 }')
-          skips=$({ grep -hoE '# SKIP .*$' tap.txt || true; } | sed 's/^# SKIP //')
+          left=$MOST_S
+          # counted NAME TIER FLOOR KNOWN FOLDER: runs the tests of that folder with OGYGIA_TIER as given (empty: unset), ends
+          # them at the limit, counts them, and holds them to their floor and their skips to the reasons this repository's
+          # tests give
+          counted() {
+            local name=$1 tier=$2 floor=$3 known=$4 folder=$5 tap="tap-$1.txt" tests=() one red=0
+            local run session passed failed skips unsaid skipped
+            for one in "$folder"/*.test.mjs; do [ ! -f "$one" ] || tests+=("$one"); done
+            [ "${#tests[@]}" -gt 0 ] || { echo "$name: no test under $folder/"; return 1; }
+            OGYGIA_TIER=$tier node --test --test-reporter=tap "${tests[@]}" > "$tap" &
+            run=$!
+            while kill -0 "$run" 2>/dev/null && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
+            if kill -0 "$run" 2>/dev/null; then
+              echo "$name: the tests did not end within $MOST_S s."
+              echo "What still runs (number, parent, seconds, state, command):"
+              session=$(ps -o sid= -p "$run" | tr -d ' ')
+              # of a long command its start and its end: the test's file is the last word of it
+              ps -o pid=,ppid=,etimes=,stat=,args= --forest -s "$session" |
+                awk '{ if (length($0) > 400) print substr($0, 1, 200) " ... " substr($0, length($0) - 199); else print }' || true
+              echo "what each node of them holds open, but for the loop's own:"
+              for one in $(ps -o pid= -s "$session"); do
+                case "$(readlink "/proc/$one/exe" 2>/dev/null || true)" in */node) ;; *) continue;; esac
+                echo "node $one:"
+                { ls -l "/proc/$one/fd" 2>/dev/null || true; } |
+                  awk 'NF > 9 && $11 !~ /^anon_inode:/ { print "  " $9, $10, $11 }' | head -n 40
+              done
+              echo "the tests that ended before, as the runner wrote them down:"
+              { grep -hE '^ *(not ok|ok) [0-9]+ ' "$tap" || true; } | cut -c1-200
+              kill -KILL "$run" 2>/dev/null || true
+              return 1
+            fi
+            wait "$run" || red=1
+            passed=$({ grep -hE '^# pass [0-9]+$' "$tap" || true; } | awk '{ n += $3 } END { print n + 0 }')
+            failed=$({ grep -hE '^# fail [0-9]+$' "$tap" || true; } | awk '{ n += $3 } END { print n + 0 }')
+            skips=$({ grep -hoE '# SKIP .*$' "$tap" || true; } | sed 's/^# SKIP //')
+            unsaid=$(printf '%s\n' "$skips" | grep -vE "$known" | grep -v '^$' || true)
+            skipped=$(printf '%s\n' "$skips" | grep -c . || true)
+            grep -hE '^ *not ok ' "$tap" || true
+            printf '%s\n' "$skips" | grep -v '^$' | sort | uniq -c || true
+            echo "$name: passed $passed, failed $failed, skipped $skipped, floor $floor${tier:+, tier $tier}"
+            [ -z "$unsaid" ] || { echo "$name: a skip whose reason is none of this repository's: $unsaid"; return 1; }
+            [ "$red" -eq 0 ] && [ "$failed" -eq 0 ] && [ "$passed" -ge "$floor" ]
+          }
           known='^(the header of 32-bit arm, |no source of |linux/audit\.h or linux/elf-em\.h is not on |fewer than two sources |x86_64.s doors; this processor is |there is no list of system calls for |gVisor: no runtime of it is declared here|no node lies in the folders box/example\.mjs shows a step |flock \(util-linux\) is not in the folders the box starts its programs from |mkfifo \(coreutils\) is not on PATH: )'
           if [ "$OGYGIA_TIER" = 1 ]; then known="${known%)}|tier 2: )"; fi
-          unsaid=$(printf '%s\n' "$skips" | grep -vE "$known" | grep -v '^$' || true)
-          skipped=$(printf '%s\n' "$skips" | grep -c . || true)
-          grep -hE '^ *not ok ' tap.txt || true
-          printf '%s\n' "$skips" | grep -v '^$' | sort | uniq -c || true
-          echo "passed $passed, failed $failed, skipped $skipped, floor $FLOOR, tier $OGYGIA_TIER"
-          [ -z "$unsaid" ] || { echo "a skip whose reason is none of this repository's: $unsaid"; exit 1; }
-          [ "$red" -eq 0 ] && [ "$failed" -eq 0 ] && [ "$passed" -ge "$FLOOR" ]
+          # the launcher's tests ask the kernel themselves, so OGYGIA_TIER is unset for them: the doctor's tier is about the box
+          known_vm='^(Landlock: this kernel has none, or one below version 3'
+          known_vm="$known_vm"'|Firecracker: none is declared here \(OGYGIA_FIRECRACKER\))$'
+          bad=0
+          counted box "$OGYGIA_TIER" "$FLOOR" "$known" box || bad=1
+          counted vm "" "$FLOOR_VM" "$known_vm" vm || bad=1
+          [ "$bad" -eq 0 ]
