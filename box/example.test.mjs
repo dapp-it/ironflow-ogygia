@@ -44,7 +44,7 @@ test("the README shows box/example.mjs word for word, and the commands the next 
 
 /** The texts and their German pages. A German page says what its English page says, part for part. */
 const PAGES = [["README.md", "docs/de/README.md"], ["INSTALL.md", "docs/de/INSTALL.md"], ["CHANGELOG.md", "docs/de/CHANGELOG.md"], ["SECURITY.md", "docs/de/SECURITY.md"],
-  ["docs/walls.md", "docs/de/walls.md"], ["docs/tiny-vm.md", "docs/de/tiny-vm.md"], ["docs/words.md", "docs/de/words.md"]];
+  ["docs/walls.md", "docs/de/walls.md"], ["docs/tiny-vm.md", "docs/de/tiny-vm.md"], ["docs/words.md", "docs/de/words.md"], ["vm/README.md", "docs/de/vm/README.md"]];
 /** What a page is made of, whatever its language: its code blocks word for word, how many headings of each level, list points and table rows
  *  it has, and where its links to other files lead. */
 function shape(text) {
@@ -126,9 +126,10 @@ test("on GitHub the tests have a limit of their own, well below the job's: tests
   const job = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(workflow)?.[1]) * 60, most = Number(/^ {10}MOST_S: '(\d+)'$/m.exec(workflow)?.[1]);
   assert.ok(most >= 120, `the limit of the tests is a number of seconds, and no run of them here took a tenth of 120 s: ${most}`);
   assert.ok(most * 2 <= job, `the job (${job} s) lasts at least twice as long as the tests may (${most} s): GitHub ends a job at its limit without a word of the tests`);
-  assert.match(workflow, /^ {10}node --test --test-reporter=tap "\$\{tests\[@\]\}" > tap\.txt &$/m, "the tests run beside the step, so the step can watch the clock");
-  assert.match(workflow, /echo "the tests did not end within \$MOST_S s\./, "at the limit the step says so");
-  assert.match(workflow, /^ {12}ps .*--forest/m, "and shows the programs that still run");
+  assert.match(workflow, /^ {12}OGYGIA_TIER=\$tier node --test --test-reporter=tap "\$\{tests\[@\]\}" > "\$tap" &$/m, "the tests run beside the step, so the step can watch the clock");
+  assert.match(workflow, /^ {10}left=\$MOST_S$/m, "one limit for all tests together, the box's and the tiny VM's launcher's");
+  assert.match(workflow, /echo "\$name: the tests did not end within \$MOST_S s\."/, "at the limit the step says so");
+  assert.match(workflow, /^ {14}ps .*--forest/m, "and shows the programs that still run");
 });
 
 test("the README's commands: the program reads in/, writes out/, and does not see a file of the computer it was not given", { skip: BOX }, () => {

@@ -210,8 +210,10 @@ we measured on one computer.
 There is a third wall in the code, `open`: the whole computer, read-only, with its network. It keeps a program from writing files
 itself and from little else.
 
-**The tiny VM is not built.** It would give a step a kernel of its own. There is no code for it here, only a guide to try one by
-hand ([docs/tiny-vm.md](docs/tiny-vm.md)). That guide has been run once, on one computer, and not all of it.
+**The tiny VM is not built.** It would give a step a kernel of its own. The box does not use one. What is here is a guide to
+try one by hand ([docs/tiny-vm.md](docs/tiny-vm.md)) and one small program for that guide ([vm/](vm/README.md)): a launcher that
+lets the VM's own program, Firecracker, open the files of its VM and no other file of the computer. The guide has been run
+twice, on one computer, and not all of it. The tiny VM is an experiment and no wall of the box.
 
 ## Test Ogygia yourself
 
@@ -252,7 +254,9 @@ scan. On a push to `dev` only the tests run. The tests run twice each time, as t
 `tests (Node.js 18.15.0)` on exactly the oldest Node.js the box takes. The tests begin with `box/doctor.mjs`: where it finds that the
 box cannot close a step, only the tests that need no box run. A run with fewer passed tests than the floor in `ci.yml` is red,
 and so is a skipped test that does not say why. Tests that do not end within ten minutes are red too: the step then shows which
-programs still ran. No workflow fetches gVisor, so the tests of that wall do not run on GitHub.
+programs still ran. No workflow fetches gVisor, so the tests of that wall do not run on GitHub. The tests of the tiny VM's
+launcher (`vm/`) run there too, with a floor of their own: they need Landlock in the runner's kernel and start no VM. Two of
+them need Firecracker itself, which no workflow fetches, so they are skipped there.
 `release.yml` drafts a release from a signed tag `v*`, and a person publishes it. Every action in these two files is pinned to
 one commit, and of their jobs only the release job may write.
 

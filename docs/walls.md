@@ -201,7 +201,8 @@ gVisor `release-20261214.0`): 18 of 18 passed. Of all 171 tests 170 passed there
 all 180 tests 179 passed, with the same one left out. A change after that commit needs a new run: until then they have not run
 for it.
 
-No test here shows what these hold: `open`, and the tiny VM (section 5).
+No test here shows what these hold: `open`, and the tiny VM (section 5). The tests in `vm/` hold the launcher of the tiny VM's
+program to its files; none of them starts a VM.
 
 ## 4. Behind gVisor
 
@@ -301,3 +302,9 @@ ordinary user; its x86_64 archive of v1.19.0 is 7,848,623 bytes (`docs/tiny-vm.m
 it the power to start virtual machines, so it is opened for one user that owns nothing else, by one ACL entry, never for a
 group (`docs/tiny-vm.md`, part A). Inside a VM, a tiny VM runs nested: the makers' numbers do not hold there and have to be
 measured. `docs/tiny-vm.md` is a guide to start one by hand and test its walls, and it also says what of it was run.
+
+Firecracker's own program still runs on your kernel, as the user that started it. So the guide starts it through a small
+launcher, `vm/confine.py`. The launcher uses Landlock, a part of the kernel with which a program gives up rights for good, and
+needs no root: behind it Firecracker opens the files of its own VM and no other file of the computer. `docs/tiny-vm.md` says
+what that holds, what it does not hold, and on which one computer it was seen. The launcher is part of the experiment. It
+makes the tiny VM no wall of the box.

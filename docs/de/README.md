@@ -233,9 +233,11 @@ kostet Zeit und Arbeitsspeicher: [walls.md](walls.md), Abschnitt 4, enthält, wa
 Im Code gibt es eine dritte Wand, `open`: der ganze Computer, nur lesbar, mit seinem Netzwerk. Sie hält ein Programm davon
 ab, selbst Dateien zu schreiben, und von wenig anderem.
 
-**Die kleine VM ist nicht gebaut.** Sie würde einem Schritt einen eigenen Kernel geben. Hier gibt es keinen Code dafür, nur
-eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)). Diese Anleitung ist einmal ausgeführt worden, auf
-einem Computer, und nicht ganz.
+**Die kleine VM ist nicht gebaut.** Sie würde einem Schritt einen eigenen Kernel geben. Die Box benutzt keine. Was es hier
+gibt, ist eine Anleitung, um eine von Hand auszuprobieren ([tiny-vm.md](tiny-vm.md)), und ein kleines Programm für diese
+Anleitung ([vm/](vm/README.md)): ein Starter, der das eigene Programm der VM, Firecracker, die Dateien seiner VM öffnen lässt
+und keine andere Datei des Computers. Die Anleitung ist zweimal ausgeführt worden, auf einem Computer, und nicht ganz. Die
+kleine VM ist ein Experiment und keine Wand der Box.
 
 ## Teste Ogygia selbst
 
@@ -280,9 +282,11 @@ beginnen mit `box/doctor.mjs`: Wo er
 feststellt, dass die Box einen Schritt nicht schließen kann, laufen nur die Tests, die keine Box brauchen. Ein Lauf mit weniger
 bestandenen Tests als die Untergrenze in `ci.yml` ist rot, und ebenso ein übersprungener Test, der nicht sagt, warum. Tests,
 die nach zehn Minuten nicht enden, sind auch rot: Der Schritt zeigt dann, welche Programme noch liefen. Kein
-Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. `release.yml` entwirft eine Veröffentlichung
-(Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action in diesen zwei Dateien ist an genau
-einen Commit gebunden, und von ihren Jobs darf nur der Job für die Veröffentlichung schreiben.
+Workflow holt gVisor, deshalb laufen die Tests dieser Wand nicht auf GitHub. Die Tests des Starters der kleinen VM (`vm/`)
+laufen dort auch, mit einer eigenen Untergrenze: Sie brauchen Landlock im Kernel des Runners und starten keine VM. Zwei von
+ihnen brauchen Firecracker selbst, das kein Workflow holt, also werden sie dort übersprungen. `release.yml` entwirft eine
+Veröffentlichung (Release) aus einem signierten Tag `v*`, und ein Mensch veröffentlicht sie. Jede Action in diesen zwei
+Dateien ist an genau einen Commit gebunden, und von ihren Jobs darf nur der Job für die Veröffentlichung schreiben.
 
 Der Code-Scan ist GitHubs eigene Standardeinrichtung von CodeQL (default setup). Er liest das JavaScript dieses Repositorys und
 seine Workflow-Dateien und sucht nach bekannten Arten von Fehlern. Keine Datei hier beschreibt ihn: Er ist in den Einstellungen
