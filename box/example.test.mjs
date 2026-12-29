@@ -2,7 +2,7 @@
 // and the German pages in docs/de/: each is held to its English page
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -15,11 +15,24 @@ run node box/example.mjs try sh -c 'wc -w < in/words > out/count'
 node box/result.mjs try/out count                # 3
 run node box/example.mjs try cat /etc/passwd     # No such file or directory: the program does not see it
 `;
+/** The PATH of the commands below: the node that runs these tests first. box/example.mjs hands its PATH on to the step. */
+const PATH = `${join(process.execPath, "..")}:${process.env.PATH}`;
 /** These lines of bash in a new folder that holds this box as box/, with run as it stands where the group is this user's already. */
 const typed = (lines) => {
   const dir = scratch("example-"); symlinkSync(join(HOME, "box"), join(dir, "box")); mkdirSync(join(dir, "try/in"), { recursive: true });
-  return { dir, ...spawnSync("bash", ["-c", `run() { "$@"; }\n${lines}`], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${join(process.execPath, "..")}:${process.env.PATH}` } }) };
+  return { dir, ...spawnSync("bash", ["-c", `run() { "$@"; }\n${lines}`], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH } }) };
 };
+/** The folders box/example.mjs shows a step, read from its text: the README shows that file word for word, so it stays as it is. */
+const SHOWN = JSON.parse(`[${/runtime: \[([^\]]*)\]/.exec(readFileSync(join(HOME, "box/example.mjs"), "utf8"))[1]}]`);
+/** Why a step of box/example.mjs finds no node on this path, or false where it finds one: a folder of the path that the step is shown by
+ *  its name and that holds a node lying in what the step is shown. A Node.js installed with nvm lies in the home folder, which the box
+ *  rightly shows no step. That is no missing part of the box, so the test of node is left out with this reason, also where tier 2 is forced. */
+function noNode(path = PATH, shown = SHOWN) {
+  const within = (one, folder) => one === folder || one.startsWith(`${folder}/`), real = (one) => { try { return realpathSync(one); } catch { return null; } };
+  const places = shown.map(real).filter(Boolean), nodes = path.split(":").filter((folder) => folder.startsWith("/")).map((folder) => ({ folder, node: real(join(folder, "node")) })).filter((one) => one.node);
+  if (nodes.some(({ folder, node }) => shown.some((one) => within(folder, one)) && places.some((one) => within(node, one)))) return false;
+  return `no node lies in the folders box/example.mjs shows a step (${shown.join(", ")}): ${nodes.length ? `the node on PATH is ${nodes[0].node}` : "PATH holds none"}`;
+}
 
 test("the README shows box/example.mjs word for word, and the commands the next test types", (t) => {
   const readme = join(HOME, "README.md"), example = readFileSync(join(HOME, "box/example.mjs"), "utf8");
@@ -139,12 +152,29 @@ echo "after: $(cat /proc/cmdline | wc -c) bytes, $(ls -A /proc/bus | wc -l) entr
   assert.match(stdout, /^\| after: 0 bytes, 0 entries$/m, `no cover was taken away or written into: ${stdout}`);
 });
 
-test("node, python3 and sh run in the closed box with /proc covered, and what they ask of the computer is answered", { skip: BOX }, () => {
+test("python3 and sh run in the closed box with /proc covered, and what they ask of the computer is answered", { skip: BOX }, () => {
   const { stdout, stderr } = typed(`run node box/example.mjs try sh -c 'echo "sh $(nproc)"'; echo "exit $?"
-run node box/example.mjs try node -e 'const os = require("node:os"); console.log("node", os.cpus().length > 0, os.totalmem() > 0, os.freemem() > 0, os.uptime() > 0, os.loadavg().length, require("node:crypto").randomUUID().length, require("node:child_process").execFileSync("sh", ["-c", "echo child"]).toString().trim())'; echo "exit $?"
 run node box/example.mjs try python3 -c 'import os, platform, uuid, threading, subprocess; t = threading.Thread(target=lambda: None); t.start(); t.join(); print("python", os.cpu_count() > 0, len(platform.release()) > 0, len(str(uuid.uuid4())), os.getloadavg()[0] >= 0, subprocess.run(["sh", "-c", "echo child"], capture_output=True, text=True).stdout.strip())'; echo "exit $?"`);
-  assert.match(stdout, /^\| sh \d+$/m, stderr); assert.match(stdout, /^\| node true true true true 3 36 child$/m, stdout + stderr); assert.match(stdout, /^\| python True True 36 True child$/m, stdout + stderr);
-  assert.equal((stdout.match(/^exit 0$/gm) ?? []).length, 3, stdout + stderr);
+  assert.match(stdout, /^\| sh \d+$/m, stderr); assert.match(stdout, /^\| python True True 36 True child$/m, stdout + stderr);
+  assert.equal((stdout.match(/^exit 0$/gm) ?? []).length, 2, stdout + stderr);
+});
+
+test("node runs in the closed box with /proc covered, and what it asks of the computer is answered", { skip: BOX || noNode() }, () => {
+  const { stdout, stderr } = typed(`run node box/example.mjs try node -e 'const os = require("node:os"); console.log("node", os.cpus().length > 0, os.totalmem() > 0, os.freemem() > 0, os.uptime() > 0, os.loadavg().length, require("node:crypto").randomUUID().length, require("node:child_process").execFileSync("sh", ["-c", "echo child"]).toString().trim())'; echo "exit $?"`);
+  assert.match(stdout, /^\| node true true true true 3 36 child$/m, stdout + stderr);
+  assert.equal((stdout.match(/^exit 0$/gm) ?? []).length, 1, stdout + stderr);
+});
+
+test("the test of node is left out only where a step of box/example.mjs finds no node: a node in the home folder is none, one in a folder the step is shown is one", () => {
+  const usr = scratch("usr-"), home = scratch("home-"), shown = [usr, "/no/such/folder"];
+  for (const folder of [join(usr, "bin"), join(usr, "linked"), join(home, ".nvm/versions/node/v26.1.0/bin")]) mkdirSync(folder, { recursive: true });
+  const own = join(home, ".nvm/versions/node/v26.1.0/bin"); writeFileSync(join(own, "node"), "", { mode: 0o755 });
+  assert.equal(noNode(`${own}:${join(usr, "bin")}`, shown), `no node lies in the folders box/example.mjs shows a step (${shown.join(", ")}): the node on PATH is ${realpathSync(join(own, "node"))}`);
+  assert.equal(noNode(`relative:${join(usr, "bin")}`, shown), `no node lies in the folders box/example.mjs shows a step (${shown.join(", ")}): PATH holds none`);
+  // a link in a shown folder to a node outside leads nowhere in the box
+  symlinkSync(join(own, "node"), join(usr, "linked/node")); assert.match(noNode(join(usr, "linked"), shown), /^no node lies in the folders/);
+  writeFileSync(join(usr, "bin/node"), "", { mode: 0o755 }); assert.equal(noNode(`${own}:${join(usr, "bin")}`, shown), false, "a later folder of PATH holds one the step sees");
+  assert.deepEqual(SHOWN, ["/usr", "/bin", "/sbin", "/lib", "/lib64"], "what box/example.mjs shows, read from its text");
 });
 
 test("a closed step has its own processes, network, IPC, host name and cgroup view and no capability, and still reads the computer's name", { skip: BOX }, () => {

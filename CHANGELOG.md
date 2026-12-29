@@ -55,6 +55,11 @@ What else changed:
   folder, which the box rightly shows no step, so the step found no `node` and the test was red. Where the node that runs the
   tests lies outside the test's `runtime`, the test now adds that one version's own folder to it, read-only, and starts node by
   its real path. It never adds the home folder or a folder that holds it: then the test is red and says so. The box did not change.
+- The test "node, python3 and sh run in the closed box" is two tests now. `sh` and `python3` are always tested. The part for
+  `node` is a test of its own. It is left out, with the reason "no node lies in the folders box/example.mjs shows a step", where
+  the only `node` lies outside those folders, as one installed with nvm does: a node in the home folder is no missing part of
+  the box, so this holds where tier 2 is forced too. `box/example.mjs` stays as it is, since the README shows it word for word.
+  `ci.yml` knows the new reason; a new test holds when the reason is given.
 
 ## 2.2.3 (2026-12-28)
 

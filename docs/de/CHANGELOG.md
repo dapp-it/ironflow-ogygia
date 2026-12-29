@@ -63,6 +63,11 @@ Was sich sonst geändert hat:
   node, das die Tests ausführt, außerhalb von `runtime` des Tests liegt, nimmt der Test jetzt den eigenen Ordner dieser einen
   Version dazu, nur lesbar, und startet node mit seinem echten Pfad. Den Home-Ordner oder einen Ordner, der ihn enthält, nimmt
   er nie dazu: Dann ist der Test rot und sagt es. Die Box hat sich nicht geändert.
+- Der Test „node, python3 and sh run in the closed box“ ist jetzt zwei Tests. `sh` und `python3` werden immer getestet. Der Teil
+  für `node` ist ein eigener Test. Er wird mit dem Grund „no node lies in the folders box/example.mjs shows a step“ ausgelassen,
+  wo das einzige `node` außerhalb dieser Ordner liegt, wie eines, das mit nvm installiert ist: Ein node im Home-Ordner ist kein
+  fehlender Teil der Box, also gilt das auch dort, wo Stufe 2 erzwungen ist. `box/example.mjs` bleibt, wie es ist, weil das
+  README es Wort für Wort zeigt. `ci.yml` kennt den neuen Grund; ein neuer Test hält fest, wann der Grund genannt wird.
 
 ## 2.2.3 (2026-12-28)
 
