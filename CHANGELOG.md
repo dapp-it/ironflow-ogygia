@@ -21,8 +21,11 @@ installed Ubuntu 22.04.
   is missing), before it compared anything. All three now use one walk of their own, `below()` in `box/walls.fixture.mjs`, and
   two new checks are red when a look stops at the top. This was a fault of the tests, not of a wall. On 2026-12-29 the doctor
   and all tests ran once on 18.15.0: 181 tests, 179 passed, none failed, 2 skipped; `INSTALL.md` says where. The texts and
-  the doctor's node line no longer say that the tests ran on 24 only. Whether 18.15.0 stays the oldest version, and whether
-  GitHub runs the tests on it too, is the owner's decision and still open (#14).
+  the doctor's node line no longer say that the tests ran on 24 only. 18.15.0 stays the oldest version: that is the owner's
+  decision. GitHub now runs the tests on exactly 18.15.0 too, as a check of its own, `tests (Node.js 18.15.0)`, beside the
+  check `tests` on Node.js 24, whose name stays because the rules of `main` ask for it. `INSTALL.md` says that Node.js 18 gets
+  no more security fixes from its makers (since 2025-04-30) and recommends 24. A new test holds `ci.yml` and both pages to
+  this (#14).
 - On a computer without `flock` (util-linux) three tests of the disk claims were red, and the output of the first one said
   only "expected 'function', actual 'undefined'". They need the lock under which the box counts the disk of its steps, and
   no wall. They are now left out there, with a reason that names `flock` and the folders the box looked in

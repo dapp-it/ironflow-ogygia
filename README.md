@@ -218,10 +218,11 @@ hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from 
 Why you should test Ogygia yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
 your computer offers the box. Then the tests try the box on it.
 
-You need Linux with cgroup v2, Node.js 18.15.0 or newer (GitHub runs the tests on 24; we ran them once on 18.15.0, on
-2026-12-29; a user ran them on 26, see the known issues of 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 or newer,
-`prlimit` and `flock` (util-linux) and `python3`. The box knows x86_64 (tested), arm64 and 32-bit arm (never run there). It
-uses no package. [INSTALL.md](INSTALL.md) goes step by step, on a PC and on a Raspberry Pi 2.
+You need Linux with cgroup v2, Node.js 18.15.0 or newer (GitHub runs the tests on 24 and on 18.15.0; a user ran them on 26,
+see the known issues of 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 or newer, `prlimit` and `flock` (util-linux)
+and `python3`. Node.js 18 gets no more security fixes from its makers, so take 24 if you can. The box knows x86_64 (tested),
+arm64 and 32-bit arm (never run there). It uses no package. [INSTALL.md](INSTALL.md) goes step by step, on a PC and on a
+Raspberry Pi 2.
 
 No command, script or test of this repository calls `sudo`. The guides have a few commands for the computer's administrator, to
 install packages and to give one user one right; they are marked.
@@ -247,7 +248,8 @@ GitHub is the website that keeps this code. It can run the tests each time the c
 it reaches you.
 
 On every pull request to `main` and every push to `main`, GitHub runs two things: the tests (`ci.yml`) and the CodeQL code
-scan. On a push to `dev` only the tests run. The tests begin with `box/doctor.mjs`: where it finds that the box cannot close a
+scan. On a push to `dev` only the tests run. The tests run twice each time, as two checks: `tests` on Node.js 24, and
+`tests (Node.js 18.15.0)` on exactly the oldest Node.js the box takes. The tests begin with `box/doctor.mjs`: where it finds that the box cannot close a
 step, only the tests that need no box run. A run with fewer passed tests than the floor in `ci.yml` is red, and so is a skipped
 test that does not say why. No workflow fetches gVisor, so the tests of that wall do not run on GitHub. `release.yml` drafts a
 release from a signed tag `v*`, and a person publishes it. Every action in these two files is pinned to one commit, and of

@@ -7,6 +7,7 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { HOME } from "./box.mjs";
+import { NODE_LEAST } from "./doctor.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
 
@@ -107,6 +108,16 @@ test("the install guide gives the floor as a sum beside its OGYGIA_LEAVE_FREE li
     assert.match(text, /- 1073741824 \(1 GiB\): [^-]*512 MB[^-]*500 MB[^-]*256 MB/, `${page} gives the sum and the examples for 1 GiB`);
     assert.match(text, /- 2147483648 \(2 GiB\): [^-]*1024 MB[^-]*500 MB/, `${page} gives the sum and the example for 2 GiB`);
   }
+});
+
+test("GitHub runs the tests twice: the check \"tests\" on Node.js 24, and a check of its own on exactly the oldest Node.js the box takes; the install guide says in both languages that this oldest one gets no more fixes", (t) => {
+  if (!existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there is no workflow to hold");
+  const workflow = readFileSync(join(HOME, ".github/workflows/ci.yml"), "utf8"), least = NODE_LEAST.replaceAll(".", "\\.");
+  assert.match(workflow, /^ {10}- \{runner: ubuntu-24\.04, check: tests, node: '24'\}$/m, "the check the rules of main ask for keeps its name");
+  assert.match(workflow, new RegExp(`^ {10}- \\{runner: ubuntu-24\\.04, check: 'tests \\(Node\\.js ${least}\\)', node: '${least}'\\}$`, "m"), `a check of its own on exactly ${NODE_LEAST}`);
+  assert.match(workflow, /^ {10}node-version: \$\{\{ matrix\.node \}\}$/m, "and each check sets up its own Node.js");
+  for (const [page, words] of [["INSTALL.md", /Node\.js 18 gets no more security fixes from its makers/g], ["docs/de/INSTALL.md", /Node\.js 18 bekommt von seinen Herstellern keine Sicherheitskorrekturen mehr/g]])
+    assert.equal(readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ").match(words)?.length, 2, `${page} says it in both of its guides`);
 });
 
 test("the README's commands: the program reads in/, writes out/, and does not see a file of the computer it was not given", { skip: BOX }, () => {

@@ -29,17 +29,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, check: tests}
+          - {runner: ubuntu-24.04, check: tests, node: '24'}
+          # The same tests on exactly the oldest Node.js the box takes (NODE_LEAST in box/doctor.mjs): a check of its own.
+          # The check above keeps its name "tests", because the rules of main ask for a check of that name.
+          - {runner: ubuntu-24.04, check: 'tests (Node.js 18.15.0)', node: '18.15.0'}
           # Not on yet: the same job on GitHub's arm64 runner, so the box's arm64 list meets an arm64 kernel. Not verified: that
           # this repository may use that runner, and what the doctor says there. No test has run on ARM, 32-bit or 64-bit.
-          # - {runner: ubuntu-24.04-arm, check: tests (arm64)}
+          # - {runner: ubuntu-24.04-arm, check: tests (arm64), node: '24'}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node }}
       - name: The doctor, first of the box, says which tiers this runner can run
         id: doctor
         run: |

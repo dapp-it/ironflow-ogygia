@@ -40,7 +40,8 @@ the box takes, 18.15.0 (its build from nodejs.org, checked against that release'
 6.8, bubblewrap 0.9.0, gVisor declared, `OGYGIA_TIER=2`), with the repair of #14 in 3.0.1: the doctor ended with 0, and of 181
 tests 179 passed, none failed and 2 were skipped (the example's test of node, because that node lay in a home folder, and the
 test that needs the header of 32-bit arm). Before 3.0.1 one test was red there and three looked at less than on a newer
-Node.js (#14). GitHub runs the tests on Node.js 24 only. If a line does not do what it says, please open an issue.
+Node.js (#14). GitHub runs the tests on Node.js 24 and, as a check of its own, on exactly 18.15.0; its runner has no
+bubblewrap, so there only the tests run that need no box. If a line does not do what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -64,7 +65,10 @@ A smaller disk, or a small `/tmp` in memory: part 3 of the Raspberry Pi guide sa
 another floor (`OGYGIA_LEAVE_FREE`).
 
 What is missing, on Debian or Ubuntu, as root: `apt install bubblewrap util-linux python3 git nodejs`. If that Node.js is
-older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`. On Ubuntu 22.04 that
+older than 18.15.0, take a build from nodejs.org and check it against that release's `SHASUMS256.txt`. Node.js 18 gets no more
+security fixes from its makers: its support ended on 2025-04-30. The box runs on 18.15.0 and its tests pass there, but we
+recommend a version that still gets fixes. Take 24, on which GitHub runs the tests; its makers name 2028-04-30 as its end
+([their list of releases](https://nodejs.org/en/about/previous-releases)). On Ubuntu 22.04 that
 bubblewrap is too old (0.6.1), and so is that Node.js (12): [On Ubuntu 22.04 (jammy)](#on-ubuntu-2204-jammy) says how to get a
 newer bubblewrap.
 
@@ -329,8 +333,9 @@ Log in as `sandboxworker` over ssh or at the console. Not with `su`: `su` starts
 it to hand the box a cgroup group of its own.
 
 **Node.js 18.15.0 or newer.** That is the oldest node the box's code can run on (`fs.statfsSync`, the newest of node's own
-functions it calls); GitHub runs our tests on node 24, they ran once on 18.15.0 (on x86_64, 2026-12-29), and a user ran them
-on 26 (the part for Ubuntu 22.04 says with what result). `node --version` says which you have. Two ways to get one, both
+functions it calls); GitHub runs our tests on node 24 and on 18.15.0, and a user ran them on 26 (the part for Ubuntu 22.04
+says with what result). Node.js 18 gets no more security fixes from its makers (since 2025-04-30), so we recommend 24, which
+does. `node --version` says which you have. Two ways to get one, both
 checked before they run; never pipe a downloaded script into a shell:
 
 - Raspberry Pi OS's own package, signed by its archive: as root, `apt install nodejs`. Which version it brings was not

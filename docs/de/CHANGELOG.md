@@ -23,8 +23,11 @@ Tests auf einem installierten Ubuntu 22.04.
   drei benutzen jetzt einen eigenen Gang durch den Ordner, `below()` in `box/walls.fixture.mjs`, und zwei neue Prüfungen sind
   rot, wenn ein Blick an der obersten Ebene endet. Das war ein Fehler der Tests, nicht einer Wand. Am 2026-12-29 liefen der
   Doktor und alle Tests einmal auf 18.15.0: 181 Tests, 179 bestanden, keiner schlug fehl, 2 übersprungen; `INSTALL.md` sagt,
-  wo. Die Texte und die node-Zeile des Doktors sagen nicht mehr, dass die Tests nur auf 24 liefen. Ob 18.15.0 die älteste
-  Version bleibt und ob GitHub die Tests auch darauf ausführt, entscheidet der Eigentümer; das ist noch offen (#14).
+  wo. Die Texte und die node-Zeile des Doktors sagen nicht mehr, dass die Tests nur auf 24 liefen. 18.15.0 bleibt die älteste
+  Version: Das hat der Eigentümer entschieden. GitHub führt die Tests jetzt auch auf genau 18.15.0 aus, als eigene Prüfung
+  (Check) `tests (Node.js 18.15.0)`, neben der Prüfung `tests` auf Node.js 24, deren Name bleibt, weil die Regeln von `main`
+  ihn verlangen. `INSTALL.md` sagt, dass Node.js 18 von seinen Herstellern keine Sicherheitskorrekturen mehr bekommt (seit
+  2025-04-30), und empfiehlt 24. Ein neuer Test hält `ci.yml` und beide Seiten daran (#14).
 - Auf einem Computer ohne `flock` (util-linux) waren drei Tests der Platzansprüche rot, und die Ausgabe des ersten sagte nur
   „expected 'function', actual 'undefined'“. Sie brauchen die Sperre, unter der die Box den Platz ihrer Schritte zählt, und
   keine Wand. Sie werden dort jetzt ausgelassen, mit einem Grund, der `flock` und die Ordner nennt, in denen die Box gesucht

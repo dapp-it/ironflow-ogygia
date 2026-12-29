@@ -45,8 +45,9 @@ Ausgabe geprüft; x86_64, Ubuntu 24.04, Linux 6.8, bubblewrap 0.9.0, gVisor ange
 #14 in 3.0.1: Der Doktor endete mit 0, und von 181 Tests haben 179 bestanden, keiner schlug fehl, und 2 wurden übersprungen
 (der Test des Beispiels für node, weil dieses node in einem Home-Ordner lag, und der Test, der die Header-Datei von
 32-Bit-arm braucht). Vor 3.0.1 war dort ein Test rot, und drei sahen weniger an als auf einem neueren Node.js (#14). GitHub
-führt die Tests nur auf Node.js 24 aus. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine Meldung auf
-GitHub).
+führt die Tests auf Node.js 24 aus und, als eigene Prüfung (Check), auf genau 18.15.0; sein Runner hat kein bubblewrap, dort
+laufen also nur die Tests, die keine Box brauchen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
+Meldung auf GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren
 braucht den Administrator des Computers; diese Zeilen sind mit „als root“ markiert. Führe alles andere als gewöhnlicher
@@ -73,7 +74,10 @@ sagt, wie du einen anderen Ordner (`TMPDIR`) und eine andere Untergrenze (`OGYGI
 
 Was fehlt, auf Debian oder Ubuntu, als root: `apt install bubblewrap util-linux python3 git nodejs`. Ist dieses Node.js älter
 als 18.15.0, dann nimm eine fertige Fassung von nodejs.org und prüfe sie gegen die Datei `SHASUMS256.txt` dieser
-Veröffentlichung (Release). Unter Ubuntu 22.04 ist dieses bubblewrap zu alt (0.6.1) und dieses Node.js auch (12):
+Veröffentlichung (Release). Node.js 18 bekommt von seinen Herstellern keine Sicherheitskorrekturen mehr: Seine Unterstützung
+endete am 2025-04-30. Die Box läuft auf 18.15.0, und ihre Tests bestehen dort, aber wir empfehlen eine Version, die noch
+Korrekturen bekommt. Nimm 24, auf dem GitHub die Tests ausführt; seine Hersteller nennen 2028-04-30 als sein Ende
+([ihre Liste der Veröffentlichungen](https://nodejs.org/en/about/previous-releases)). Unter Ubuntu 22.04 ist dieses bubblewrap zu alt (0.6.1) und dieses Node.js auch (12):
 [Unter Ubuntu 22.04 (jammy)](#unter-ubuntu-2204-jammy) sagt, wie du zu einem neueren bubblewrap kommst.
 
 **Ubuntu kann dich hier aufhalten.** `cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns` gibt `1` aus, wo das System
@@ -357,9 +361,9 @@ Melde dich als `sandboxworker` über ssh oder an der Konsole an. Nicht mit `su`:
 Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
-der eigenen Funktionen von node, die er aufruft); GitHub führt unsere Tests auf node 24 aus, sie liefen einmal auf 18.15.0
-(auf x86_64, 2026-12-29), und ein Benutzer ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis).
-`node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein
+der eigenen Funktionen von node, die er aufruft); GitHub führt unsere Tests auf node 24 und auf 18.15.0 aus, und ein Benutzer
+ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). Node.js 18 bekommt von seinen Herstellern keine
+Sicherheitskorrekturen mehr (seit 2025-04-30), wir empfehlen also 24, das sie bekommt. `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen, beide werden geprüft, bevor sie laufen; leite nie ein
 heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es

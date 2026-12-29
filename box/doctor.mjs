@@ -17,7 +17,8 @@ import { scratch } from "./scratch.mjs";
 import { FOLDERS, OURS } from "./walls.mjs";
 
 /** The oldest node the box's code can run on: fs.statfsSync (room.mjs) came with 18.15.0, the newest of node's own functions it calls.
- *  GitHub runs the tests on node 24. They ran once on 18.15.0 (2026-12-29), and a user ran them on 26. */
+ *  GitHub runs the tests on node 24 and on exactly this one (ci.yml), and a user ran them on 26. Node.js 18 gets no more fixes from
+ *  its makers (since 2025-04-30): INSTALL.md recommends 24. */
 export const NODE_LEAST = "18.15.0";
 /** bwrap --disable-userns (box.mjs) came with bubblewrap 0.8.0 (Debian's changelog of bubblewrap, 0.8.0-2: "the new --disable-userns"). */
 export const BWRAP_LEAST = "0.8.0";
