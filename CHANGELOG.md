@@ -51,6 +51,10 @@ What else changed:
   two boxes in `box/room.test.mjs`. Where the system's bubblewrap is too old (Ubuntu 22.04), the first one was red. They hand
   the variable on now when it is set. Two new tests hold that: a bubblewrap, and a `flock`, that `OGYGIA_PROGRAMS` names and
   that notes each start is the one these children start. No wall changed.
+- The test "a boxed step runs under the filter" started `node` by its bare name. A Node.js installed with nvm lies in the home
+  folder, which the box rightly shows no step, so the step found no `node` and the test was red. Where the node that runs the
+  tests lies outside the test's `runtime`, the test now adds that one version's own folder to it, read-only, and starts node by
+  its real path. It never adds the home folder or a folder that holds it: then the test is red and says so. The box did not change.
 
 ## 2.2.3 (2026-12-28)
 

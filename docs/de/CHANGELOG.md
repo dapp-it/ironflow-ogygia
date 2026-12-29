@@ -58,6 +58,11 @@ Was sich sonst geändert hat:
   des Tests zweier Boxen in `box/room.test.mjs`. Wo das bubblewrap des Systems zu alt ist (Ubuntu 22.04), war der erste rot.
   Sie geben die Variable jetzt weiter, wenn sie gesetzt ist. Zwei neue Tests halten das fest: Ein bubblewrap und ein `flock`,
   die `OGYGIA_PROGRAMS` nennt und die jeden Start notieren, sind die, die diese Kinder starten. Keine Wand hat sich geändert.
+- Der Test „a boxed step runs under the filter“ startete `node` mit seinem bloßen Namen. Ein mit nvm installiertes Node.js liegt
+  im Home-Ordner, den die Box zu Recht keinem Schritt zeigt; der Schritt fand also kein `node`, und der Test war rot. Wo das
+  node, das die Tests ausführt, außerhalb von `runtime` des Tests liegt, nimmt der Test jetzt den eigenen Ordner dieser einen
+  Version dazu, nur lesbar, und startet node mit seinem echten Pfad. Den Home-Ordner oder einen Ordner, der ihn enthält, nimmt
+  er nie dazu: Dann ist der Test rot und sagt es. Die Box hat sich nicht geändert.
 
 ## 2.2.3 (2026-12-28)
 

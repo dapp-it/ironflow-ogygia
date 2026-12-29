@@ -1,8 +1,9 @@
 // node --test box/calls.test.mjs - a boxed step may not ask the kernel for what no step needs, on each processor with a list
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ARCHES, ARM_OWN, GVISOR_ASKS, REVIEWED, filter, judgedOn, refusedOn, requestsOn, reservesOn } from "./calls.mjs";
@@ -430,13 +431,35 @@ test("x86_64's other doors, the 32-bit one and x32's numbers, end the process th
   assert.equal(asked([OLD_DOOR], MARK), "SIGSYS"); assert.ok(asked([OLD_DOOR]) > 0, "open without the filter, so it was asked");
 });
 
+/** The node these tests run with, for a step: { node, runtime }. Where it lies in what `runtime` shows a step, runtime stays as it is. A
+ *  Node.js installed with nvm lies in the home folder, which the box rightly shows no step; then the step is shown that one version's own
+ *  folder too (…/v26.1.0 of …/v26.1.0/bin/node), read-only as all of runtime is. Never more: where that folder is the home folder or holds
+ *  it, as for a node at ~/bin/node, the test is red and says so. within: is path this folder or below it. */
+const within = (path, folder) => path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`);
+function nodeFor(runtime, node = realpathSync(process.execPath), home = realpathSync(homedir())) {
+  if (runtime.filter(existsSync).some((one) => within(node, realpathSync(one)))) return { node, runtime };
+  const version = dirname(dirname(node));
+  assert.ok(!within(home, version), `node lies at ${node}: to show it to a step, ${version} would have to be shown, which is the home folder or holds it. Run these tests with a node in a version's folder of its own, as nvm makes it`);
+  return { node, runtime: [...runtime, version] };
+}
+
+test("a step is shown a node from the home folder by its own version's folder alone, never the home folder or a folder above it", () => {
+  const usr = realpathSync("/usr");
+  assert.deepEqual(nodeFor(["/usr", "/no/such/folder"], `${usr}/bin/node`, "/home/me"), { node: `${usr}/bin/node`, runtime: ["/usr", "/no/such/folder"] }, "a node in runtime: nothing is added");
+  assert.deepEqual(nodeFor(["/usr"], "/home/me/.nvm/versions/node/v26.1.0/bin/node", "/home/me").runtime, ["/usr", "/home/me/.nvm/versions/node/v26.1.0"], "nvm: the one version, not .nvm");
+  assert.deepEqual(nodeFor(["/usr"], `${usr}local/v1/bin/node`, "/home/me").runtime, ["/usr", `${usr}local/v1`], "/usrlocal is not in /usr");
+  for (const node of ["/home/me/bin/node", "/home/me/node", "/home/node", "/node"]) assert.throws(() => nodeFor(["/usr"], node, "/home/me"), /is the home folder or holds it/, node);
+});
+
 test("a boxed step runs under the filter, and what our steps are made of still works: node, python with threads, git, Java", { skip: LISTED || BOX }, async () => {
   const java = "/usr/local/sdkman/candidates/java/current/bin/java", evidence = scratch("ev-");
   // five steps at once: each declares 20 MB, so with the steps of the box's other tests they fit in half of the least floor, 1 GiB
-  const run = (argv) => runEntry(evidence, ["PATH", "HOME"], [], { runtime: RUNTIME })({ run: argv, outputs: ["{evidence}/out/"], reads: [], limits: { ...ROOM, diskMb: 20 } }, { timeoutMs: 30000 });
+  // node is started by its real path: the one these tests run with, wherever PATH would find another
+  const { node, runtime } = nodeFor(RUNTIME);
+  const run = (argv) => runEntry(evidence, ["PATH", "HOME"], [], { runtime })({ run: argv, outputs: ["{evidence}/out/"], reads: [], limits: { ...ROOM, diskMb: 20 } }, { timeoutMs: 30000 });
   const results = await Promise.all([
     run(["bash", "-c", 'grep ^Seccomp: /proc/self/status > "$OGYGIA_OUT/out/status"; unshare -U true 2> "$OGYGIA_OUT/out/unshare"; ls /proc/self/fd > "$OGYGIA_OUT/out/open"']),
-    run(["node", "-e", 'const { Worker } = require("node:worker_threads"); const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { s.close(); require("node:child_process").execFileSync("true"); new Worker("", { eval: true }).on("exit", (c) => process.exit(c)); })']),
+    run([node, "-e", 'const { Worker } = require("node:worker_threads"); const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { s.close(); require("node:child_process").execFileSync("true"); new Worker("", { eval: true }).on("exit", (c) => process.exit(c)); })']),
     run(["python3", "-c", "import threading, subprocess, socket, tempfile; t = threading.Thread(target=print); t.start(); t.join(); subprocess.run(['true'], check=True); socket.create_server(('127.0.0.1', 0)).close(); tempfile.TemporaryFile()"]),
     ...(existsSync("/usr/bin/git") ? [run(["git", "--version"])] : []), ...(existsSync(java) ? [run([java, "-version"])] : [])]);
   assert.deepEqual(results.map((one) => one.code), results.map(() => 0));
