@@ -17,7 +17,7 @@ import { scratch } from "./scratch.mjs";
 import { FOLDERS, OURS } from "./walls.mjs";
 
 /** The oldest node the box's code can run on: fs.statfsSync (room.mjs) came with 18.15.0, the newest of node's own functions it calls.
- *  The tests ran on node 24 only. */
+ *  GitHub runs the tests on node 24. They ran once on 18.15.0 (2026-12-29), and a user ran them on 26. */
 export const NODE_LEAST = "18.15.0";
 /** bwrap --disable-userns (box.mjs) came with bubblewrap 0.8.0 (Debian's changelog of bubblewrap, 0.8.0-2: "the new --disable-userns"). */
 export const BWRAP_LEAST = "0.8.0";
@@ -51,7 +51,7 @@ export function checks(look = HERE) {
   const where = FOLDERS.fault ?? `the folders the box starts its programs from (${path}; OGYGIA_PROGRAMS names others)`;
   const listed = Object.hasOwn(ARCHES, arch), compat = arch === "arm" && look.machine === "aarch64";
   say("processor", true, listed, listed ? `${arch} (${look.machine}): the box has a list of system calls for it${compat ? "; 32-bit programs on a 64-bit kernel, so arm's list (AArch32)" : ""}` : `${arch} (${look.machine}): no list of system calls, so the box refuses every closed step`);
-  say("node", true, newer(node, NODE_LEAST), `${node}; the box needs ${NODE_LEAST} or newer, its tests ran on 24 only`);
+  say("node", true, newer(node, NODE_LEAST), `${node}; the box needs ${NODE_LEAST} or newer, its tests ran on 18.15.0, 24 and 26`);
   const bwrap = found("bwrap", path), version = bwrap ? /bubblewrap (\d+\.\d+\.\d+)/.exec(look.run(bwrap, ["--version"]).out)?.[1] ?? null : null;
   say("bubblewrap", true, Boolean(version && newer(version, BWRAP_LEAST)), !bwrap ? `bwrap is not in ${where} (the package bubblewrap)` : !version ? `${bwrap} does not say its version` : `${version} at ${bwrap}; the box needs ${BWRAP_LEAST} or newer (--disable-userns)`);
   for (const [name, what] of [["prlimit", "the kernel's limit on a file's size (util-linux)"], ["flock", "the lock on the claims of disk of this user's boxes on this computer (util-linux, room.mjs)"], ["python3", "the measuring parent of a step"]]) {

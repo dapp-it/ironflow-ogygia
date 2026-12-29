@@ -11,8 +11,20 @@ dieses Repository öffentlich war, und haben hier keinen Tag.
 
 ## 3.0.1 (not yet on main)
 
-Diese Version ändert bisher nur Texte. Sie liegt auf dem Zweig `dev`; `main` enthält 3.0.0. Sie wartet auf einen Lauf der Tests
-auf einem installierten Ubuntu 22.04.
+Diese Version repariert Tests und Texte. Sie liegt auf dem Zweig `dev`; `main` enthält 3.0.0. Sie wartet auf einen Lauf der
+Tests auf einem installierten Ubuntu 22.04.
+
+- Auf Node.js 18.15.0, dem ältesten, das die Box nimmt, sehen die Tests jetzt so viel an wie auf einem neueren, und keiner
+  ist dort rot. Drei Stellen listeten einen Ordner mit `readdirSync(dir, { recursive: true })` auf. Ein Node.js vor 18.17
+  übergeht `recursive` ohne ein Wort und listet nur die oberste Ebene des Ordners auf; der Test eines Ordners, der gegen einen
+  Link getauscht wird, und die vier Tests, die zusammenzählen, was ein Aufräumen übrig ließ, sahen dort also weniger und
+  blieben grün. Der Test „the environment of a step behind gVisor stands on no command line, in no program outside the box
+  and in no file outside it“ war dort in seinem eigenen Code rot (`Dirent.parentPath` fehlt), bevor er etwas verglich. Alle
+  drei benutzen jetzt einen eigenen Gang durch den Ordner, `below()` in `box/walls.fixture.mjs`, und zwei neue Prüfungen sind
+  rot, wenn ein Blick an der obersten Ebene endet. Das war ein Fehler der Tests, nicht einer Wand. Am 2026-12-29 liefen der
+  Doktor und alle Tests einmal auf 18.15.0: 181 Tests, 179 bestanden, keiner schlug fehl, 2 übersprungen; `INSTALL.md` sagt,
+  wo. Die Texte und die node-Zeile des Doktors sagen nicht mehr, dass die Tests nur auf 24 liefen. Ob 18.15.0 die älteste
+  Version bleibt und ob GitHub die Tests auch darauf ausführt, entscheidet der Eigentümer; das ist noch offen (#14).
 
 - Die README sagt, was GitHub wirklich ausführt: bei einem Pull Request nach `main` und bei einem Push nach `main` die Tests und
   den Code-Scan von CodeQL, bei einem Push nach `dev` nur die Tests. Bisher sagte sie, dass nur die Tests laufen. Sie sagt

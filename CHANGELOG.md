@@ -10,8 +10,19 @@ published yet. The versions before the first tag were made before this repositor
 
 ## 3.0.1 (not yet on main)
 
-This version changes texts only so far. It is on the branch `dev`; `main` holds 3.0.0. It waits for a run of the tests on an
+This version repairs tests and texts. It is on the branch `dev`; `main` holds 3.0.0. It waits for a run of the tests on an
 installed Ubuntu 22.04.
+
+- On Node.js 18.15.0, the oldest the box takes, the tests now look at as much as on a newer one, and none is red there.
+  Three places listed a folder with `readdirSync(dir, { recursive: true })`. A Node.js before 18.17 ignores `recursive`
+  without a word and lists the top of the folder only, so the test of a folder swapped for a link, and the four tests that
+  add up what a clean-up left, saw less there and stayed green. The test "the environment of a step behind gVisor stands on
+  no command line, in no program outside the box and in no file outside it" was red there in its own code (`Dirent.parentPath`
+  is missing), before it compared anything. All three now use one walk of their own, `below()` in `box/walls.fixture.mjs`, and
+  two new checks are red when a look stops at the top. This was a fault of the tests, not of a wall. On 2026-12-29 the doctor
+  and all tests ran once on 18.15.0: 181 tests, 179 passed, none failed, 2 skipped; `INSTALL.md` says where. The texts and
+  the doctor's node line no longer say that the tests ran on 24 only. Whether 18.15.0 stays the oldest version, and whether
+  GitHub runs the tests on it too, is the owner's decision and still open (#14).
 
 - The README says what GitHub really runs: on a pull request to `main` and on a push to `main` the tests and the CodeQL code
   scan, on a push to `dev` only the tests. Until now it said that only the tests run. It also says what the code scan is:

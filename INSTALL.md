@@ -35,7 +35,12 @@ steps there. Five tests failed both times and are repaired in 3.0.0. Three more 
 is not known: that part has the numbers, and issue #32 collects what people see. On 2026-12-29 we ran its build in a
 container of Ubuntu 22.04, and the doctor and all tests of the box, for the commit cc25656, with the bubblewrap 0.13.1 built
 there, on Ubuntu 24.04: of 172 tests 171 passed and one was skipped. Not confirmed on an installed Ubuntu 22.04: the doctor's
-`exit=0`, and a run of the tests with the repairs. If a line does not do what it says, please open an issue.
+`exit=0`, and a run of the tests with the repairs. On 2026-12-29 the doctor and all tests also ran once on the oldest Node.js
+the box takes, 18.15.0 (its build from nodejs.org, checked against that release's `SHASUMS256.txt`; x86_64, Ubuntu 24.04, Linux
+6.8, bubblewrap 0.9.0, gVisor declared, `OGYGIA_TIER=2`), with the repair of #14 in 3.0.1: the doctor ended with 0, and of 181
+tests 179 passed, none failed and 2 were skipped (the example's test of node, because that node lay in a home folder, and the
+test that needs the header of 32-bit arm). Before 3.0.1 one test was red there and three looked at less than on a newer
+Node.js (#14). GitHub runs the tests on Node.js 24 only. If a line does not do what it says, please open an issue.
 
 **About root.** No command, script, test or workflow of this repository calls `sudo`. Installing packages needs the computer's
 administrator; those lines are marked "as root". Run everything else as an ordinary user, never as root.
@@ -49,7 +54,7 @@ These six lines only look; they change nothing. Each prints what your computer h
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
+node --version                                # v18.15.0 or newer; the tests ran on 18.15.0, 24 and 26
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -324,8 +329,8 @@ Log in as `sandboxworker` over ssh or at the console. Not with `su`: `su` starts
 it to hand the box a cgroup group of its own.
 
 **Node.js 18.15.0 or newer.** That is the oldest node the box's code can run on (`fs.statfsSync`, the newest of node's own
-functions it calls); our tests ran on node 24 only, and a user ran them on 26 (the part for Ubuntu 22.04 says with what
-result). `node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded
+functions it calls); GitHub runs our tests on node 24, they ran once on 18.15.0 (on x86_64, 2026-12-29), and a user ran them
+on 26 (the part for Ubuntu 22.04 says with what result). `node --version` says which you have. Two ways to get one, both checked before they run; never pipe a downloaded
 script into a shell:
 
 - Raspberry Pi OS's own package, signed by its archive: as root, `apt install nodejs`. Which version it brings was not

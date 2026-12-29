@@ -39,8 +39,14 @@ Drei weitere waren nur im ersten Lauf rot, und ihre Ursache ist nicht bekannt: J
 sammelt, was Leute sehen. Am 2026-12-29 haben wir seinen Bau in einem Container mit Ubuntu 22.04 ausgeführt, und den Doktor
 und alle Tests der Box, für den Commit cc25656, mit dem dort gebauten bubblewrap 0.13.1 unter Ubuntu 24.04: Von 172 Tests
 haben 171 bestanden, und einer wurde übersprungen. Auf einem installierten Ubuntu 22.04 nicht bestätigt: das `exit=0` des
-Doktors und ein Lauf der Tests mit den Reparaturen. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine
-Meldung auf GitHub).
+Doktors und ein Lauf der Tests mit den Reparaturen. Am 2026-12-29 liefen der Doktor und alle Tests auch einmal auf dem
+ältesten Node.js, das die Box nimmt, 18.15.0 (die fertige Fassung von nodejs.org, gegen die Datei `SHASUMS256.txt` dieser
+Ausgabe geprüft; x86_64, Ubuntu 24.04, Linux 6.8, bubblewrap 0.9.0, gVisor angegeben, `OGYGIA_TIER=2`), mit der Reparatur von
+#14 in 3.0.1: Der Doktor endete mit 0, und von 181 Tests haben 179 bestanden, keiner schlug fehl, und 2 wurden übersprungen
+(der Test des Beispiels für node, weil dieses node in einem Home-Ordner lag, und der Test, der die Header-Datei von
+32-Bit-arm braucht). Vor 3.0.1 war dort ein Test rot, und drei sahen weniger an als auf einem neueren Node.js (#14). GitHub
+führt die Tests nur auf Node.js 24 aus. Wenn eine Zeile nicht tut, was sie sagt, eröffne bitte ein Issue (eine Meldung auf
+GitHub).
 
 **Zu root.** Kein Befehl, kein Skript, kein Test und kein Workflow dieses Repositorys ruft `sudo` auf. Pakete zu installieren
 braucht den Administrator des Computers; diese Zeilen sind mit „als root“ markiert. Führe alles andere als gewöhnlicher
@@ -56,7 +62,7 @@ braucht.
 ```bash
 uname -m                                      # x86_64
 stat -fc %T /sys/fs/cgroup                    # cgroup2fs
-node --version                                # v18.15.0 or newer; the tests ran on 24 and 26 only
+node --version                                # v18.15.0 or newer; the tests ran on 18.15.0, 24 and 26
 bwrap --version                               # 0.8.0 or newer
 git --version
 df -h "${TMPDIR:-/tmp}"                       # more than 5 GB free: with less the box ends every step
@@ -351,8 +357,8 @@ Melde dich als `sandboxworker` über ssh oder an der Konsole an. Nicht mit `su`:
 Teil 4 braucht es, um der Box eine eigene Kontrollgruppe (cgroup) zu geben.
 
 **Node.js 18.15.0 oder neuer.** Das ist das älteste node, auf dem der Code der Box laufen kann (`fs.statfsSync`, die neueste
-der eigenen Funktionen von node, die er aufruft); unsere Tests liefen nur auf node 24, und ein Benutzer ließ sie auf 26 laufen
-(der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen,
+der eigenen Funktionen von node, die er aufruft); GitHub führt unsere Tests auf node 24 aus, sie liefen einmal auf 18.15.0
+(auf x86_64, 2026-12-29), und ein Benutzer ließ sie auf 26 laufen (der Teil für Ubuntu 22.04 sagt, mit welchem Ergebnis). `node --version` sagt, welches du hast. Zwei Wege, eines zu bekommen,
 beide werden geprüft, bevor sie laufen; leite nie ein heruntergeladenes Skript in eine Shell:
 
 - Das eigene Paket von Raspberry Pi OS, von seinem Archiv signiert: als root `apt install nodejs`. Welche Version es

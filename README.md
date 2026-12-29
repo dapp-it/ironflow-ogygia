@@ -218,10 +218,10 @@ hand ([docs/tiny-vm.md](docs/tiny-vm.md)), and that guide has not been run from 
 Why you should test Ogygia yourself: computers differ, and what held on ours may not hold on yours. First the doctor looks at what
 your computer offers the box. Then the tests try the box on it.
 
-You need Linux with cgroup v2, Node.js 18.15.0 or newer (we ran the tests on 24 only; a user ran them on 26, see the known
-issues of 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 or newer, `prlimit` and `flock` (util-linux) and `python3`.
-The box knows x86_64 (tested), arm64 and 32-bit arm (never run there). It uses no package. [INSTALL.md](INSTALL.md) goes step
-by step, on a PC and on a Raspberry Pi 2.
+You need Linux with cgroup v2, Node.js 18.15.0 or newer (GitHub runs the tests on 24; we ran them once on 18.15.0, on
+2026-12-29; a user ran them on 26, see the known issues of 3.0.0 in [CHANGELOG.md](CHANGELOG.md)), bubblewrap 0.8.0 or newer,
+`prlimit` and `flock` (util-linux) and `python3`. The box knows x86_64 (tested), arm64 and 32-bit arm (never run there). It
+uses no package. [INSTALL.md](INSTALL.md) goes step by step, on a PC and on a Raspberry Pi 2.
 
 No command, script or test of this repository calls `sudo`. The guides have a few commands for the computer's administrator, to
 install packages and to give one user one right; they are marked.

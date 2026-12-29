@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CLEAN_MS, FLOOR, LEAVE_FREE_LEAST, claimed, emptied, leaveFree, notPlain, printed, roomFault, watched, watching } from "./room.mjs";
-import { PROGRAMS, noting, walled } from "./walls.fixture.mjs";
+import { PROGRAMS, below, noting, walled } from "./walls.fixture.mjs";
 import { runEntry as started } from "./box.mjs";
 import { drop, scratch } from "./scratch.mjs";
 import { BOX } from "./tiers.mjs";
@@ -275,13 +275,14 @@ function swappedAt(at, swap, work) {
 }
 
 test("a folder that is swapped for a link while it is emptied, at any moment: nothing outside is read, changed or removed", () => {
-  const seen = (dir) => readdirSync(dir, { recursive: true }).sort().map((name) => { const kind = fs.lstatSync(join(dir, name)); return `${name} ${kind.mode.toString(8)} ${kind.isFile() ? readFileSync(join(dir, name), "utf8") : ""}`; });
+  const seen = (dir) => below(dir).sort().map((name) => { const kind = fs.lstatSync(join(dir, name)); return `${name} ${kind.mode.toString(8)} ${kind.isFile() ? readFileSync(join(dir, name), "utf8") : ""}`; });
   for (const victim of ["a", "a/b"]) for (let at = 0, calls = 1; at < calls; at++) {
     const root = scratch("swap-"), folder = join(root, "folder"), outside = join(root, "outside");
     mkdirSync(join(folder, "a/b/c"), { recursive: true }); for (const name of ["one", "a/two", "a/b/three", "a/b/c/four"]) writeFileSync(join(folder, name), "the step's");
     mkdirSync(join(outside, "sub/deeper"), { recursive: true }); writeFileSync(join(outside, "theirs"), "not the step's"); writeFileSync(join(outside, "sub/theirs"), "not the step's either");
     chmodSync(join(outside, "sub"), 0o755); chmodSync(outside, 0o755);
     const before = [seen(outside), statSync(outside).mode];
+    assert.ok(before[0].some((line) => line.startsWith("sub/theirs ")), "this look reaches below the top of the folder: a Node.js before 18.17 ignores readdir's recursive without a word");
     // the swap as a step that still runs on the same folder would make it; where the folder is gone already there is nothing to swap
     const swap = (real) => { try { real.renameSync(join(folder, victim), join(folder, `${victim}-moved`)); real.symlinkSync(outside, join(folder, victim)); } catch { /* gone */ } };
     calls = swappedAt(at, swap, () => emptied(folder));
@@ -291,7 +292,12 @@ test("a folder that is swapped for a link while it is emptied, at any moment: no
 });
 
 /** How much lies under a folder, as the watcher counts it: every name at least one entry of the disk's table. */
-const lying = (dir) => readdirSync(dir, { recursive: true }).reduce((all, name) => all + Math.max(4096, fs.lstatSync(join(dir, name)).blocks * 512), 0);
+const lying = (dir) => below(dir).reduce((all, name) => all + Math.max(4096, fs.lstatSync(join(dir, name)).blocks * 512), 0);
+
+test("what these tests add up under a folder reaches below its top, on every Node.js: a file three folders down is counted", () => {
+  const folder = scratch("lying-"); mkdirSync(join(folder, "a/b/c"), { recursive: true }); writeFileSync(join(folder, "a/b/c/deep"), Buffer.alloc(2 * MB)); writeFileSync(join(folder, "top"), "x");
+  assert.ok(lying(folder) >= 2 * MB + 4 * 4096, `${lying(folder)} bytes: the file of 2 MB below three folders, the folders and the file at the top`);
+});
 
 test("a step that is ended because the computer's disk ran low leaves no more than its own disk, and what was there before stays", () => {
   const folder = scratch("low-"); let low = false, ended = 0; writeFileSync(join(folder, "before"), Buffer.alloc(3 * MB));

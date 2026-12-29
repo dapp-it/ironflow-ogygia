@@ -2,7 +2,7 @@
 // tests an entry without a wall gets the strongest (walls.mjs), which walls.test.mjs holds with the real runner.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FOLDERS, program } from "./walls.mjs";
 
@@ -10,6 +10,13 @@ export const walled = (runEntry) => (...setup) => {
   const run = runEntry(...setup);
   return (entry, how) => run({ wall: { room: entry.reads === undefined ? "open" : "closed", lighterBecause: "a test of this wall" }, ...entry }, how);
 };
+
+/** Every name below a folder, each with the way to it from there ("a/b/three"): files, folders, links and the rest. A link is named
+ *  and not followed. A walk of the tests' own: readdirSync's `recursive` came with Node.js 18.17, and an older one ignores it
+ *  without a word and lists the top of the folder only, so a test would look at less there and stay green. */
+export function below(dir, at = "") {
+  return readdirSync(join(dir, at), { withFileTypes: true }).flatMap((one) => { const name = at ? `${at}/${one.name}` : one.name; return one.isDirectory() ? [name, ...below(dir, name)] : [name]; });
+}
 
 /** What a test says that needs the box's bubblewrap where the box's folders hold none: the doctor's own words for it. */
 export const NO_BWRAP = "bwrap is not in the folders the box starts its programs from";

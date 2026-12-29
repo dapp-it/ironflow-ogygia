@@ -1,7 +1,7 @@
 // node --test box/gvisor.test.mjs - the room gvisor: its runtime is declared and checked or the step does not run, and it holds what the closed room holds
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { release } from "node:os";
@@ -13,6 +13,7 @@ import { RUNTIME, declaration, declaredRuntime, programsFor, runtimeFault, runti
 import { CGROUPS, GROUP } from "./limits.mjs";
 import { scratch } from "./scratch.mjs";
 import { BOX, GVISOR } from "./tiers.mjs";
+import { below } from "./walls.fixture.mjs";
 
 const SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"], LIMITS = { memoryMb: 256, cpus: 1, processes: 32, diskMb: 8, printKb: 8 };
 const sum = (text) => createHash("sha256").update(text).digest("hex"), bash = (script) => ["bash", "-c", script], pause = (ms) => new Promise((next) => setTimeout(next, ms));
@@ -135,7 +136,9 @@ test("the environment of a step behind gVisor stands on no command line, in no p
   const running = behind(evidence, { env: { PASSED: secret }, run: bash('echo "$PASSED" > "$OGYGIA_OUT/out/seen"; sleep 1') }, { measure: true, steps });
   for (const until = Date.now() + 15000; !read(join(evidence, "out/seen")) && Date.now() < until;) await pause(20);
   const all = readdirSync("/proc").filter((name) => /^\d+$/.test(name)), carrying = (file) => all.filter((pid) => read(`/proc/${pid}/${file}`).includes(secret)).length;
-  const files = readdirSync(steps, { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && read(join(one.parentPath, one.name)).includes(secret)).length;
+  // every file below the steps' folder while the step runs, by a walk of the tests' own (walls.fixture.mjs says why); one that is gone by now holds nothing
+  const looked = below(steps).filter((name) => lstatSync(join(steps, name), { throwIfNoEntry: false })?.isFile()), files = looked.filter((name) => read(join(steps, name)).includes(secret)).length;
+  assert.ok(looked.length > 0, "the steps' folder held files to look into while the step ran");
   assert.equal((await running).code, 0); assert.equal(read(join(evidence, "out/seen")).trim() === secret, true, "the step has it");
   assert.equal(carrying("cmdline"), 0, "on no command line"); assert.equal(carrying("environ"), 0, "in no program's environment"); assert.equal(files, 0, "in no file");
 });
