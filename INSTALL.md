@@ -359,8 +359,8 @@ shell:
   builds it has.
 
 **The code:** a clone, `git clone https://github.com/dapp-it/ironflow-ogygia.git` (as root, `apt install git` if it is
-missing). No release has been published yet. Once there is one, its `ironflow-ogygia-<version>.tar.gz` and `SHA256SUMS` from the
-repository's Releases page do as well:
+missing). Or a release: since 3.1.1 each one has its `ironflow-ogygia-<version>.tar.gz` and `SHA256SUMS` on the repository's
+Releases page, and they do as well:
 
 ```bash
 sha256sum -c SHA256SUMS                       # ironflow-ogygia-<version>.tar.gz: OK

@@ -6,8 +6,24 @@ Was diese Seite ist: die Liste dessen, was sich von einer Version zur nächsten 
 eine neuere Version gibt und was sie dir nimmt, bevor du sie nimmst.
 
 Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Release) ist ein signierter Tag `v<version>` in
-diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
-dieses Repository öffentlich war, und haben hier keinen Tag.
+diesem Repository. Die erste Veröffentlichung ist 3.1.1, erschienen am 2026-12-30. Die Versionen davor haben hier keinen
+Tag; die ältesten von ihnen wurden gemacht, bevor dieses Repository öffentlich war.
+
+## 3.1.2 (not yet on main)
+
+Diese Version korrigiert Texte. Die Box in `box/` und der Starter `vm/confine.py` haben sich nicht geändert. Die bekannten
+Probleme von 3.0.1 weiter unten gelten weiter.
+
+Warum 3.1.2: Texte werden korrigiert, und ein Test hält sie daran fest; es gibt nichts Neues zu benutzen.
+
+- Korrigiert: Vier Texte sagten noch, dass keine Veröffentlichung erschienen ist: diese Seite, `INSTALL.md`, `SECURITY.md`
+  und `docs/words.md`, jeder mit seiner deutschen Seite. Jetzt gibt es eine. Der Eigentümer hat am 2026-12-30 den
+  signierten Tag `v3.1.1` gepusht, `release.yml` lief zum ersten Mal und endete gut, GitHub hat die Signatur des Tags
+  bestätigt, und der Entwurf enthielt `ironflow-ogygia-3.1.1.tar.gz` und `SHA256SUMS`; der Eigentümer hat ihn
+  veröffentlicht. Die Texte nennen jetzt 3.1.1 als die erste Veröffentlichung. Die gepackte Datei von 3.1.1 selbst enthält
+  noch den alten Satz (#2).
+- Tests: Ein weiterer Test in `box/example.test.mjs` hält diese Seiten, in beiden Sprachen, daran fest: Keine darf sagen,
+  dass es keine Veröffentlichung gibt, und das Changelog nennt die erste. Er war vor der Korrektur rot.
 
 ## 3.1.1 (2026-12-30)
 

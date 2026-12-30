@@ -391,8 +391,8 @@ heruntergeladenes Skript in eine Shell:
   Herunterladen einer Veröffentlichung listet die Fassungen auf, die sie hat.
 
 **Der Code:** ein Klon, `git clone https://github.com/dapp-it/ironflow-ogygia.git` (als root `apt install git`, wenn es
-fehlt). Noch ist keine Veröffentlichung (Release) erschienen. Sobald es eine gibt, tun es auch ihr
-`ironflow-ogygia-<version>.tar.gz` und `SHA256SUMS` von der Seite „Releases“ des Repositorys:
+fehlt). Oder eine Veröffentlichung (Release): Seit 3.1.1 hat jede ihr `ironflow-ogygia-<version>.tar.gz` und `SHA256SUMS`
+auf der Seite „Releases“ des Repositorys, und die tun es auch:
 
 ```bash
 sha256sum -c SHA256SUMS                       # ironflow-ogygia-<version>.tar.gz: OK

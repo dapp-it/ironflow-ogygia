@@ -5,8 +5,24 @@
 What this page is: the list of what changed from one version to the next, so that you can see what a newer version gives you
 and what it takes away, before you take it.
 
-Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
-published yet. The versions before the first tag were made before this repository was public and have no tag here.
+Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. The first release
+is 3.1.1, published on 2026-12-30. The versions before it have no tag here; the oldest of them were made before this
+repository was public.
+
+## 3.1.2 (not yet on main)
+
+This version corrects texts. The box in `box/` and the launcher `vm/confine.py` did not change. The known issues of 3.0.1
+below still stand.
+
+Why 3.1.2: texts are corrected and a test holds them to that; there is nothing new to use.
+
+- Corrected: four texts still said that no release has been published: this page, `INSTALL.md`, `SECURITY.md` and
+  `docs/words.md`, each with its German page. There is one now. The owner pushed the signed tag `v3.1.1` on 2026-12-30,
+  `release.yml` ran for the first time and ended well, GitHub verified the tag's signature, and the draft held
+  `ironflow-ogygia-3.1.1.tar.gz` and `SHA256SUMS`; the owner published it. The texts now name 3.1.1 as the first release.
+  The tarball of 3.1.1 itself still holds the old sentence (#2).
+- Tests: one more test in `box/example.test.mjs` holds these pages, in both languages, to it: none may say that there is no
+  release, and the changelog names the first one. It was red before the correction.
 
 ## 3.1.1 (2026-12-30)
 

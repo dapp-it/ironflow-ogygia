@@ -106,7 +106,8 @@ the program needs.
 ### Release, tag
 
 A tag is a name that is fixed to one exact state of the code. A release is a tag with a packed copy of the code that people
-can download. Why it matters here: no release of Ogygia has been published yet.
+can download. Why it matters here: the first release of Ogygia is 3.1.1, published on 2026-12-30; the versions before it
+have no tag.
 
 ### Runtime
 

@@ -111,6 +111,18 @@ test("no compiled Python file is a file of this repository: Python writes one be
   for (const line of ["__pycache__/", "*.pyc"]) assert.ok(ignored.includes(line), `.gitignore has the line ${line}`);
 });
 
+test("the texts agree that a release exists: none says that no release has been published, and the changelog names the first one, in both languages", (t) => {
+  if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no texts to hold");
+  const none = [/no release (of Ogygia )?has been published yet/i, /(Bisher|Noch) ist keine Veröffentlichung( \(Release\))?( von Ogygia)? erschienen/i, /until there is a first one/i, /Bis es eine erste gibt/i];
+  for (const page of ["CHANGELOG.md", "INSTALL.md", "SECURITY.md", "docs/words.md", "README.md"].flatMap((one) => [one, `docs/de/${one.replace(/^docs\//, "")}`])) {
+    const text = readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ");
+    for (const words of none) assert.doesNotMatch(text, words, `${page} still says that there is no release`);
+  }
+  const words = (page) => readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ");
+  assert.match(words("CHANGELOG.md"), /The first release is 3\.1\.1, published on 2026-12-30\./, "CHANGELOG.md names the first release");
+  assert.match(words("docs/de/CHANGELOG.md"), /Die erste Veröffentlichung ist 3\.1\.1, erschienen am 2026-12-30\./, "docs/de/CHANGELOG.md names the first release");
+});
+
 test("the install guide gives the floor as a sum beside its OGYGIA_LEAVE_FREE line, in both languages: 512 MB together under 1 GiB, 1024 MB together under 2 GiB (box/room.test.mjs holds the box to these sums)", (t) => {
   if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no texts to hold");
   for (const page of ["INSTALL.md", "docs/de/INSTALL.md"]) {

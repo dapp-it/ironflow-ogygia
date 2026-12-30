@@ -40,5 +40,4 @@ wall here is affected.
 
 ## Supported versions
 
-No release has been published yet. Until there is a first one, security fixes go into the `main` branch; after that they go
-into the latest release.
+A first release has been published: 3.1.1, on 2026-12-30. Security fixes go into the latest release.

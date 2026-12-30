@@ -43,5 +43,5 @@ Dritten geht an dessen Betreuer; sag es auch uns, wenn eine Wand hier betroffen 
 
 ## Unterstützte Versionen
 
-Bisher ist keine Veröffentlichung (Release) erschienen. Bis es eine erste gibt, gehen Sicherheitskorrekturen in den Zweig
-`main`; danach gehen sie in die neueste Veröffentlichung.
+Eine erste Veröffentlichung (Release) ist erschienen: 3.1.1, am 2026-12-30. Sicherheitskorrekturen gehen in die neueste
+Veröffentlichung.

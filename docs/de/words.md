@@ -117,8 +117,8 @@ Datei darin lesen, nenne also nur, was das Programm braucht.
 ### Veröffentlichung (Release), Tag
 
 Ein Tag (Markierung) ist ein Name, der an genau einem Zustand des Codes festgemacht ist. Eine Veröffentlichung (Release) ist
-ein Tag mit einer gepackten Kopie des Codes, die Leute herunterladen können. Warum das hier wichtig ist: Bisher ist keine
-Veröffentlichung von Ogygia erschienen.
+ein Tag mit einer gepackten Kopie des Codes, die Leute herunterladen können. Warum das hier wichtig ist: Die erste
+Veröffentlichung von Ogygia ist 3.1.1, erschienen am 2026-12-30; die Versionen davor haben keinen Tag.
 
 ### Laufzeitumgebung (runtime)
 
