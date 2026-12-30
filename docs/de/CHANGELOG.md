@@ -9,7 +9,7 @@ Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Rel
 diesem Repository. Bisher ist keine Veröffentlichung erschienen. Die Versionen vor dem ersten Tag wurden gemacht, bevor
 dieses Repository öffentlich war, und haben hier keinen Tag.
 
-## 3.1.1 (not yet on main)
+## 3.1.1 (2026-12-30)
 
 Diese Version repariert die Anleitung für die kleine VM, `docs/tiny-vm.md`. Die Box in `box/` und der Starter
 `vm/confine.py` haben sich nicht geändert. Die kleine VM bleibt ein Experiment und ist keine Wand der Box. Die bekannten

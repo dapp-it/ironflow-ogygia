@@ -8,7 +8,7 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
-## 3.1.1 (not yet on main)
+## 3.1.1 (2026-12-30)
 
 This version repairs the guide for the tiny VM, `docs/tiny-vm.md`. The box in `box/` and the launcher `vm/confine.py` did
 not change. The tiny VM stays an experiment and is no wall of the box. The known issues of 3.0.1 below still stand.
