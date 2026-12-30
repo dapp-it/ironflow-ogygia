@@ -13,10 +13,11 @@ Veröffentlichung eine Zeile, die mit „Die Wände, vor dieser Veröffentlichun
 
 ## 3.1.2 (not yet on main)
 
-Diese Version korrigiert Texte. Die Box in `box/` und der Starter `vm/confine.py` haben sich nicht geändert. Die bekannten
-Probleme von 3.0.1 weiter unten gelten weiter.
+Diese Version korrigiert Texte und schreibt zwei Regeln auf. Die Box in `box/` und der Starter `vm/confine.py` haben sich
+nicht geändert. Von den bekannten Problemen von 3.0.1 weiter unten gilt #32 weiter; #34 ist geschlossen, wie der letzte
+Punkt hier sagt.
 
-Warum 3.1.2: Texte werden korrigiert, und ein Test hält sie daran fest; es gibt nichts Neues zu benutzen.
+Warum 3.1.2: Texte werden korrigiert, und Tests halten sie daran fest; es gibt nichts Neues zu benutzen.
 
 - Korrigiert: Vier Texte sagten noch, dass keine Veröffentlichung erschienen ist: diese Seite, `INSTALL.md`, `SECURITY.md`
   und `docs/words.md`, jeder mit seiner deutschen Seite. Jetzt gibt es eine. Der Eigentümer hat am 2026-12-30 den
@@ -36,6 +37,13 @@ Warum 3.1.2: Texte werden korrigiert, und ein Test hält sie daran fest; es gibt
   sagen, dass es keine Veröffentlichung gibt, das Changelog nennt die erste, `SECURITY.md` sagt, welche Veröffentlichung
   Korrekturen bekommt, die README nennt den Befehl, und eine Version dieser Seite, die ihr Datum hat und die Zeile mit dem
   Ergebnis der Wände nicht, ist rot. Jeder war rot, bevor sein Text da war.
+- Das Issue #34 ist geschlossen, und seine Ursache wurde nicht gefunden. Am 2026-12-29 endete die Prüfung auf Node.js
+  18.15.0 auf GitHub einmal nicht. Jeder Lauf dieser Prüfung seitdem hat geendet, 22, als dies geschrieben wurde. An diesem Tag
+  liefen die Tests auf unserem Computer (x86_64, Linux 6.8) 50-mal hintereinander auf Node.js 18.15.0, jedes Mal zweimal:
+  alle Tests mit angegebenem gVisor und Firecracker (207 bestanden, 0 fehlgeschlagen, 2 übersprungen, 110 bis 113
+  Sekunden), und dann so, wie GitHubs Prüfung sie ausführt, die Box auf Stufe 1 und der Starter ohne jede Angabe (119
+  bestanden, 0 fehlgeschlagen, 90 übersprungen, 14 Sekunden). Alle 100 Läufe endeten, und keiner war rot. Der Workflow
+  behält seine Grenze von zehn Minuten: Ein Lauf, der nicht endet, ist dort rot und zeigt, welche Programme noch liefen.
 
 ## 3.1.1 (2026-12-30)
 

@@ -12,10 +12,10 @@ before this release": the rule is in [README.md](README.md), "Before a release".
 
 ## 3.1.2 (not yet on main)
 
-This version corrects texts. The box in `box/` and the launcher `vm/confine.py` did not change. The known issues of 3.0.1
-below still stand.
+This version corrects texts and writes down two rules. The box in `box/` and the launcher `vm/confine.py` did not change.
+Of the known issues of 3.0.1 below, #32 still stands; #34 is closed, as the last point here says.
 
-Why 3.1.2: texts are corrected and a test holds them to that; there is nothing new to use.
+Why 3.1.2: texts are corrected and tests hold them to that; there is nothing new to use.
 
 - Corrected: four texts still said that no release has been published: this page, `INSTALL.md`, `SECURITY.md` and
   `docs/words.md`, each with its German page. There is one now. The owner pushed the signed tag `v3.1.1` on 2026-12-30,
@@ -33,6 +33,12 @@ Why 3.1.2: texts are corrected and a test holds them to that; there is nothing n
   there is no release, the changelog names the first one, `SECURITY.md` says which release gets fixes, the README names the
   command, and a version of this page that has its date and not the line with the walls' result is red. Each was red
   before its text was there.
+- Issue #34 is closed, and its cause was not found. On 2026-12-29 the check on Node.js 18.15.0 did not end once on GitHub.
+  Every run of that check since then has ended, 22 of them when this was written. On that day the tests ran 50 times in a row on
+  Node.js 18.15.0 on our computer (x86_64, Linux 6.8), each time twice: all tests with gVisor and Firecracker declared
+  (207 passed, 0 failed, 2 skipped, 110 to 113 seconds), and then as GitHub's check runs them, the box at tier 1 and the
+  launcher with nothing declared (119 passed, 0 failed, 90 skipped, 14 seconds). All 100 runs ended, and none was red. The
+  workflow keeps its limit of ten minutes: a run that does not end is red there and shows which programs still ran.
 
 ## 3.1.1 (2026-12-30)
 
