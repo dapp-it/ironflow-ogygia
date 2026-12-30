@@ -42,6 +42,11 @@ die Teile G und H, die zwei Benutzer sind also noch auf diesem Computer. Nicht a
 einem Kernel, dessen Landlock die Version 5 oder neuer hat, wie ihn Debian 13 hat. Auf so einem Kernel sind nur die eigenen
 Tests des Starters gelaufen, auf GitHubs Runner mit der Version 8; sie haben bestanden, und sie starten keine VM.
 
+**Später am selben Tag wurden noch zwei Dinge angesehen,** auf demselben Computer. Erstens, was übrig bleibt, wenn ein
+Prozess des Starts beendet wird (kill): Eines blieb übrig, die Startzeile der Teile E und W hat dagegen eine Zeile mehr
+bekommen, und Wand 13 in Teil F zeigt es. Zweitens, ob eine Grenze für die Zahl der Prozesse in den Namensräumen der VM
+hält: Sie hält, Teil E nennt jetzt eine, und Wand 14 zeigt es.
+
 Zum Testen auf einem eigenen Computer, auf dem Debian 13 (x86_64) installiert ist, oder Debian 12 mit einem Kernel 6.2 oder
 neuer: Der Starter aus Teil E braucht Landlock in der Version 3, und der eigene Kernel 6.1 von Debian 12 ist dafür zu alt. Es
 ist Firecracker ohne seinen jailer: Sobald Teil A erledigt ist, benutzt hier kein Befehl root oder sudo, außer für Wand 5
@@ -118,7 +123,7 @@ ls -l /dev/kvm; getfacl -p /dev/kvm              # user:sandboxvm:rw- through th
 test -r /dev/kvm -a -w /dev/kvm && echo kvm-ok   # kvm-ok
 unshare --user --map-root-user true && echo userns-ok   # userns-ok: Debian allows user namespaces by default
 ldd /bin/busybox 2>&1 | grep -q 'not a dynamic' && echo busybox-static-ok
-command -v mkfs.ext4 curl sha256sum python3 tar >/dev/null && echo tools-ok   # tools-ok: part A installed them
+command -v mkfs.ext4 curl sha256sum python3 tar setpriv >/dev/null && echo tools-ok   # tools-ok: part A installed them
 grep -qw landlock /sys/kernel/security/lsm && echo landlock-on   # landlock-on: part E needs Landlock, and asks for its version
 ```
 
@@ -255,7 +260,8 @@ Zahl, oder ein Satz, der mit `the tiny VM does not start` beginnt: Die VM starte
 ```bash
 T="$HOME/tinyvm"; W="$T/work"; cd "$W"
 timeout --kill-after=5s 60s \
-  prlimit --nofile=256:256 --core=0:0 --cpu=60 -- \
+  setpriv --pdeathsig KILL -- \
+  prlimit --nofile=256:256 --core=0:0 --cpu=60 --nproc=64 -- \
   unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
   /usr/bin/python3 -I "$T/confine.py" start "$T/bin/firecracker" "$W/vm.json" 2>&1 | cat
 echo "exit=${PIPESTATUS[0]}"
@@ -266,6 +272,16 @@ Namensräume zuerst. Das `2>&1 | cat` muss dastehen. Was offen ist, bevor der St
 einem Terminal, das die Ausgabe eines Programms ist, kann auch gelesen werden: Firecracker könnte dort lesen, was du tippst.
 Deshalb lehnt der Starter ein Terminal als seine Ausgabe ab, und `cat` steht dazwischen. `${PIPESTATUS[0]}` ist der
 Exit-Code des Starts und nicht der von `cat`.
+
+`setpriv --pdeathsig KILL` steht gleich hinter `timeout`: Es bittet den Kernel, alles Folgende zu beenden, sobald `timeout`
+stirbt. `timeout` wacht über die Zeit der VM, und ohne diese Zeile lässt ein `timeout`, das beendet wird, die VM
+weiterlaufen, und niemand wacht mehr (Wand F13). Teil B prüft, dass `setpriv` da ist; auf Ubuntu 24.04 kam es mit
+`util-linux`, wie `unshare`.
+
+`--nproc=64` begrenzt die Zahl der Prozesse und Threads: Dieser Start kann keinen neuen machen, solange `sandboxvm` auf dem
+ganzen Computer 64 laufen hat. Eine VM sind sechs davon: `timeout`, `unshare`, `cat` und drei Threads von Firecracker. Die
+Grenze zählt jeden Thread von `sandboxvm` auf dem ganzen Computer, zehn VMs gleichzeitig sind also ungefähr das Höchste
+(Wand F14). Die Prozesse im Gast sind nicht gemeint: Die zählt der eigene Kernel des Gasts.
 
 **Was sie ausgeben soll:** die Zeilen des Kernels (darunter `Kernel command line:` mit `root=/dev/vda ro`, von Firecracker
 hinzugefügt), dann einmal `TINYVM-READY uptime=0.8` (oder ähnlich), dann `reboot: Restarting system`,
@@ -303,6 +319,9 @@ kann, und einem Socket für vsock. Firecracker hat auch diese vier geöffnet und
   bist nicht `sandboxvm` (`id -un`).
 - `unshare: ... Operation not permitted` (Vorgang nicht erlaubt): Benutzer-Namensräume sind auf diesem Computer aus;
   `userns-ok` aus Teil B wurde nicht ausgegeben.
+- `unshare: fork failed: Resource temporarily unavailable`, `Failed to spawn vCPU thread`, oder gar keine Zeile des Gasts,
+  bis `timeout` die VM beendet (`exit=124` oder `exit=137`): `--nproc=64` wurde erreicht. Es zählt jeden Thread, den
+  `sandboxvm` auf dem Computer laufen hat; beende also seine anderen Sitzungen und VMs (`ps -u sandboxvm -L`).
 - `Kernel panic ... VFS: Unable to mount root fs`: Die Platte ist nicht ext4; Teil D noch einmal.
 - kein `TINYVM-READY`: busybox ist nicht das statische (`busybox-static-ok` in Teil B), oder das init ist nicht ausführbar.
 - `exit=137` nach etwa 65 Sekunden: Der Gast hat nicht geendet, und `timeout` hat ihn beendet (Wand F8); `TINYVM-READY`
@@ -316,6 +335,7 @@ Benutzer lesen darf, und kein Systemaufruf wird abgelehnt.
 
 ```bash
 timeout --kill-after=5s 60s \
+  setpriv --pdeathsig KILL -- \
   prlimit --nofile=256:256 --core=0:0 --cpu=60 --nproc=64 -- \
   unshare --kill-child --user --map-root-user --mount --net --pid --fork --mount-proc -- \
   /bin/busybox sh -c 'echo "BOX-READY pids=$(ls -d /proc/[0-9]* | wc -l) uid_map=$(cat /proc/self/uid_map | tr -s " ")"'
@@ -334,7 +354,8 @@ Es zählt jeden Thread, den `sandboxworker` auf dem Computer laufen hat. Beende 
 
 Jede Zeile ist eine Behauptung; jede soll halten. Am 2026-12-29 hielten die Wände 1 bis 11 einmal ohne den Starter, von
 Wand 5 nur die erste Hälfte; dann hielten die Wände 1 bis 12 einmal mit der VM hinter dem Starter, Wand 5 mit beiden Hälften.
-Die Wände 1, 6, 8, 9, 10 und 11 ändern das init: Baue danach die Platte wie in Teil D.
+Die Wände 13 und 14 kamen danach dazu und hielten einmal. Die Wände 1, 6, 8, 9, 10, 11 und 13 ändern das init: Baue danach die Platte wie in
+Teil D.
 
 1. **Die VM läuft als `sandboxvm`, nicht als root und nicht als du.** Setze `sleep 5` auf eine eigene Zeile vor `reboot -f`
    im init, baue die Platte neu (Teil D) und starte Teil E. In einem zweiten Terminal, als `sandboxvm`:
@@ -387,6 +408,38 @@ Die Wände 1, 6, 8, 9, 10 und 11 ändern das init: Baue danach die Platte wie in
     Seine Konfiguration nannte `/etc/passwd` als zweite Platte. Ohne den Starter öffnete Firecracker die Datei, und der Gast
     bekam sie als `/dev/vdb`. Eingesperrt auf die Dateien der VM aus Teil D endete dasselbe Firecracker mit
     `Permission denied (os error 13) /etc/passwd`, und keine VM startete.)
+13. **Nichts bleibt übrig, wenn ein Prozess des Starts beendet wird.** Ersetze `reboot -f` im init durch `sleep 600`, wie
+    für Wand 8, und baue die Platte neu. Starte Teil E. In einem zweiten Terminal, als `sandboxvm`:
+    `kill -KILL $(pgrep -u sandboxvm -x timeout)`, dann `ps -u sandboxvm -o pid=,ppid=,args=`. Es zeigt kein `timeout`, kein
+    `unshare` und kein `firecracker` mehr, `lsns` listet keinen Namensraum von ihnen auf, und Teil E endet mit `exit=137`.
+    Starte Teil E wieder und tu dasselbe mit `-x unshare` (`exit=137`), und noch einmal mit `-x firecracker` (`exit=1`,
+    nach der Zeile `unshare: sigprocmask unblock failed: Invalid argument`; das sagt `unshare`, wenn sein Kind beendet
+    wurde). Wenn einer von ihnen bleibt, beendet `pkill -KILL -u sandboxvm -x firecracker` die VM; melde es bitte so, wie
+    [SECURITY.md](SECURITY.md) es sagt, nicht in einem öffentlichen Issue. (Gesehen am 2026-12-29: Nach jedem der drei
+    `kill` war 0,05 s später nichts vom Start übrig, kein Prozess und kein Namensraum. Keine Datei von `sandboxvm` lag
+    außerhalb seines Home-Ordners, der Arbeitsordner enthielt dieselben Dateien, und die Platte hatte dieselbe sha256 wie
+    vorher. Teil E startete danach wieder und gab einmal `TINYVM-READY` aus. Ohne die Zeile mit `setpriv` ließ das `kill`
+    von `timeout` `unshare` und Firecracker zurück: 94 Sekunden später lief die VM immer noch, über ihre 60 Sekunden
+    hinaus, bis Firecracker von Hand beendet wurde. Mit Teil W war es dasselbe. Deshalb steht die Zeile da. Drei weitere
+    wurden mit der Zeile ausprobiert: `kill -HUP` für `timeout`, wie wenn sein Terminal schließt, ließ nichts zurück
+    (`exit=129`); nach einem beendeten `cat` und nach einer beendeten Shell, die die Zeile gestartet hatte, lief die VM
+    weiter, bis `timeout` sie nach etwa 65 Sekunden beendete, und dann war nichts übrig.) Eines bleibt doch, bei einer
+    anderen VM als der dieser Anleitung: Eine VM mit einem vsock-Gerät lässt ihre Socket-Datei zurück, auch wenn sie gut
+    endet. Der nächste Start mit demselben Pfad endet dann mit `Error binding to the host-side Unix socket`. Entferne die
+    Datei vor jedem Start.
+14. **Die Zahl der Prozesse ist begrenzt.** Nimm als `sandboxvm` den Start aus Teil E und setze eine Schleife an die Stelle
+    seiner Zeile mit dem Starter: `/bin/busybox sh -c 'trap "echo STARTED=\$i" EXIT; i=0; while [ $i -lt 200 ]; do sleep 20 & i=$((i+1)); done' 2>&1 | cat`.
+    Das gibt `sh: can't fork: Resource temporarily unavailable` aus, dann `STARTED=` mit einer Zahl unter 64, und `exit=2`.
+    Sieh jetzt, dass diese Prüfung fehlschlagen kann: Nimm `--nproc=64` aus der Zeile, und sie gibt `STARTED=200` und
+    `exit=0` aus. (Gesehen am 2026-12-29: `STARTED=59` mit der Grenze und `STARTED=200` ohne. Die Grenze hält für root im
+    Benutzer-Namensraum, für Prozesse und für Threads: Ein Programm, das sie ohne Ende startete, hörte auch bei 20 und bei
+    40 auf. Sie zählt jeden Thread, den `sandboxvm` auf dem ganzen Computer laufen hat, nicht nur die dieses Starts. Eine
+    VM sind sechs, und mit der einen Shell, die sie startet, sieben: Die VM aus Teil E startete mit `--nproc=7`, zweimal
+    von zwei. Mit einem weniger, dreimal von drei, sagte Firecracker `Successfully started microvm`, aber keine Zeile des
+    Gasts kam, und `timeout` beendete die VM. Mit zwei weniger sagte es `Failed to spawn vCPU thread`, und darunter sagte `unshare` `fork failed`.
+    Mit drei weiteren Prozessen von `sandboxvm` daneben brauchte die VM drei mehr. Zehn VMs gleichzeitig starteten alle
+    mit 64.) Das begrenzt die Zahl, nicht den Speicher: Die Obergrenze für den Speicher von Firecracker auf dem Host ist
+    weiter offen (Teil G).
 
 ## G. Wahlweise: Grenzen durch die Kontrollgruppe (cgroup) (nur wenn dein systemd sie weitergibt)
 
@@ -512,6 +565,6 @@ Jeder dieser Punkte ist offen:
 ## Was du zurückmelden sollst
 
 Eröffne bitte ein Issue in diesem Repository, ob es klappt oder nicht: den Teil und die Zeile, wo es aufgehört hat, mit den
-letzten zehn Zeilen der Ausgabe; oder, wenn alles aus F gehalten hat, „F 1-12 held“ (alle Wände von F haben gehalten), den
+letzten zehn Zeilen der Ausgabe; oder, wenn alles aus F gehalten hat, „F 1-14 held“ (alle Wände von F haben gehalten), den
 Wert von `uptime=` aus drei Läufen von Teil E, seine Zeile `Kernel command line:`, den Wert von `exit=` von Wand 10, die
 Zeile `BOX-READY` von Teil W und das, was `uname -r` und `confine.py abi` ausgeben.

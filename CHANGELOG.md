@@ -8,6 +8,35 @@ and what it takes away, before you take it.
 Every version of this repository, newest first. A release is a signed tag `v<version>` in this repository. No release has been
 published yet. The versions before the first tag were made before this repository was public and have no tag here.
 
+## 3.1.1 (2026-12-30)
+
+This version repairs the guide for the tiny VM, `docs/tiny-vm.md`. The box in `box/` and the launcher `vm/confine.py` did
+not change. The tiny VM stays an experiment and is no wall of the box. The known issues of 3.0.1 below still stand.
+
+Why 3.1.1: a guide is repaired and tests hold it to that; there is nothing new to use.
+
+- Repaired in the guide: a killed `timeout` left the VM running. `timeout` is the first program of the start line and
+  watches the VM's time. Seen on 2026-12-29 with a guest that does not end: after `kill -KILL` of `timeout`, `unshare` and
+  Firecracker were still there 94 seconds later, past the 60 seconds, until Firecracker was killed by hand. Part W, the
+  command without a VM, did the same. The start lines of parts E and W now have `setpriv --pdeathsig KILL --` right
+  behind `timeout`: the kernel kills what follows as soon as `timeout` dies. With that line nothing was left 0.05 s after
+  the kill. Part B checks that `setpriv` is there (#36).
+- New in the guide: wall 13 of part F, "Nothing is left when a process of the start is killed". Seen once, on the same
+  computer as before: after a kill of `timeout`, of `unshare` and of Firecracker itself no process and no namespace of the
+  start was left, no file of the VM's user lay outside its home folder, the work folder and the disk were as before, and
+  the VM started again. After a killed `cat`, or a killed shell that had started the line, the VM ran on until `timeout`
+  ended it after about 65 seconds. One thing stays, with a VM other than the guide's: a VM with a vsock device leaves its
+  socket file behind, and the next start with the same path fails until the file is removed (#36).
+- New in the guide: the start of the VM, part E, bounds the number of processes with `--nproc=64`, as part W did. Before,
+  Firecracker could start as many processes and threads on the host as its user may. Two things were found out first, on
+  2026-12-29. The limit holds for root inside the VM's user namespace: a program that started processes or threads without
+  end stopped at the number, and without the limit it did not stop. And one VM is six threads (`timeout`, `unshare`, `cat`
+  and three of Firecracker): with the one shell that starts it the VM booted with a limit of 7 and not with 6, and ten VMs
+  at once booted with 64. The limit counts every thread of the VM's user on the whole computer. Wall 14 of part F shows
+  it, with a case in which the check fails. The cap on the host memory of Firecracker is still open (#24).
+- Tests: two more tests in `vm/confine.test.mjs` hold both start lines of the guide, in both languages, to the line with
+  `setpriv` and to `--nproc=64`. Each was red before its repair. GitHub's floor for these tests goes from 14 to 16.
+
 ## 3.1.0 (2026-12-29)
 
 This version adds one program for the experiment with the tiny VM: a launcher that lets Firecracker open the files of its
