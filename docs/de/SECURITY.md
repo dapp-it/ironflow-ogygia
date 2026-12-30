@@ -43,5 +43,5 @@ Dritten geht an dessen Betreuer; sag es auch uns, wenn eine Wand hier betroffen 
 
 ## Unterstützte Versionen
 
-Eine erste Veröffentlichung (Release) ist erschienen: 3.1.1, am 2026-12-30. Sicherheitskorrekturen gehen in die neueste
-Veröffentlichung.
+Eine erste Veröffentlichung (Release) ist erschienen: 3.1.1, am 2026-12-30. Nur die neueste Veröffentlichung bekommt
+Sicherheitskorrekturen. Ältere bekommen keine: Wer eine ältere benutzt, aktualisiert auf die neueste.

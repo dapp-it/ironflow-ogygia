@@ -293,6 +293,22 @@ seine Workflow-Dateien und sucht nach bekannten Arten von Fehlern. Keine Datei h
 des Repositorys eingeschaltet, GitHub wählt seine Version, und er schreibt, was er findet, in das Code-Scanning des
 Repositorys, das nur die Betreuer sehen.
 
+## Vor einer Veröffentlichung
+
+Ein grüner Lauf auf GitHub zeigt nicht, dass eine Wand der Box getestet wurde: Der Computer von GitHub kann die Box nicht
+bauen. Deshalb werden die Wände vor jeder Veröffentlichung (Release) von Hand getestet, ab 3.1.2:
+
+- **Wo:** auf einem Computer, der die Box bauen kann. Er hat bubblewrap und eine übergebene Kontrollgruppe, und
+  `run node box/doctor.mjs` endet dort mit 0 („Teste Ogygia selbst“ oben).
+- **Mit welchem Befehl:** `run env OGYGIA_TIER=2 node --test box/*.test.mjs`. Mit `OGYGIA_TIER=2` macht ein fehlender Teil
+  die Tests rot; sie werden nicht ausgelassen. Wo gVisor angegeben ist (`OGYGIA_GVISOR`), laufen auch die Tests dieser Wand.
+- **Wohin das Ergebnis kommt:** in den Eintrag dieser Version in [CHANGELOG.md](CHANGELOG.md), als eine Zeile: wie viele
+  Tests bestanden haben, fehlgeschlagen sind und übersprungen wurden, auf welchem Computer und mit welcher Version von
+  Node.js. Ein Test hier ist rot, wenn eine Version ihr Datum hat und diese Zeile nicht.
+
+Zwischen zwei Veröffentlichungen führt niemand diese Tests als Regel aus: Eine Änderung, die eine Wand bricht, kann bis
+dahin auf GitHub grün bleiben.
+
 ## Woher Ogygia kommt
 
 Die Box war Teil eines größeren Projekts, Iron-Flow; du brauchst nichts von diesem Projekt, um sie zu benutzen.

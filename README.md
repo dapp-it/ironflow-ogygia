@@ -264,6 +264,21 @@ The code scan is GitHub's own default setup of CodeQL. It reads the JavaScript o
 looks for known kinds of mistakes. No file here describes it: it is turned on in the repository's settings, GitHub chooses its
 version, and it writes what it finds into the repository's code scanning, which only the maintainers see.
 
+## Before a release
+
+A green run on GitHub does not show that a wall of the box was tested: GitHub's computer cannot build the box. So the walls
+are tested by hand before every release, from 3.1.2 on:
+
+- **Where:** on a computer that can build the box. It has bubblewrap and a control group handed over, and
+  `run node box/doctor.mjs` ends with 0 there ("Test Ogygia yourself" above).
+- **Which command:** `run env OGYGIA_TIER=2 node --test box/*.test.mjs`. With `OGYGIA_TIER=2` a missing part makes the tests
+  red; they are not left out. Where gVisor is declared (`OGYGIA_GVISOR`), the tests of that wall run too.
+- **Where the result goes:** into the entry of that version in [CHANGELOG.md](CHANGELOG.md), as one line: how many tests
+  passed, failed and were skipped, on which computer, and with which Node.js version. A test here is red when a version has
+  its date and not that line.
+
+Between two releases nobody runs these tests as a rule: a change that breaks a wall can stay green on GitHub until then.
+
 ## Where Ogygia comes from
 
 The box was part of a larger project, Iron-Flow; you need nothing of that project to use it.

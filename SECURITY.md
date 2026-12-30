@@ -40,4 +40,5 @@ wall here is affected.
 
 ## Supported versions
 
-A first release has been published: 3.1.1, on 2026-12-30. Security fixes go into the latest release.
+A first release has been published: 3.1.1, on 2026-12-30. Only the latest release gets security fixes. Older releases get
+none: whoever uses an older one updates to the latest.

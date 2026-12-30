@@ -121,6 +121,35 @@ test("the texts agree that a release exists: none says that no release has been 
   const words = (page) => readFileSync(join(HOME, page), "utf8").replace(/\s+/g, " ");
   assert.match(words("CHANGELOG.md"), /The first release is 3\.1\.1, published on 2026-12-30\./, "CHANGELOG.md names the first release");
   assert.match(words("docs/de/CHANGELOG.md"), /Die erste Veröffentlichung ist 3\.1\.1, erschienen am 2026-12-30\./, "docs/de/CHANGELOG.md names the first release");
+  // which release gets a security fix: the latest and no older one
+  assert.match(words("SECURITY.md"), /Only the latest release gets security fixes\. Older releases get none/, "SECURITY.md says which release gets fixes");
+  assert.match(words("docs/de/SECURITY.md"), /Nur die neueste Veröffentlichung bekommt Sicherheitskorrekturen\. Ältere bekommen keine/, "docs/de/SECURITY.md says which release gets fixes");
+});
+
+/** The versions of a changelog from 3.1.2 on whose heading has a date and whose entry lacks the line with the result of the walls' test by hand. */
+function untested(text, line) {
+  const parts = text.split(/^## /m).slice(1), newer = ([a, b, c]) => a > 3 || (a === 3 && (b > 1 || (b === 1 && c >= 2)));
+  return parts.flatMap((part) => {
+    const head = /^(\d+)\.(\d+)\.(\d+) \((\d{4}-\d{2}-\d{2})\)\n/.exec(part);
+    if (!head || !newer(head.slice(1, 4).map(Number))) return [];
+    return part.split(/^- /m).slice(1).some((point) => line.test(point.replace(/\s+/g, " "))) ? [] : [head.slice(1, 4).join(".")];
+  });
+}
+
+test("before every release the walls are tested by hand: the README names the command and says that the result goes into the changelog, and no version with a date lacks that line, in both languages", (t) => {
+  if (!existsSync(join(HOME, "README.md")) && !existsSync(join(HOME, ".github"))) return t.diagnostic("box/ lies here without its repository, so there are no texts to hold");
+  const command = "run env OGYGIA_TIER=2 node --test box/*.test.mjs";
+  const pages = [["README.md", "CHANGELOG.md", "## Before a release", /^The walls, tested by hand before this release: .*Node\.js \d+\.\d+\.\d+.* \d+ passed, \d+ failed, \d+ skipped/],
+    ["docs/de/README.md", "docs/de/CHANGELOG.md", "## Vor einer Veröffentlichung", /^Die Wände, vor dieser Veröffentlichung von Hand getestet: .*Node\.js \d+\.\d+\.\d+.* \d+ bestanden, \d+ fehlgeschlagen, \d+ übersprungen/]];
+  for (const [readme, changelog, heading, line] of pages) {
+    const rule = readFileSync(join(HOME, readme), "utf8").split(/^(?=## )/m).find((part) => part.startsWith(heading + "\n"));
+    assert.ok(rule, `${readme} has the part "${heading}"`);
+    assert.ok(rule.includes("`" + command + "`"), `${readme} names the command`); assert.ok(rule.includes("CHANGELOG.md"), `${readme} says where the result goes`);
+    assert.deepEqual(untested(readFileSync(join(HOME, changelog), "utf8"), line), [], `${changelog}: a version with a date has no line with the result of the walls' test`);
+    // the check is checked: an entry with a date and without the line is found, one with the line is not, and neither is one without a date or an older one
+    const point = line.source.includes("passed") ? "- The walls, tested by hand before this release: one computer; Node.js 24.22.2;\n  commit abc1234; 190 passed, 0 failed, 1 skipped (why).\n" : "- Die Wände, vor dieser Veröffentlichung von Hand getestet: ein Computer; Node.js 24.22.2;\n  Commit abc1234; 190 bestanden, 0 fehlgeschlagen, 1 übersprungen (warum).\n";
+    assert.deepEqual(untested(`intro\n\n## 4.0.0 (not yet on main)\n\n- a\n\n## 3.2.0 (2027-01-02)\n\n- a\n\n## 3.1.3 (2027-01-01)\n\n- a\n${point}\n## 3.1.1 (2026-12-30)\n\n- a\n`, line), ["3.2.0"]);
+  }
 });
 
 test("the install guide gives the floor as a sum beside its OGYGIA_LEAVE_FREE line, in both languages: 512 MB together under 1 GiB, 1024 MB together under 2 GiB (box/room.test.mjs holds the box to these sums)", (t) => {

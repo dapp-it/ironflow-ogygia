@@ -7,7 +7,9 @@ eine neuere Version gibt und was sie dir nimmt, bevor du sie nimmst.
 
 Jede Version dieses Repositorys, die neueste zuerst. Eine Veröffentlichung (Release) ist ein signierter Tag `v<version>` in
 diesem Repository. Die erste Veröffentlichung ist 3.1.1, erschienen am 2026-12-30. Die Versionen davor haben hier keinen
-Tag; die ältesten von ihnen wurden gemacht, bevor dieses Repository öffentlich war.
+Tag; die ältesten von ihnen wurden gemacht, bevor dieses Repository öffentlich war. Ab 3.1.2 hat der Eintrag jeder
+Veröffentlichung eine Zeile, die mit „Die Wände, vor dieser Veröffentlichung von Hand getestet“ beginnt: Die Regel steht in
+[README.md](README.md), „Vor einer Veröffentlichung“.
 
 ## 3.1.2 (not yet on main)
 
@@ -22,8 +24,18 @@ Warum 3.1.2: Texte werden korrigiert, und ein Test hält sie daran fest; es gibt
   bestätigt, und der Entwurf enthielt `ironflow-ogygia-3.1.1.tar.gz` und `SHA256SUMS`; der Eigentümer hat ihn
   veröffentlicht. Die Texte nennen jetzt 3.1.1 als die erste Veröffentlichung. Die gepackte Datei von 3.1.1 selbst enthält
   noch den alten Satz (#2).
-- Tests: Ein weiterer Test in `box/example.test.mjs` hält diese Seiten, in beiden Sprachen, daran fest: Keine darf sagen,
-  dass es keine Veröffentlichung gibt, und das Changelog nennt die erste. Er war vor der Korrektur rot.
+- `SECURITY.md` sagt klar, welche Veröffentlichung Sicherheitskorrekturen bekommt: nur die neueste. Ältere bekommen keine;
+  wer eine ältere benutzt, aktualisiert auf die neueste.
+- Neue Regel, in `README.md`, „Vor einer Veröffentlichung“: Die Tests, die die Wände der Box brauchen, werden vor jeder
+  Veröffentlichung von Hand ausgeführt, auf einem Computer, der bubblewrap und eine Kontrollgruppe hat, mit
+  `run env OGYGIA_TIER=2 node --test box/*.test.mjs`. Das Ergebnis kommt in den Eintrag dieser Version auf dieser Seite,
+  als eine Zeile: bestanden, fehlgeschlagen und übersprungen, der Computer und die Version von Node.js. GitHubs eigene
+  Läufe testen weiter keine Wand, und zwischen zwei Veröffentlichungen kann eine Änderung, die eine Wand bricht, dort grün
+  bleiben (#27).
+- Tests: Zwei weitere Tests in `box/example.test.mjs` halten diese Seiten, in beiden Sprachen, an all dem fest: Keine darf
+  sagen, dass es keine Veröffentlichung gibt, das Changelog nennt die erste, `SECURITY.md` sagt, welche Veröffentlichung
+  Korrekturen bekommt, die README nennt den Befehl, und eine Version dieser Seite, die ihr Datum hat und die Zeile mit dem
+  Ergebnis der Wände nicht, ist rot. Jeder war rot, bevor sein Text da war.
 
 ## 3.1.1 (2026-12-30)
 
